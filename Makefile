@@ -47,6 +47,33 @@ smoke: $(BUILD)/prog.hex ## run the accumulator on the tile for 20 cycles x 64 l
 	  tb/acc_smoke_tb.sv > $(BUILD)/smoke/build.log 2>&1 || (tail -30 $(BUILD)/smoke/build.log; false)
 	$(BUILD)/smoke/Vacc_smoke_tb +PROG=$(BUILD)/prog.hex
 
+# ---- UVM testbench: 64 tests per run, every lane checked against the RTL -----------------------
+UVM_BIN := $(BUILD)/uvm/Vtb_top
+TB_SRCS := tb/lanesim_if.sv tb/lanes_uvm_pkg.sv $(TESTS_PKG) tb/tb_top.sv
+UVM_FLAGS := --binary -j $(JOBS) --assert --timing $(VLT_QUIET) -Wno-SYMRSVDWORD -Wno-ZERODLY \
+  -Wno-CONSTRAINTIGN +define+UVM_NO_DPI +incdir+$(UVM_HOME) +incdir+tb
+
+.PHONY: uvm-build sim regress
+uvm-build: $(UVM_BIN) ## build the UVM testbench (a few minutes the first time)
+
+$(UVM_BIN): $(BUILD)/prog.hex $(RTL) $(SRCS) $(wildcard tb/*.sv)
+	@test -f $(UVM_HOME)/uvm_pkg.sv || \
+	  (echo "UVM sources not found at $(UVM_HOME); run scripts/setup_tools.sh or set UVM_HOME"; false)
+	@mkdir -p $(BUILD)/uvm
+	@echo "verilator: building the UVM testbench for $(DESIGN), log in $(BUILD)/uvm/build.log"
+	@$(VERILATOR) $(UVM_FLAGS) +define+TESTS_PKG_NAME=$(TESTS_PKG_NAME) --top-module tb_top \
+	  -Mdir $(BUILD)/uvm $(UVM_HOME)/uvm_pkg.sv rtl/lanesim_pkg.sv $(BUILD)/design_map_pkg.sv \
+	  rtl/tile.sv $(SRCS) $(BUILD)/ref_lanes.sv $(TB_SRCS) \
+	  > $(BUILD)/uvm/build.log 2>&1 || (grep -m 20 '%Error' $(BUILD)/uvm/build.log; false)
+
+sim: $(UVM_BIN) ## run one UVM test: make sim TEST=acc_random_test SEED=7
+	@$(PYTHON) scripts/regress.py --bin $(UVM_BIN) --prog $(BUILD)/prog.hex \
+	  --logs $(BUILD)/logs --seed $(SEED) $(TEST)
+
+regress: $(UVM_BIN) ## run every UVM test of the design
+	@$(PYTHON) scripts/regress.py --bin $(UVM_BIN) --prog $(BUILD)/prog.hex \
+	  --logs $(BUILD)/logs --seed $(SEED) $(TESTS)
+
 .PHONY: clean
 clean: ## delete build/
 	rm -rf build

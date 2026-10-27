@@ -1,5 +1,10 @@
 # The 4-bit accumulator, wrapped with checks that run on the tile (acc_checked.v).
 #   TOP             module the compiler turns into a tile program
 #   SRCS            its Verilog files
+#   TESTS_PKG       UVM package with this design's lane tests and UVM tests
+#   TESTS           what `make regress` runs
 TOP            := acc_checked
 SRCS           := designs/acc/acc.v designs/acc/acc_checked.v
+TESTS_PKG      := tb/acc_tests_pkg.sv
+TESTS_PKG_NAME := acc_tests_pkg
+TESTS          := acc_smoke_test acc_random_test acc_mixed_test acc_corner_test acc_reset_test
