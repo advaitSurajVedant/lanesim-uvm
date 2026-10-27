@@ -74,6 +74,20 @@ regress: $(UVM_BIN) ## run every UVM test of the design
 	@$(PYTHON) scripts/regress.py --bin $(UVM_BIN) --prog $(BUILD)/prog.hex \
 	  --logs $(BUILD)/logs --seed $(SEED) $(TESTS)
 
+# ---- Planted bug: the checks must catch it, and the tile must still match the RTL --------------
+.PHONY: bug-demo
+bug-demo: ## run acc_mixed_test on designs/acc_bug and show which lanes catch the bug
+	@$(MAKE) --no-print-directory DESIGN=acc_bug uvm-build
+	@$(PYTHON) scripts/regress.py --expect-bug --bin build/acc_bug/uvm/Vtb_top \
+	  --prog build/acc_bug/prog.hex --logs build/acc_bug/logs acc_mixed_test
+
+# ---- Planted fault: one wrong bit in the program; the scoreboard must notice ------------------
+.PHONY: fault-demo
+fault-demo: $(UVM_BIN) ## flip one truth-table bit in the program and show the scoreboard catch it
+	@$(PYTHON) scripts/flip_bit.py $(BUILD)/prog.hex $(BUILD)/prog_fault.hex
+	@$(PYTHON) scripts/regress.py --expect-mismatch --bin $(UVM_BIN) --prog $(BUILD)/prog_fault.hex \
+	  --logs $(BUILD)/logs_fault acc_mixed_test
+
 .PHONY: clean
 clean: ## delete build/
 	rm -rf build
