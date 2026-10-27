@@ -4,7 +4,8 @@
     python3 compiler/lsc.py --top acc_checked --out build/acc designs/acc/acc.v designs/acc/acc_checked.v
 
 Runs Yosys, builds the tile program, writes build/<design>/{prog.hex, prog.lst, map.json,
-design_map_pkg.sv, ref_lanes.sv}, then checks the program against the netlist on random inputs.
+program.json, design_map_pkg.sv, ref_lanes.sv}, then checks the program against the netlist on
+random inputs.
 """
 import argparse
 import sys
