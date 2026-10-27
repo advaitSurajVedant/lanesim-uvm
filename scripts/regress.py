@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Run UVM tests on the built testbench and print one line per test.
+
+    scripts/regress.py --bin build/acc/uvm/Vtb_top --prog build/acc/prog.hex acc_smoke_test acc_mixed_test
+
+Each test's full log goes to --logs. A test passes when UVM reports no errors and the scoreboard
+checked every cycle. Two flags flip the meaning, for runs that are supposed to find a problem:
+  --expect-bug       the tile still matches the reference RTL (no MISMATCH) but the design's
+                     checks fire: the design is wrong and the tests caught it
+  --expect-mismatch  the tile disagrees with the reference RTL: the program or tile is wrong and
+                     the scoreboard caught it
+"""
+import argparse
+import os
+import re
+import subprocess
+import sys
+import time
+
+
+def parse(log):
+    def num(pattern, default=0):
+        m = re.search(pattern, log)
+        return int(m.group(1)) if m else default
+
+    ids = dict((k, int(v)) for k, v in re.findall(r'^\[(\w+)\]\s+(\d+)\s*$', log, re.M))
+    lanes = re.search(r'lanes passed\s+(\d+) / (\d+)', log)
+    failing = re.search(r'failing lanes\s+lane\(lane test@first bad cycle\):(.*)', log)
+    return {
+        'uvm_errors': num(r'UVM_ERROR :\s+(\d+)', -1),
+        'uvm_fatals': num(r'UVM_FATAL :\s+(\d+)', -1),
+        'cycles': num(r'simulated cycles\s+(\d+)'),
+        'mismatches': num(r'mismatches\s+(\d+)'),
+        'check_fails': num(r'check failures\s+(\d+)'),
+        'sva': ids.get('ACC_SVA', 0) + ids.get('TILE_SVA', 0),
+        'lanes_passed': f'{lanes.group(1)}/{lanes.group(2)}' if lanes else '?',
+        'failing': failing.group(1).strip() if failing else '',
+    }
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('tests', nargs='+')
+    ap.add_argument('--bin', required=True)
+    ap.add_argument('--prog', required=True)
+    ap.add_argument('--logs', default='build/logs')
+    ap.add_argument('--seed', default='1')
+    ap.add_argument('--expect-bug', action='store_true')
+    ap.add_argument('--expect-mismatch', action='store_true')
+    args = ap.parse_args()
+    os.makedirs(args.logs, exist_ok=True)
+
+    print(f'{"test":<18} {"cycles":>6} {"lanes ok":>8} {"mismatch":>8} {"checks":>6} '
+          f'{"SVA":>5} {"time":>6}  result')
+    all_ok = True
+    for test in args.tests:
+        log_path = os.path.join(args.logs, f'{test}.log')
+        t0 = time.time()
+        with open(log_path, 'w') as f:
+            subprocess.run([args.bin, f'+UVM_TESTNAME={test}', f'+PROG={args.prog}',
+                            f'+SEED={args.seed}'], stdout=f, stderr=subprocess.STDOUT)
+        dt = time.time() - t0
+        with open(log_path) as f:
+            r = parse(f.read())
+        ran = r['uvm_errors'] >= 0 and r['uvm_fatals'] == 0 and r['cycles'] > 0
+        if args.expect_bug:
+            ok = ran and r['mismatches'] == 0 and (r['check_fails'] > 0 or r['sva'] > 0)
+            verdict = 'BUG CAUGHT' if ok else 'NOT CAUGHT'
+        elif args.expect_mismatch:
+            ok = ran and r['mismatches'] > 0
+            verdict = 'FAULT CAUGHT' if ok else 'NOT CAUGHT'
+        else:
+            ok = ran and r['uvm_errors'] == 0
+            verdict = 'PASS' if ok else 'FAIL'
+        all_ok &= ok
+        print(f'{test:<18} {r["cycles"]:>6} {r["lanes_passed"]:>8} {r["mismatches"]:>8} '
+              f'{r["check_fails"]:>6} {r["sva"]:>5} {dt:>5.1f}s  {verdict}')
+        if r['failing'] and (args.expect_bug or args.expect_mismatch or not ok):
+            print(f'    failing lanes, as lane(lane test@first bad cycle): {r["failing"]}')
+        if not ran:
+            print(f'    the run did not finish cleanly; see {log_path}')
+    print(f'logs in {args.logs}/')
+    return 0 if all_ok else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())
