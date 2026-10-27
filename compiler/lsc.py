@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""lsc: the LaneSim compiler.
+
+    python3 compiler/lsc.py --top acc_checked --out build/acc designs/acc/acc.v designs/acc/acc_checked.v
+
+Runs Yosys, builds the tile program, writes build/<design>/{prog.hex, prog.lst, map.json,
+design_map_pkg.sv, ref_lanes.sv}, then checks the program against the netlist on random inputs.
+"""
+import argparse
+import sys
+import time
+
+from lanesim import netlist, compile as comp, emit, model
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    ap.add_argument('srcs', nargs='+', help='Verilog source files')
+    ap.add_argument('--top', required=True, help='top module to compile')
+    ap.add_argument('--out', required=True, help='output directory')
+    ap.add_argument('--check-cycles', type=int, default=200,
+                    help='random cycles to compare program vs netlist (0 = skip)')
+    args = ap.parse_args()
+
+    try:
+        t0 = time.time()
+        json_path = netlist.synthesize(args.srcs, args.top, args.out)
+        t1 = time.time()
+        nl = netlist.load(json_path, args.top)
+        prog = comp.compile_netlist(nl)
+        emit.write_all(prog, args.out, args.srcs)
+        t2 = time.time()
+    except netlist.CompileError as e:
+        print(f'lsc: error: {e}', file=sys.stderr)
+        return 1
+
+    print(f'lsc: {args.top}: {prog.n_luts} LUTs + {prog.n_buffers} copies, {prog.n_flops} '
+          f'flip-flops, {prog.levels} levels -> {len(prog.words)} instructions, '
+          f'{prog.rows_used} rows (ff_base {prog.ff_base})')
+    print(f'lsc: yosys {t1 - t0:.1f} s, compile {(t2 - t1) * 1000:.0f} ms, wrote {args.out}/')
+
+    if args.check_cycles:
+        bad = model.check(nl, prog, cycles=args.check_cycles)
+        if bad:
+            for c, sig, want, got in bad[:10]:
+                print(f'lsc: MISMATCH cycle {c} {sig}: netlist {want}, program {got}')
+            print(f'lsc: check FAILED: {len(bad)} mismatches')
+            return 1
+        print(f'lsc: check passed: program matches the netlist for {args.check_cycles} random '
+              f'cycles on 64 lanes')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
