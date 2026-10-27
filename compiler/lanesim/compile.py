@@ -46,6 +46,8 @@ class Program:
     outputs: list = field(default_factory=list)   # (name, [(addr, nb), ...]) read after EDGE
     init: list = field(default_factory=list)      # ((addr, nb), value) to write before cycle 0
     clock: str = ''
+    steps: list = field(default_factory=list)     # the program as data, one dict per instruction
+    rows: list = field(default_factory=list)      # what lives in each used row
 
 
 def compile_netlist(nl, prog_depth=1024):
@@ -134,7 +136,7 @@ def compile_netlist(nl, prog_depth=1024):
         addr, nb = loc(net)
         return f'{addr}{"n" if nb else ""}:{name(net)}'
 
-    words, listing = [], []
+    words, listing, steps = [], [], []
     for i in order:
         n = nodes[i]
         srcs = [loc(x) for x in n.ins]
@@ -148,8 +150,14 @@ def compile_netlist(nl, prog_depth=1024):
         listing.append(f'{len(words) - 1:4d}  L{n.level + 1:<3d} LUT  {n.tt:04x}  '
                        f'{", ".join(show(x) for x in n.ins):<44s} -> '
                        f'{dst[0]}{"n" if dst[1] else ""}  {what}')
+        steps.append({'index': len(words) - 1, 'op': 'LUT', 'level': n.level + 1,
+                      'copy': n.kind == 'buf', 'tt': n.tt,
+                      'srcs': [{'addr': a, 'nb': b, 'name': name(x)}
+                               for x, (a, b) in zip(n.ins, srcs)],
+                      'dst': {'addr': dst[0], 'nb': dst[1]}, 'what': what})
     words.append(isa.encode(isa.OP_EDGE))
     listing.append(f'{len(words) - 1:4d}       EDGE        end of the simulated cycle: flip bank')
+    steps.append({'index': len(words) - 1, 'op': 'EDGE'})
     if len(words) > prog_depth:
         raise CompileError(f'program needs {len(words)} instructions; one tile holds {prog_depth}')
 
@@ -167,4 +175,17 @@ def compile_netlist(nl, prog_depth=1024):
     for k, f in enumerate(nl.flops):
         addr = ff_base + 2 * k
         prog.init += [((addr, 0), f.init), ((addr, 1), f.init)]
+
+    prog.steps = steps
+    input_nets = {net for p in nl.inputs for net in p.bits}
+    rows = {ROW_ZERO: {'addr': ROW_ZERO, 'role': 'const', 'name': '0'},
+            ROW_ONE: {'addr': ROW_ONE, 'role': 'const', 'name': '1'}}
+    for net, h in home.items():
+        if h[0] == 'row' and h[1] not in rows:
+            rows[h[1]] = {'addr': h[1], 'role': 'input' if net in input_nets else 'lut',
+                          'name': name(net)}
+    for k, f in enumerate(nl.flops):
+        rows[ff_base + 2 * k] = {'addr': ff_base + 2 * k, 'role': 'flop', 'name': name(f.q),
+                                 'init': f.init}
+    prog.rows = [rows[a] for a in sorted(rows)]
     return prog

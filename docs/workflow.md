@@ -123,6 +123,7 @@ named by its row.
 | `prog.hex` | tile, testbench | 36 instructions, one per line, 20 hex digits each |
 | `prog.lst` | you | the listing above |
 | `map.json` | tools | rows of every input and output bit, `ff_base`, rows to initialise |
+| `program.json` | tools | every instruction and every used row as data; `make docs` draws its figures from it |
 | `design_map_pkg.sv` | testbench | the same map as SystemVerilog constants (`IN_FIELD`, `OUT_FIELD`, ...) |
 | `ref_lanes.sv` | testbench | 64 copies of `acc_checked`, one per lane, wired to per-lane vectors |
 | `netlist.json`, `yosys.log`, `stat.txt` | debugging | Yosys output |

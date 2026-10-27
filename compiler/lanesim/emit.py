@@ -3,6 +3,8 @@
   prog.hex             one instruction per line, 20 hex digits (80 bits, top 5 unused), $readmemh
   prog.lst             the same program, readable, with signal names
   map.json             rows of every input and output bit, ff_base, rows to initialise
+  program.json         the program as data (every instruction, every used row), for tools such as
+                       scripts/docgen.py
   design_map_pkg.sv    the map as SystemVerilog constants, for the UVM testbench
   ref_lanes.sv         LANES copies of the original RTL, for comparing against a normal simulator
 """
@@ -53,6 +55,10 @@ def write_all(prog, out_dir, srcs):
     }
     with open(os.path.join(out_dir, 'map.json'), 'w') as f:
         json.dump(meta, f, indent=2)
+
+    with open(os.path.join(out_dir, 'program.json'), 'w') as f:
+        json.dump({'top': prog.top, 'ff_base': prog.ff_base, 'rows': prog.rows,
+                   'steps': prog.steps}, f, indent=1)
 
     _write_map_pkg(prog, os.path.join(out_dir, 'design_map_pkg.sv'), srcs)
     _write_ref_lanes(prog, os.path.join(out_dir, 'ref_lanes.sv'))
