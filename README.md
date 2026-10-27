@@ -82,7 +82,7 @@ The full walkthrough, with the program listing and every intermediate file, is i
 | `compiler/` | `lsc.py` command and the `lanesim` package: Yosys flow, compiler, emitters, models |
 | `designs/` | designs to run on the tile; each has a `design.mk` (`acc`, and `acc_bug` with a planted bug) |
 | `tb/` | smoke test, UVM environment, accumulator tests, assertions |
-| `scripts/` | tool setup, regression runner, fault injection |
+| `scripts/` | tool setup, regression runner, fault injection, figure generator for the reviews |
 | `docs/` | [workflow](docs/workflow.md), [instruction set and host port](docs/isa.md), [testbench](docs/testbench.md) |
 | `build/` | everything generated (not in git) |
 
