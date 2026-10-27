@@ -84,13 +84,16 @@ The full walkthrough, with the program listing and every intermediate file, is i
 | `tb/` | smoke test, UVM environment, accumulator tests, assertions |
 | `scripts/` | tool setup, regression runner, fault injection, figure generator for the reviews |
 | `docs/` | [workflow](docs/workflow.md), [instruction set and host port](docs/isa.md), [testbench](docs/testbench.md) |
+| `docs/reviews/` | [design reviews](docs/reviews/README.md), one per version: [001, the v0 tile](docs/reviews/001-v0-single-cycle-tile/README.md) |
 | `build/` | everything generated (not in git) |
 
 ## What v0 is and isn't
 
 v0 is built to be easy to read and obviously correct, not fast. It runs one instruction per
 clock with no pipeline, and its memories have asynchronous reads, which suits simulation but on
-an FPGA would become LUT RAM rather than block RAM. Next steps:
+an FPGA would become LUT RAM rather than block RAM. The full design review, with every element,
+the reasoning behind it and measured costs, is
+[docs/reviews/001](docs/reviews/001-v0-single-cycle-tile/README.md). Next steps:
 
 - **v1 tile**: the same instructions on a 6-stage pipeline around block RAM, with a bypass for
   results that are not written back yet;
