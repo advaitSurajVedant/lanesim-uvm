@@ -3,8 +3,10 @@
 #   SRCS            its Verilog files
 #   TESTS_PKG       UVM package with this design's lane tests and UVM tests
 #   TESTS           what `make regress` runs
+#   DESIGN_SVA      SystemVerilog assertions bound into the reference copies of the RTL
 TOP            := acc_checked
 SRCS           := designs/acc/acc.v designs/acc/acc_checked.v
 TESTS_PKG      := tb/acc_tests_pkg.sv
 TESTS_PKG_NAME := acc_tests_pkg
 TESTS          := acc_smoke_test acc_random_test acc_mixed_test acc_corner_test acc_reset_test
+DESIGN_SVA     := tb/acc_sva.sv
