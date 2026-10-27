@@ -249,6 +249,12 @@ is wrong, and the scoreboard catches the tile disagreeing with the RTL.
 4. Write a tests package like `tb/acc_tests_pkg.sv`: one `lane_stim` class per kind of lane test
    and one UVM test per mix, then `make regress DESIGN=<name>`.
 
+## 7. Review a version
+
+Each version of the tile gets a design review in [docs/reviews/](reviews/README.md): every element,
+why it is built that way, what it costs, and what comes next. `make docs` draws the compiled
+design's figures (data flow, row map, pipeline preview, full program) into the newest review.
+
 ## Words used here
 
 | Word | Meaning |
