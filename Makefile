@@ -88,6 +88,15 @@ fault-demo: $(UVM_BIN) ## flip one truth-table bit in the program and show the s
 	@$(PYTHON) scripts/regress.py --expect-mismatch --bin $(UVM_BIN) --prog $(BUILD)/prog_fault.hex \
 	  --logs $(BUILD)/logs_fault acc_mixed_test
 
+# ---- Design reviews: figures drawn from the compiled program -----------------------------------
+# REVIEW defaults to the newest folder in docs/reviews (they are numbered 001-, 002-, ...).
+REVIEW ?= $(lastword $(sort $(wildcard docs/reviews/[0-9]*)))
+
+.PHONY: docs
+docs: $(BUILD)/prog.hex ## draw the design's figures into the newest review (docs/reviews/)
+	@test -n "$(REVIEW)" || (echo "no review folder in docs/reviews/; see docs/reviews/README.md"; false)
+	@$(PYTHON) scripts/docgen.py --build $(BUILD) --out $(REVIEW)/generated
+
 .PHONY: clean
 clean: ## delete build/
 	rm -rf build
