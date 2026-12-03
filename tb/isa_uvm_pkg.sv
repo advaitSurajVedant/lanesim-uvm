@@ -1,4 +1,7 @@
-// isa_uvm_pkg: a UVM environment that checks the v2 tile instruction by instruction.
+// isa_uvm_pkg: a UVM environment that checks a pipelined tile instruction by instruction.
+//
+// The tile under test is v2, or v3 in a build with +define+ISA_V3 (`make isa-regress-v3`); the
+// diagram says v2 for either. g_dut and g_banks (isa_gen_pkg) say which.
 //
 // Two tiles sit side by side, each behind its own agent: v0 (the single-cycle reference, wrapped to
 // the same host port) and v2 (the pipeline under test). A virtual sequence sends every host
@@ -102,6 +105,7 @@ package isa_uvm_pkg;
     bit          bank   = 1'b0;
     bit          error  = 1'b0;
     int unsigned cycles = 0;
+    int unsigned banks  = 1;           // 4: v3's bank rule (source k in bank k), else error
 
     function new();
       foreach (prog[i]) prog[i] = mk_op(OP_NOP);
@@ -119,6 +123,12 @@ package isa_uvm_pkg;
         case (w.op)
           OP_LUT: begin
             row_val_t a0, a1, a2, a3, y;
+            if (banks == 4 && (w.src0.addr[2:1] != 2'd0 || w.src1.addr[2:1] != 2'd1 ||
+                               w.src2.addr[2:1] != 2'd2 || w.src3.addr[2:1] != 2'd3)) begin
+              error = 1'b1;                    // the result is undefined: the row becomes x
+              rows[phys(w.dst, ff_base)] = 'x;
+              continue;
+            end
             a0 = rows[phys(w.src0, ff_base)];
             a1 = rows[phys(w.src1, ff_base)];
             a2 = rows[phys(w.src2, ff_base)];
@@ -146,7 +156,7 @@ package isa_uvm_pkg;
   class tile_agent_cfg extends uvm_object;
     `uvm_object_utils(tile_agent_cfg)
     virtual lanesim_if vif;
-    string             tile = "v2";
+    string             tile = "dut";
     function new(string name = "tile_agent_cfg");
       super.new(name);
     endfunction
@@ -345,9 +355,10 @@ package isa_uvm_pkg;
     endfunction
 
     function void start_of_simulation_phase(uvm_phase phase);
-      string tiles [2] = '{"v0", "v2"};
+      string tiles [2] = '{"v0", g_dut};
       foreach (tiles[k]) begin
         model[tiles[k]]      = new();
+        if (tiles[k] != "v0") model[tiles[k]].banks = g_banks;
         runs[tiles[k]]       = 0;
         reads[tiles[k]]      = 0;
         mismatches[tiles[k]] = 0;
@@ -387,7 +398,7 @@ package isa_uvm_pkg;
         O_ROW_READ: begin
           row_val_t want = m.rows[m.phys(o.field, o.ff_base)];
           reads[o.tile]++;
-          if (o.value !== want) begin
+          if (o.value !== want && !$isunknown(want)) begin
             row_val_t diff = o.value ^ want;
             mismatches[o.tile]++;
             for (int i = 0; i < LANES; i++) if (diff[i] !== 1'b0) bad_lane[i] = 1'b1;
@@ -405,16 +416,16 @@ package isa_uvm_pkg;
       `uvm_info("SCOREBOARD", $sformatf({"\n",
         "  tile  runs   rows read   mismatches  status   clocks/instruction\n",
         "  v0  %6d  %10d  %11d  %6d   %0.3f\n",
-        "  v2  %6d  %10d  %11d  %6d   %0.3f\n",
+        "  %s  %6d  %10d  %11d  %6d   %0.3f\n",
         "  simulated cycles  %0d\n",
         "  mismatches        %0d   <- rows that differ from the model, both tiles\n",
         "  lanes passed      %0d / %0d"},
         runs["v0"], reads["v0"], mismatches["v0"], status_bad["v0"], ratio(clocks["v0"], executed["v0"]),
-        runs["v2"], reads["v2"], mismatches["v2"], status_bad["v2"], ratio(clocks["v2"], executed["v2"]),
-        runs["v2"], mismatches["v0"] + mismatches["v2"] + status_bad["v0"] + status_bad["v2"],
+        g_dut, runs[g_dut], reads[g_dut], mismatches[g_dut], status_bad[g_dut], ratio(clocks[g_dut], executed[g_dut]),
+        runs[g_dut], mismatches["v0"] + mismatches[g_dut] + status_bad["v0"] + status_bad[g_dut],
         lanes_ok, LANES), UVM_NONE)
-      if (runs["v2"] == 0) `uvm_error("SCOREBOARD", "no runs were checked")
-      if (runs["v0"] != runs["v2"] || reads["v0"] != reads["v2"])
+      if (runs[g_dut] == 0) `uvm_error("SCOREBOARD", "no runs were checked")
+      if (runs["v0"] != runs[g_dut] || reads["v0"] != reads[g_dut])
         `uvm_error("SCOREBOARD", "the two tiles did not see the same number of runs and reads")
     endfunction
 
@@ -440,11 +451,12 @@ package isa_uvm_pkg;
       option.per_instance = 1;
       cp_dist: coverpoint d {
         bins none    = {0};
-        bins d1      = {1};       // bypass from WB
-        bins d2      = {2};       // bypass from the write before
-        bins d3      = {3};       // bypass from the one before that
-        bins d4      = {4};       // the first distance the RAM itself covers
-        bins far     = {[5:$]};
+        bins d1      = {1};       // v2: bypass from WB              v3: forwarded in EX
+        bins d2      = {2};       // v2: from the write before       v3: in OP
+        bins d3      = {3};       // v2: from the one before that    v3: in RD2, from WB
+        bins d4      = {4};       // v2: the first from the RAM      v3: in RD2, from WB+1
+        bins d5      = {5};       //                                 v3: in RD2, from WB+2
+        bins far     = {[6:$]};   // v3: the first from the RAM
       }
       cp_slot: coverpoint slot { bins s[] = {[0:3]}; }
       cp_prio: coverpoint prio { bins single = {0}; bins youngest_wins = {1}; }
@@ -533,11 +545,12 @@ package isa_uvm_pkg;
       runs++;
     endfunction
 
-    // The source's latest writer is d slots back (d <= 3) and another write to the same row is
-    // also within 3 slots: the bypass must pick the younger one.
+    // The source's latest writer is d slots back and another write to the same row is also
+    // within forwarding reach (3 slots on v2, 5 on v3): the tile must pick the younger one.
     function bit older_writer_in_flight(const ref instr_t words[$], int j, int d, row_t s);
-      if (d == 0 || d > 2) return 1'b0;
-      for (int i = j - d - 1; i >= 0 && i >= j - 3; i--)
+      int window = (g_banks == 4) ? 5 : 3;     // how far back forwarding reaches
+      if (d == 0 || d >= window) return 1'b0;
+      for (int i = j - d - 1; i >= 0 && i >= j - window; i--)
         if (words[i].op == OP_LUT && words[i].dst == s) return 1'b1;
       return 1'b0;
     endfunction
@@ -689,6 +702,7 @@ package isa_uvm_pkg;
       for (int unsigned n = 0; n < n_progs; n++) begin
         isa_prog p = new();
         p.name = $sformatf("%s.prog%0d", get_name(), n);
+        p.banks = g_banks;
         if (!p.randomize() with { p_hazard >= min_hazard; p_nop <= max_nop;
                                   p_ff_dst >= min_ff_dst; })
           `uvm_fatal("RAND", "could not randomize the program knobs")

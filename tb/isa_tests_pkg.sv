@@ -1,9 +1,13 @@
-// isa_tests_pkg: the instruction-level UVM tests for the v2 tile.
+// isa_tests_pkg: the instruction-level UVM tests for the v2 and v3 tiles.
+//
+// Every hand-written program keeps v3's bank rule (source k of a LUT reads a row in bank k,
+// addr[2:1] == k), so the same tests run on both; v2 simply has no such rule. The random tests
+// keep it when g_banks = 4.
 //
 //   test               what it runs                                        what it is for
 //   -----------------  --------------------------------------------------  ------------------------------
 //   isa_smoke_test     one short hand-written program, 3 runs              the environment works
-//   isa_bypass_test    every read-after-write distance 1..5 on every        each bypass path, by itself,
+//   isa_bypass_test    every read-after-write distance 1..7 on every        each bypass path, by itself,
 //                      source slot, NOP and LUT gaps, priority, chains,     and the corner cases around it
 //                      flip-flop banks, EDGE right behind a write
 //   isa_short_test     programs shorter than the pipeline: EDGE only,       fetch stop, squash, drain
@@ -12,7 +16,8 @@
 //   isa_hazard_test    random, most sources read a result 1..5 slots old   the bypass under load
 //   isa_ff_test        random, many flip-flop writes, 12 runs each         bank flips across runs
 //   isa_host_test      every row written and read back, both banks          the host port and bank rule
-//   isa_error_test     unknown opcode; a program with no EDGE              error flag, stopping at the end
+//   isa_error_test     a LUT that breaks the bank rule (v3); unknown        error flag, stopping at the end
+//                      opcode; a program with no EDGE
 //   isa_closure_test   all of the above in one simulation                  coverage in one place: must
 //                                                                          reach 100% of every covergroup
 //
@@ -60,16 +65,31 @@ package isa_tests_pkg;
     endtask
   endclass
 
-  // A program with a small fixed row map: 4 inputs (rows 2-5), comb rows 6-47, 4 flip-flop pairs
-  // from row 48. Directed sequences write their own words, then call make_map().
+  // A program with a small fixed row map, the same on v2 and v3:
+  //   rows 0-7     constants: row 2b is 0, row 2b+1 is 1, in bank b
+  //   rows 8-15    8 inputs, 2 per bank: in_row(b, i) is input i of bank b
+  //   rows 16-47   comb rows, 8 per bank: comb(b, i)
+  //   48-55        4 flip-flop pairs, one per bank: ff48 in bank 0, ff50 in 1, ff52 in 2, ff54 in 3
+  // A row's bank is addr[2:1]. Directed sequences write their own words, then call make_map().
   function automatic isa_prog small_prog(string name);
     isa_prog p = new();
     p.name    = name;
+    p.banks   = 4;
     p.ff_base = 48;
     p.n_ff    = 4;
-    p.n_in    = 4;
+    p.n_in    = 8;
     p.words.delete();
     return p;
+  endfunction
+
+  function automatic row_t zero(int b);  return fld(2 * b);      endfunction
+  function automatic row_t one(int b);   return fld(2 * b + 1);  endfunction
+  function automatic row_t in_row(int b, int i = 0);  return fld(8 + 2 * b + i);  endfunction
+  function automatic row_t comb(int b, int i);  return fld(16 + 8 * (i / 2) + 2 * b + i % 2);  endfunction
+  function automatic row_t ff(int b, bit nb = 1'b0);  return fld(48 + 2 * b, nb);  endfunction
+  // the inputs of every bank, one per source slot, with one slot replaced
+  function automatic void ins(output row_t s [4], input int i = 0);
+    for (int b = 0; b < 4; b++) s[b] = in_row(b, i);
   endfunction
 
   // Truth table: y = src[a] ^ src[b] (a copy of src[a] when a == b).
@@ -79,7 +99,6 @@ package isa_tests_pkg;
     return tt;
   endfunction
 
-  function automatic row_t in_row(int k); return fld(2 + k); endfunction
 
   // ==========================================================================================
   // isa_smoke_test
@@ -91,10 +110,10 @@ package isa_tests_pkg;
     endfunction
     task body();
       isa_prog p = small_prog("smoke");
-      // t6 = in0 ^ in1; t7 = t6 & in2; next ff48 = t7 | ff48; then EDGE
-      p.lut(tt_xor(0, 1), in_row(0), in_row(1), fld(0), fld(0), fld(6));
-      p.lut(16'h8888,     fld(6), in_row(2), fld(0), fld(0), fld(7));   // and of src0, src1
-      p.lut(16'heeee,     fld(7), fld(48), fld(0), fld(0), fld(48, 1)); // or of src0, src1
+      // a = in0 ^ in1; b = a & in3; next ff50 = b | ff50; then EDGE
+      p.lut(tt_xor(0, 1), in_row(0), in_row(1), zero(2), zero(3), comb(0, 0));
+      p.lut(16'h8888,     comb(0, 0), in_row(1, 1), zero(2), zero(3), comb(0, 1));  // and of src0, src1
+      p.lut(16'heeee,     comb(0, 1), ff(1), zero(2), zero(3), ff(1, 1));         // or of src0, src1
       p.edge_();
       p.make_map();
       run_prog(p, 3);
@@ -124,65 +143,85 @@ package isa_tests_pkg;
     task distance(int d, int k, bit lut_filler);
       isa_prog p = small_prog($sformatf("raw_d%0d_slot%0d_%s", d, k, lut_filler ? "luts" : "nops"));
       row_t    s [4];
-      p.lut(16'h6996, in_row(0), in_row(1), in_row(2), in_row(3), fld(20));        // writer: row 20
+      ins(s);
+      p.lut(16'h6996, s[0], s[1], s[2], s[3], comb(k, 0));                        // writer
       for (int f = 1; f < d; f++) begin
-        if (lut_filler) p.lut(16'h1ee1, in_row(f % 4), fld(1), in_row((f + 1) % 4), fld(0), fld(30 + f));
+        if (lut_filler) p.lut(16'h1ee1, in_row(0, f % 2), one(1), in_row(2, (f + 1) % 2), zero(3),
+                              comb(f % 4, 1 + f / 4));
         else            p.nop();
       end
-      for (int j = 0; j < 4; j++) s[j] = in_row(j);
-      s[k] = fld(20);                                                              // reader
-      p.lut(tt_xor(k, (k + 1) % 4), s[0], s[1], s[2], s[3], fld(21));
+      s[k] = comb(k, 0);                                                           // reader
+      p.lut(tt_xor(k, (k + 1) % 4), s[0], s[1], s[2], s[3], comb((k + 2) % 4, 6));
       p.edge_();
       p.make_map();
       run_prog(p, 2);
     endtask
 
-    // All four sources read results 1, 2, 3 and 4 slots old, in every rotation.
+    // All four sources read results 1, 2, 3 and 4 slots old, in every rotation: source j reads
+    // writer (j + rot) % 4, which writes a row in bank j.
     task all_four(int rot);
       isa_prog p = small_prog($sformatf("four_sources_rot%0d", rot));
       row_t    s [4];
-      for (int w = 0; w < 4; w++)                                                   // rows 10..13
-        p.lut(tt_xor(w, (w + 1) % 4), in_row(0), in_row(1), in_row(2), in_row(3), fld(10 + w));
-      for (int j = 0; j < 4; j++) s[j] = fld(10 + (j + rot) % 4);
-      p.lut(16'h6996, s[0], s[1], s[2], s[3], fld(14));
+      ins(s);
+      for (int w = 0; w < 4; w++)
+        p.lut(tt_xor(w, (w + 1) % 4), s[0], s[1], s[2], s[3], comb((w - rot + 4) % 4, 2));
+      for (int j = 0; j < 4; j++) s[j] = comb(j, 2);
+      p.lut(16'h6996, s[0], s[1], s[2], s[3], comb(0, 3));
       p.edge_();
       p.make_map();
       run_prog(p, 2);
     endtask
 
-    // The same row written more than once while still in flight: the youngest write must win.
+    // The same row written more than once in the 5 slots before a read: the youngest write must
+    // win. mask bit 4 is 5 slots before the reader, bit 0 the slot just before it.
     task priority_(int mask);
-      isa_prog p = small_prog($sformatf("youngest_wins_%03b", mask));
-      for (int w = 0; w < 3; w++) begin
-        if (mask[2 - w]) p.lut(tt_xor(w, w), in_row(0), in_row(1), in_row(2), in_row(3), fld(25));
+      isa_prog p = small_prog($sformatf("youngest_wins_%05b", mask));
+      for (int w = 0; w < 5; w++) begin
+        if (mask[4 - w]) p.lut(tt_xor(w % 4, w % 4), in_row(0), in_row(1), in_row(2), in_row(3),
+                              comb(0, 4));
         else             p.nop();
       end
-      p.lut(16'haaaa, fld(25), fld(0), fld(0), fld(0), fld(26));
+      p.lut(16'haaaa, comb(0, 4), zero(1), zero(2), zero(3), comb(1, 4));
       p.edge_();
       p.make_map();
       run_prog(p, 2);
     endtask
 
-    // A chain: every LUT reads the one just before it, in every source slot.
+    // A chain: LUT i reads LUT i-1 (distance 1) in source slot i % 4 and LUT i-2 (distance 2)
+    // in slot (i + 3) % 4, so LUT i writes bank (i + 1) % 4 and the result goes round all four
+    // sources.
     task chain(int len);
       isa_prog p = small_prog($sformatf("chain_%0d", len));
-      p.lut(16'h6996, in_row(0), in_row(1), in_row(2), in_row(3), fld(6));
-      for (int i = 1; i < len; i++)
-        p.lut(16'h9669 ^ 16'(i), fld(6 + i - 1), fld(6 + i - 1), in_row(i % 4), fld(6 + i - 1),
-              fld(6 + i));
+      row_t    s [4];
+      row_t    prev, prev2;
+      ins(s);
+      prev  = comb(1, 5);
+      prev2 = in_row(0);
+      p.lut(16'h6996, s[0], s[1], s[2], s[3], prev);
+      for (int i = 1; i < len; i++) begin
+        row_t d;
+        ins(s, i % 2);
+        s[i % 4]       = prev;                                  // in bank i % 4
+        s[(i + 3) % 4] = prev2;                                 // in bank (i - 1) % 4
+        d              = comb((i + 1) % 4, 5 + (i / 4) % 3);
+        p.lut(16'h9669 ^ 16'(i), s[0], s[1], s[2], s[3], d);
+        prev2 = prev;
+        prev  = d;
+      end
       p.edge_();
       p.make_map();
       run_prog(p, 2);
     endtask
 
     // Flip-flops: the pair's next row is in flight; the current row of the same pair is not.
-    // The bypass compares physical rows, so (48, nb=0) must NOT pick up the write to (48, nb=1).
+    // Forwarding compares physical rows, so (48, nb=0) must NOT pick up the write to (48, nb=1).
+    // (Both rows of a pair are in one bank, so one LUT cannot read both.)
     task ff_pair();
       isa_prog p = small_prog("ff_next_vs_current");
-      p.lut(16'h6996, in_row(0), in_row(1), in_row(2), in_row(3), fld(48, 1));       // next ff48
-      p.lut(tt_xor(0, 1), fld(48, 1), fld(48, 0), fld(0), fld(0), fld(6));           // next ^ cur
-      p.lut(16'haaaa, fld(48, 0), fld(0), fld(0), fld(0), fld(7));                   // current only
-      p.lut(16'hcccc, fld(0), fld(48, 1), fld(0), fld(0), fld(50, 1));              // ff50 <- next ff48
+      p.lut(16'h6996, in_row(0), in_row(1), in_row(2), in_row(3), ff(0, 1));         // next ff48
+      p.lut(tt_xor(0, 1), ff(0, 1), in_row(1), zero(2), zero(3), comb(0, 6));        // next, d = 1
+      p.lut(16'haaaa, ff(0, 0), zero(1), zero(2), zero(3), comb(1, 6));             // current, d = 2
+      p.lut(tt_xor(0, 1), ff(0, 1), ff(1, 0), zero(2), zero(3), ff(1, 1));           // ff50 <- next ff48 ^ ff50
       p.edge_();
       p.make_map();
       run_prog(p, 4);           // after each EDGE, last run's next value is the current one
@@ -192,21 +231,21 @@ package isa_tests_pkg;
     // run: the write must land before the bank flips and be visible as the new current value.
     task edge_behind_write();
       isa_prog p = small_prog("edge_behind_write");
-      p.lut(tt_xor(0, 3), fld(48, 0), fld(0), fld(0), in_row(0), fld(6));            // reads ff48 first
-      p.lut(16'h6996, fld(6), in_row(1), fld(48, 0), fld(0), fld(48, 1));           // writes next ff48
+      p.lut(tt_xor(0, 3), ff(0, 0), zero(1), zero(2), in_row(3), comb(0, 7));       // reads ff48 first
+      p.lut(16'h6996, comb(0, 7), in_row(1), ff(2, 0), zero(3), ff(0, 1));           // writes next ff48
       p.edge_();                                                                     // at distance 1
       p.make_map();
       run_prog(p, 5);
     endtask
 
     task body();
-      for (int d = 1; d <= 5; d++)
+      for (int d = 1; d <= 7; d++)
         for (int k = 0; k < 4; k++) begin
           distance(d, k, 1'b0);
           distance(d, k, 1'b1);
         end
       for (int r = 0; r < 4; r++) all_four(r);
-      for (int m = 1; m < 8; m++) priority_(m);
+      for (int m = 1; m < 32; m++) priority_(m);
       chain(2);
       chain(5);
       chain(30);
@@ -247,8 +286,8 @@ package isa_tests_pkg;
       for (int n = 1; n <= 6; n++) begin
         p = small_prog($sformatf("short_%0d", n));
         for (int i = 0; i < n; i++)
-          p.lut(16'h6996 ^ 16'(i * 4099), (i == 0) ? in_row(0) : fld(6 + i - 1), in_row(1),
-                fld(48, 0), in_row(i % 4), (i == n - 1) ? fld(48, 1) : fld(6 + i));
+          p.lut(16'h6996 ^ 16'(i * 4099), (i == 0) ? in_row(0) : comb(0, i - 1), in_row(1),
+                ff(2, 0), in_row(3, i % 2), (i == n - 1) ? ff(0, 1) : comb(0, i));
         p.edge_();
         p.make_map();
         run_prog(p, 3);
@@ -367,19 +406,37 @@ package isa_tests_pkg;
       isa_prog p;
       instr_t  bad;
       // An unknown opcode in the middle: flagged, run as a NOP, the rest still runs.
+      // v3 only, and first because the error flag is sticky: a LUT that reads source 1 from
+      // bank 2. v3 must flag it; its result is undefined, so its row is not compared. The LUTs
+      // around it must still work. (v0 has no bank rule and runs it like any LUT.)
+      if (g_banks == 4) begin
+        p = small_prog("bank_rule_broken");
+        p.lut(16'h6996, in_row(0), in_row(1), in_row(2), in_row(3), comb(0, 0));
+        p.lut(16'h6996, in_row(0), in_row(2), in_row(2), in_row(3), comb(3, 7));   // src1 in bank 2
+        p.lut(16'haaaa, comb(0, 0), zero(1), zero(2), zero(3), comb(1, 0));
+        p.edge_();
+        p.make_map();
+        foreach (p.check_fields[i])
+          if (p.check_fields[i] == comb(3, 7)) begin
+            p.check_fields.delete(i);
+            break;
+          end
+        run_prog(p, 1);
+      end
       p = small_prog("unknown_opcode");
-      p.lut(16'h6996, in_row(0), in_row(1), in_row(2), in_row(3), fld(6));
+      p.lut(16'h6996, in_row(0), in_row(1), in_row(2), in_row(3), comb(0, 0));
       bad    = mk_op(OP_NOP);
       bad.op = op_e'(4'h7);
       p.words.push_back(bad);
-      p.lut(16'haaaa, fld(6), fld(0), fld(0), fld(0), fld(48, 1));
+      p.lut(16'haaaa, comb(0, 0), zero(1), zero(2), zero(3), ff(0, 1));
       p.edge_();
       p.make_map();
       run_prog(p, 2);
       // No EDGE anywhere in program memory: the tile must stop at the last address, flag the
       // error, and not flip the bank. Every slot is a LUT, so the tail still has to drain.
       p = new();
-      p.name = "no_edge";
+      p.name  = "no_edge";
+      p.banks = g_banks;
       if (!p.randomize() with { ff_base == 48; n_ff == 4; n_in == 4; p_nop == 0; p_hazard == 50; })
         `uvm_fatal("RAND", "could not randomize")
       p.build_no_edge(1024);

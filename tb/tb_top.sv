@@ -2,6 +2,7 @@
 //
 //   make sim TEST=acc_mixed_test        (DESIGN=acc, TILE=v2 by default)
 //   make regress TILE=v0                the same tests on the v0 reference tile
+//   make regress TILE=v3                on v3, with the design compiled by lsc --banks 4
 //
 // The design-specific parts come from the compiler (design_map_pkg, ref_lanes) and from the
 // design's tests package, named by TESTS_PKG_NAME (set by the Makefile from design.mk).
@@ -41,6 +42,8 @@ module tb_top;
   // The tile under test, running the compiled design in 64 lanes
 `ifdef LANESIM_TILE_V0
   lanesim_tile_v0_sync #(.LANES(LANES)) dut (
+`elsif LANESIM_TILE_V3
+  lanesim_tile_v3 #(.LANES(LANES)) dut (
 `else
   lanesim_tile_v2 #(.LANES(LANES), .BYPASS(`V2_BYPASS)) dut (
 `endif
