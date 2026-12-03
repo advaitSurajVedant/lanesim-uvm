@@ -25,7 +25,7 @@ endif
 include designs/$(DESIGN)/design.mk
 BUILD := build/$(DESIGN)
 RTL   := rtl/lanesim_pkg.sv rtl/lanesim_sdp_ram.sv rtl/lanesim_tile_v0.sv rtl/lanesim_tile_v2.sv \
-         tb/lanesim_tile_v0_sync.sv
+         rtl/lanesim_tile_v3.sv tb/lanesim_tile_v0_sync.sv
 
 .PHONY: help
 help: ## list the targets
@@ -53,24 +53,39 @@ smoke: $(BUILD)/prog.hex ## run the accumulator on the tile for 20 cycles x 64 l
 
 # ---- v2 against v0, no UVM: random programs, every row compared after every run ---------------
 V2_RTL    := rtl/lanesim_pkg.sv rtl/lanesim_sdp_ram.sv rtl/lanesim_tile_v0.sv rtl/lanesim_tile_v2.sv \
-             tb/lanesim_tile_v0_sync.sv
-LOCK_SRCS := $(V2_RTL) tb/tile_v2_sva.sv tb/isa_gen_pkg.sv tb/v2_lockstep_tb.sv
+             rtl/lanesim_tile_v3.sv tb/lanesim_tile_v0_sync.sv
+LOCK_SRCS := $(V2_RTL) tb/tile_v2_sva.sv tb/tile_v3_sva.sv tb/isa_gen_pkg.sv tb/v2_lockstep_tb.sv
+LOCK_VL    = $(VERILATOR) --binary -j $(JOBS) --timing --assert $(VLT_QUIET)
 PROGS     ?= 200
 
-.PHONY: lockstep mutant-lockstep
+.PHONY: lockstep lockstep-v3 mutant-lockstep mutant-lockstep-v3
 lockstep: ## v2 vs v0 on PROGS random programs (default 200), no UVM, builds in seconds
 	@mkdir -p build/lockstep
-	@$(VERILATOR) --binary -j $(JOBS) --timing --assert $(VLT_QUIET) --top-module v2_lockstep_tb \
+	@$(LOCK_VL) --top-module v2_lockstep_tb \
 	  -Mdir build/lockstep $(LOCK_SRCS) > build/lockstep/build.log 2>&1 \
 	  || (grep -m 20 -A3 '%Error' build/lockstep/build.log; false)
 	build/lockstep/Vv2_lockstep_tb +PROGS=$(PROGS) +verilator+seed+$(SEED) | grep -v '^- '
 
+lockstep-v3: ## v3 vs v0 on PROGS random programs that keep v3's bank rule
+	@mkdir -p build/lockstep_v3
+	@$(LOCK_VL) +define+LOCK_V3 --top-module v2_lockstep_tb \
+	  -Mdir build/lockstep_v3 $(LOCK_SRCS) > build/lockstep_v3/build.log 2>&1 \
+	  || (grep -m 20 -A3 '%Error' build/lockstep_v3/build.log; false)
+	build/lockstep_v3/Vv2_lockstep_tb +PROGS=$(PROGS) +verilator+seed+$(SEED) | grep -v '^- '
+
 # Each mutant switches off some bypass paths (bit 0: 1 slot old, bit 1: 2, bit 2: 3).
 MUTANTS ?= 110 101 011 000
+# v3: bit d-1 forwards results d slots old (d = 1..5)
+MUTANTS_V3 ?= 11110 11101 11011 10111 01111 00000
 
 mutant-lockstep: ## v2 with each bypass path switched off in turn: the bench must catch every one
 	@for m in $(MUTANTS); do \
-	  scripts/mutant.sh "$$m" "$(PROGS)" "$(VERILATOR) --binary -j $(JOBS) --timing --assert $(VLT_QUIET)" $(LOCK_SRCS) || exit 1; \
+	  scripts/mutant.sh v2 "$$m" "$(PROGS)" "$(LOCK_VL)" $(LOCK_SRCS) || exit 1; \
+	done
+
+mutant-lockstep-v3: ## v3 with each forwarding path switched off in turn
+	@for m in $(MUTANTS_V3); do \
+	  scripts/mutant.sh v3 "$$m" "$(PROGS)" "$(LOCK_VL)" $(LOCK_SRCS) || exit 1; \
 	done
 
 # ---- UVM testbench: 64 tests per run, every lane checked against the RTL -----------------------

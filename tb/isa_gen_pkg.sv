@@ -14,6 +14,10 @@
 //   rows .. ff_base-1         LUT results ("comb rows")
 //   ff_base + 2k, k < n_ff    flip-flop pairs: LUTs write (addr, nb = 1), read either bank
 //
+// With banks = 4 (for v3) the program also keeps v3's bank rule: source k of every LUT is a row
+// in bank k (addr[2:1] == k). Rows 0-7 are then 4 pairs of constants, one pair per bank, and the
+// inputs start at row 8. The same program runs unchanged on v0 and v2, which have no such rule.
+//
 // Everything is plain SystemVerilog (no UVM), so the lockstep bench and the UVM sequences share it.
 package isa_gen_pkg;
   import lanesim_pkg::*;
@@ -66,6 +70,7 @@ package isa_gen_pkg;
     rand int unsigned ff_base;      // first flip-flop row
     rand int unsigned n_ff;         // flip-flop pairs
     rand int unsigned n_in;         // input rows
+    int unsigned      banks = 1;    // 4: keep v3's bank rule (set before randomize)
 
     constraint c_size   { n_slots inside {[1:120]};
                           n_slots dist { [1:8] :/ 2, [9:60] :/ 6, [61:120] :/ 2 }; }
@@ -73,7 +78,8 @@ package isa_gen_pkg;
     constraint c_rows   { ff_base inside {16, 48, 200, 1000};
                           n_ff inside {[1:8]};
                           n_in inside {[1:6]};
-                          ff_base + 2 * n_ff <= ROWS; }
+                          ff_base + 2 * n_ff <= ROWS;
+                          banks == 4 -> ff_base != 16; }   // leave comb rows in every bank
 
     // ---- the result ----
     string       name = "prog";
@@ -84,7 +90,9 @@ package isa_gen_pkg;
     row_t        check_fields[$];   // read after every run and compared
     bit          has_edge = 1'b1;
 
-    function int unsigned comb_lo();  return 2 + n_in;  endfunction
+    function int unsigned n_const();  return (banks == 4) ? 8 : 2;  endfunction
+    function int unsigned in_row(int unsigned k);  return n_const() + k;  endfunction
+    function int unsigned comb_lo();  return n_const() + n_in;  endfunction
     function int unsigned comb_hi();  return ff_base - 1; endfunction   // inclusive
     function int unsigned ff_row(int unsigned k);  return ff_base + 2 * k; endfunction
 
@@ -102,8 +110,9 @@ package isa_gen_pkg;
     // The row map: constants, inputs, every comb row and both rows of every flip-flop pair.
     function void make_map();
       init_fields.delete(); init_values.delete(); in_fields.delete(); check_fields.delete();
-      init_fields.push_back(fld(0)); init_values.push_back('0);
-      init_fields.push_back(fld(1)); init_values.push_back('1);
+      for (int unsigned a = 0; a < n_const(); a++) begin
+        init_fields.push_back(fld(a)); init_values.push_back(a[0] ? '1 : '0);
+      end
       for (int unsigned k = 0; k < n_ff; k++) begin
         init_fields.push_back(fld(ff_row(k), 1'b0)); init_values.push_back(rand_row());
         init_fields.push_back(fld(ff_row(k), 1'b1)); init_values.push_back(rand_row());
@@ -111,7 +120,7 @@ package isa_gen_pkg;
       for (int unsigned a = comb_lo(); a <= comb_hi(); a++) begin
         init_fields.push_back(fld(a)); init_values.push_back(rand_row());
       end
-      for (int unsigned k = 0; k < n_in; k++) in_fields.push_back(fld(2 + k));
+      for (int unsigned k = 0; k < n_in; k++) in_fields.push_back(fld(in_row(k)));
       for (int unsigned a = 0; a <= comb_hi(); a++) check_fields.push_back(fld(a));
       for (int unsigned k = 0; k < n_ff; k++) begin
         check_fields.push_back(fld(ff_row(k), 1'b0));
@@ -135,10 +144,25 @@ package isa_gen_pkg;
       endcase
     endfunction
 
-    function row_t rand_src();
+    static function int unsigned bank_of(row_t r);
+      return int'(r.addr[2:1]);
+    endfunction
+
+    // A random source for slot k: any row, or with banks = 4 a row in bank k.
+    function row_t rand_src(int k = 0);
+      row_t r;
+      if (banks != 4) return rand_src_any();
+      repeat (24) begin
+        r = rand_src_any();
+        if (bank_of(r) == k) return r;
+      end
+      return fld(2 * k + $urandom_range(0, 1));                               // bank k's constants
+    endfunction
+
+    function row_t rand_src_any();
       case ($urandom_range(0, 9))
-        0:          return fld($urandom_range(0, 1));                         // constant
-        1, 2:       return fld($urandom_range(2, 2 + n_in - 1));              // input
+        0:          return fld($urandom_range(0, n_const() - 1));             // constant
+        1, 2:       return fld($urandom_range(in_row(0), in_row(n_in - 1)));  // input
         3, 4, 5:    return fld(ff_row($urandom_range(0, n_ff - 1)), 1'($urandom_range(0, 1)));
         default:    return fld($urandom_range(comb_lo(), comb_hi()));         // comb row
       endcase
@@ -150,15 +174,26 @@ package isa_gen_pkg;
       return fld($urandom_range(comb_lo(), comb_hi()));
     endfunction
 
-    // A source that reads the result written d slots ago, if that slot is a LUT.
-    function row_t recent_src();
-      int unsigned d;
-      int          at;
-      d  = $urandom_range(1, 12);
-      d  = (d <= 3) ? 1 : (d <= 6) ? 2 : (d <= 9) ? 3 : (d <= 11) ? 4 : 5;
-      at = int'(words.size()) - int'(d);
-      if (at >= 0 && words[at].op == OP_LUT) return words[at].dst;
-      return rand_src();
+    // A source for slot k that reads the result written d slots ago, if that slot is a LUT (and,
+    // with banks = 4, wrote a row in bank k). d is 1-5 (1-7 with banks = 4,
+    // for v3's longer pipeline), weighted towards the short distances.
+    function row_t recent_src(int k = 0);
+      repeat ((banks == 4) ? 6 : 1) begin
+        int unsigned d;
+        int          at;
+        if (banks != 4) begin
+          d = $urandom_range(1, 12);
+          d = (d <= 3) ? 1 : (d <= 6) ? 2 : (d <= 9) ? 3 : (d <= 11) ? 4 : 5;
+        end else begin
+          d = $urandom_range(1, 18);
+          d = (d <= 3) ? 1 : (d <= 6) ? 2 : (d <= 9) ? 3 : (d <= 12) ? 4 : (d <= 15) ? 5 :
+              (d <= 17) ? 6 : 7;
+        end
+        at = int'(words.size()) - int'(d);
+        if (at >= 0 && words[at].op == OP_LUT && (banks != 4 || bank_of(words[at].dst) == k))
+          return words[at].dst;
+      end
+      return rand_src(k);
     endfunction
 
     // Build a random program from the knobs.
@@ -170,7 +205,7 @@ package isa_gen_pkg;
         end else begin
           row_t src [4];
           for (int k = 0; k < 4; k++)
-            src[k] = ($urandom_range(1, 100) <= p_hazard) ? recent_src() : rand_src();
+            src[k] = ($urandom_range(1, 100) <= p_hazard) ? recent_src(k) : rand_src(k);
           lut(rand_tt(), src[0], src[1], src[2], src[3], rand_dst());
         end
       end
