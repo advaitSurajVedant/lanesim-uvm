@@ -27,8 +27,8 @@ run() {   # run <name> <top> <files...> [-- <read_slang options>]
 }
 
 run v0     lanesim_tile_v0 rtl/lanesim_pkg.sv tb/ref/lanesim_tile_v0.sv &
-run v2     lanesim_tile_v2 rtl/lanesim_pkg.sv rtl/lanesim_sdp_ram.sv rtl/tile.sv &
-run v2_tt1 lanesim_tile_v2 rtl/lanesim_pkg.sv rtl/lanesim_sdp_ram.sv rtl/tile.sv -- -G TT_COPIES=1 &
+run v2     lanesim_tile_v2 rtl/lanesim_pkg.sv rtl/lanesim_sdp_ram.sv tb/ref/lanesim_tile_v2.sv &
+run v2_tt1 lanesim_tile_v2 rtl/lanesim_pkg.sv rtl/lanesim_sdp_ram.sv tb/ref/lanesim_tile_v2.sv -- -G TT_COPIES=1 &
 wait
 
 count() {   # count <stat file> <cell regex>: sum of matching cell counts

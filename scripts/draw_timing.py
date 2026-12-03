@@ -6,7 +6,7 @@
 Rows are instructions in issue order, columns are clocks after start. Each cell names the stage
 the instruction is in. Arrows show where each read of row 20 gets its value: from the bypass
 (WB, WB+1, WB+2 = results 1, 2, 3 slots old) or from the RAM (4 or more slots old). The stage
-timing is the one in rtl/tile.sv; tb/tile_v2_sva.sv checks the run length.
+timing is the one in tb/ref/lanesim_tile_v2.sv; tb/tile_v2_sva.sv checks the run length.
 """
 import argparse
 

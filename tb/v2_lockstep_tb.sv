@@ -12,8 +12,13 @@
 //
 // Build with +define+V2_BYPASS=0 (or a 3-bit mask) to switch v2's bypass paths off: the bench must then find mismatches
 // (`make mutant-lockstep`). A bench that cannot see that bug would not be worth passing.
+// Build with +define+LOCK_V3 to put v3 in v2's place: the programs then keep v3's bank rule, and
+// +define+V3_FWD=<5-bit mask> switches v3's forwarding paths off (`make mutant-lockstep-v3`).
 `ifndef V2_BYPASS
   `define V2_BYPASS 3'b111
+`endif
+`ifndef V3_FWD
+  `define V3_FWD 5'b11111
 `endif
 
 module v2_lockstep_tb;
@@ -45,7 +50,15 @@ module v2_lockstep_tb;
     .start, .busy(busy[0]), .done(done[0]), .error(error[0]), .cycles(cycles[0])
   );
 
+`ifdef LOCK_V3
+  localparam string DUT = "v3";
+  localparam int unsigned BANKS = 4;
+  lanesim_tile_v3 #(.FWD(`V3_FWD)) u_v3 (
+`else
+  localparam string DUT = "v2";
+  localparam int unsigned BANKS = 1;
   lanesim_tile_v2 #(.BYPASS(`V2_BYPASS)) u_v2 (
+`endif
     .clk, .rst_n, .cfg_ff_base(ff_base), .prog_we, .prog_addr, .prog_wdata,
     .row_we, .row_re, .row_addr, .row_wdata, .row_rdata(rdata[1]), .row_rvalid(rvalid[1]),
     .start, .busy(busy[1]), .done(done[1]), .error(error[1]), .cycles(cycles[1])
@@ -99,8 +112,8 @@ module v2_lockstep_tb;
     n_runs++;
     clocks[0] += t[0];
     clocks[1] += t[1];
-    if (error[0] !== error[1]) fail($sformatf("%s: error v0 %0b v2 %0b", p.name, error[0], error[1]));
-    if (cycles[0] !== cycles[1]) fail($sformatf("%s: cycles v0 %0d v2 %0d", p.name, cycles[0], cycles[1]));
+    if (error[0] !== error[1]) fail($sformatf("%s: error v0 %0b %s %0b", p.name, error[0], DUT, error[1]));
+    if (cycles[0] !== cycles[1]) fail($sformatf("%s: cycles v0 %0d %s %0d", p.name, cycles[0], DUT, cycles[1]));
   endtask
 
   task automatic compare_rows(isa_prog p);
@@ -113,8 +126,8 @@ module v2_lockstep_tb;
       if (!(rvalid[0] && rvalid[1])) fail("rvalid did not come 2 clocks after row_re");
       n_rows++;
       if (rdata[0] !== rdata[1])
-        fail($sformatf("%s run %0d: row %0d%s v0 %h v2 %h", p.name, n_runs,
-                       p.check_fields[i].addr, p.check_fields[i].nb ? "n" : "", rdata[0], rdata[1]));
+        fail($sformatf("%s run %0d: row %0d%s v0 %h %s %h", p.name, n_runs,
+                       p.check_fields[i].addr, p.check_fields[i].nb ? "n" : "", rdata[0], DUT, rdata[1]));
     end
   endtask
 
@@ -130,6 +143,7 @@ module v2_lockstep_tb;
     for (int unsigned n = 0; n < progs; n++) begin
       isa_prog p = new();
       p.name = $sformatf("prog%0d", n);
+      p.banks = BANKS;
       if (!p.randomize()) $fatal(1, "randomize failed");
       p.build();
       load(p);
@@ -144,8 +158,8 @@ module v2_lockstep_tb;
 
     $display("lockstep: %0d programs, %0d runs, %0d row reads compared, %0d mismatches",
              n_progs, n_runs, n_rows, n_bad);
-    $display("lockstep: clocks per instruction, start to done: v0 %0.2f, v2 %0.2f",
-             real'(clocks[0]) / instrs, real'(clocks[1]) / instrs);
+    $display("lockstep: %s vs v0, clocks per instruction, start to done: v0 %0.2f, %s %0.2f",
+             DUT, real'(clocks[0]) / instrs, DUT, real'(clocks[1]) / instrs);
     if (n_bad == 0) $display("LOCKSTEP PASSED");
     else            $display("LOCKSTEP FAILED");
     $finish;

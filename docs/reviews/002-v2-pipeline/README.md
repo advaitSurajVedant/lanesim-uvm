@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | v2: `rtl/tile.sv`, `rtl/lanesim_sdp_ram.sv` |
+| **Version** | v2: `tb/ref/lanesim_tile_v2.sv`, `rtl/lanesim_sdp_ram.sv` |
 | **Commits reviewed** | `d66f31e` (v0 imported) onward |
 | **Date** | 2026-12-03 |
 | **Status** | Works in simulation. Matches v0 and the instruction-set model on 4.9 million row reads of random programs and on every directed hazard test; 64 of 64 lanes match the RTL on all 5 accumulator tests; instruction-level coverage reaches 100%. Synthesized with Yosys for 7-series (resource counts only); not placed, routed or timed yet. |
@@ -100,7 +100,7 @@ is read-first, so the reader sees the write only if *d* ≥ 4. For *d* = 1, 2, 3
 `wb`, `wb1` or `wb2` when the reader is in EX:
 
 ```systemverilog
-// rtl/tile.sv, EX stage, for each source k
+// tb/ref/lanesim_tile_v2.sv, EX stage, for each source k
 if      (BYPASS[0] && wb_valid && wb_wr && wb_dst  == ex_src[k]) opnd[k] = wb_y;   // 1 slot old
 else if (BYPASS[1] && wb1_wr            && wb1_dst == ex_src[k]) opnd[k] = wb1_y;  // 2 slots old
 else if (BYPASS[2] && wb2_wr            && wb2_dst == ex_src[k]) opnd[k] = wb2_y;  // 3 slots old

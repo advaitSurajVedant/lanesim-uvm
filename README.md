@@ -8,7 +8,7 @@ LaneSim compiles a Verilog design into a program of 4-input LUT instructions and
 LUT of the design for all 64 tests at once. This repository starts from
 [LaneSim v0](https://github.com/advaitSurajVedant/lanesim) (a simple single-cycle tile) and adds:
 
-- **`rtl/tile.sv`**: the same instruction set as a 6-stage pipeline (PC, IF, DEC, RD,
+- **`tb/ref/lanesim_tile_v2.sv`**: the same instruction set as a 6-stage pipeline (PC, IF, DEC, RD,
   EX, WB) around synchronous block RAM, one instruction per clock, with a bypass for results 1-3
   slots old, EDGE drain, and a replicated truth-table register;
 - **an instruction-level UVM environment** that runs v0 and v2 side by side, checks both against
