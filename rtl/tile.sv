@@ -30,8 +30,10 @@
 //   PC     pc                           program SRAM address
 //   IF1    (program SRAM array)         program SRAM access
 //   IF2    (program SRAM output reg)    decode the opcode; EDGE or the last slot stops fetch
-//   DEC1   dec1_*                       bank rule (the ff_base compare), bank-legality check
-//   DEC2   dec2_*                       physical rows drive the 4 bank SRAMs' read addresses
+//   DEC1   dec1_*                       bank rule, part 1: compare each row with ff_base, in two
+//                                       5-bit halves; bank-legality check
+//   DEC2   dec2_*                       bank rule, part 2: combine the halves, flip addr[0] of
+//                                       flip-flop rows; drive the 4 bank SRAMs' read addresses
 //   RD1    rd1_*  (bank SRAM arrays)    bank SRAM access; forwarding hits for RD2 compared here
 //   RD2    rd2_*  (bank SRAM out regs)  forward results 3, 4, 5 slots old (wb, wb1, wb2)
 //   OP     op_*                         forward the result 2 slots old (wb)
@@ -56,6 +58,11 @@
 // The only path from one instruction's result to the next one's is wb_y -> 2:1 mux -> 16:1 mux
 // -> wb_y, which is the shortest loop a pipeline with this instruction set can have: the stages
 // in front of EX cost nothing per instruction, only 4 clocks more at the end of a run.
+// Every other path between registers was then measured (scripts/depth.py) and split where it was
+// longer than that loop plus a little: the ff_base compare of the bank rule is spread over DEC1
+// and DEC2, the end of program memory and the cycle counter's next value are worked out ahead of
+// time, and error is set from registered flags. scripts/depth.py has the numbers.
+//
 // FWD has one bit per forwarding path (bit 0: d = 1, ..., bit 4: d = 5) so the testbench can
 // remove each path on its own and check that it notices.
 //
@@ -74,7 +81,8 @@ module lanesim_tile_v3
   input  logic                          clk,
   input  logic                          rst_n,
 
-  input  logic [AW-1:0]                 cfg_ff_base,   // first flip-flop row (even, >= 8)
+  input  logic [AW-1:0]                 cfg_ff_base,   // first flip-flop row (even, >= 8);
+                                                       // set it at least one clock before start
 
   input  logic                          prog_we,
   input  logic [$clog2(PROG_DEPTH)-1:0] prog_addr,
@@ -109,6 +117,30 @@ module lanesim_tile_v3
     return {p[AW-1:3], p[0]};
   endfunction
 
+  // The bank rule (lanesim_pkg::phys_row) in two halves, one per stage. Part 1 compares a row's
+  // address with ff_base, the upper and lower 5 bits separately; part 2 combines the halves into
+  // "this is a flip-flop row" and flips addr[0] if the bank says so. ff_base does not change
+  // during a run, so part 1 is a table lookup: for each value v of a 5-bit half, the tables hold
+  // v > ff_base[9:5], v == ff_base[9:5] and v >= ff_base[4:0] (a 32-to-1 mux instead of a
+  // comparator). The tables are loaded from cfg_ff_base on every clock while the tile is idle.
+  typedef struct packed { logic gt_hi, eq_hi, ge_lo; } ffcmp_t;
+
+  logic [31:0] gt_hi_tab, eq_hi_tab, ge_lo_tab;
+
+  function automatic ffcmp_t ff_compare(row_t r);
+    ffcmp_t c;
+    c.gt_hi = gt_hi_tab[r.addr[AW-1:5]];
+    c.eq_hi = eq_hi_tab[r.addr[AW-1:5]];
+    c.ge_lo = ge_lo_tab[r.addr[4:0]];
+    return c;
+  endfunction
+
+  function automatic phys_t ff_flip(row_t r, ffcmp_t c, logic bank);
+    logic in_ff;
+    in_ff = c.gt_hi | (c.eq_hi & c.ge_lo);
+    return {r.addr[AW-1:1], r.addr[0] ^ (in_ff & (bank ^ r.nb))};
+  endfunction
+
   logic bank;                                    // which row of each flip-flop pair is current
 
   // ============================================================================================
@@ -116,6 +148,7 @@ module lanesim_tile_v3
   // ============================================================================================
   logic           fetching;
   logic [PAW-1:0] pc;
+  logic           pc_last;                       // pc is the last word of program memory
   logic           if1_valid, if1_last, if2_valid, if2_last;
   instr_t         if2_ir;                        // program SRAM output register
   logic           if2_lut, if2_edge, if2_known, kill;
@@ -139,15 +172,17 @@ module lanesim_tile_v3
   // ============================================================================================
   // Pipeline registers. valid: a real slot; wr: a LUT that writes; edge/stop: end of the run.
   // ============================================================================================
-  logic        dec1_valid, dec1_wr, dec1_edge, dec1_stop;
+  logic        dec1_valid, dec1_wr, dec1_edge, dec1_stop, dec1_unknown;
   logic [15:0] dec1_tt;
   row_t        dec1_src [4];
   row_t        dec1_dst;
 
-  logic        dec2_valid, dec2_wr, dec2_edge, dec2_stop;
+  logic        dec2_valid, dec2_wr, dec2_edge, dec2_stop, dec2_bad_bank;
   logic [15:0] dec2_tt;
-  phys_t       dec2_src [4];
-  phys_t       dec2_dst;
+  row_t        dec2_src [4];
+  row_t        dec2_dst;
+  ffcmp_t      dec2_scmp [4];
+  ffcmp_t      dec2_dcmp;
 
   logic        rd1_valid, rd1_wr, rd1_edge, rd1_stop;
   logic [15:0] rd1_tt;
@@ -182,19 +217,23 @@ module lanesim_tile_v3
   lanes_t      wb1_y, wb2_y;
 
   // ============================================================================================
-  // DEC1: the bank rule and the bank check
+  // DEC1 and DEC2: the bank rule, in two halves, and the bank check
   // ============================================================================================
-  phys_t dec1_psrc [4];
-  phys_t dec1_pdst;
-  logic  dec1_bad_bank;
+  ffcmp_t dec1_scmp [4];
+  ffcmp_t dec1_dcmp;
+  logic   dec1_bad_bank;
+  phys_t  dec2_psrc [4];
+  phys_t  dec2_pdst;
 
   always_comb begin
     dec1_bad_bank = 1'b0;
     for (int k = 0; k < 4; k++) begin
-      dec1_psrc[k] = phys_row(dec1_src[k], cfg_ff_base, bank);
+      dec1_scmp[k] = ff_compare(dec1_src[k]);
       if (dec1_src[k].addr[2:1] != 2'(k)) dec1_bad_bank = 1'b1;
+      dec2_psrc[k] = ff_flip(dec2_src[k], dec2_scmp[k], bank);
     end
-    dec1_pdst = phys_row(dec1_dst, cfg_ff_base, bank);
+    dec1_dcmp = ff_compare(dec1_dst);
+    dec2_pdst = ff_flip(dec2_dst, dec2_dcmp, bank);
   end
 
   // ============================================================================================
@@ -217,7 +256,7 @@ module lanesim_tile_v3
         we    = wb_valid && wb_wr && bank_of(wb_dst) == 2'(b);
         waddr = offset_of(wb_dst);
         wdata = wb_y;
-        raddr = offset_of(dec2_src[b]);
+        raddr = offset_of(dec2_psrc[b]);
       end else begin
         we    = row_we && bank_of(host_row) == 2'(b);
         waddr = offset_of(host_row);
@@ -279,13 +318,15 @@ module lanesim_tile_v3
     dec1_src <= '{if2_ir.src0, if2_ir.src1, if2_ir.src2, if2_ir.src3};
     dec1_dst <= if2_ir.dst;
 
-    dec2_tt  <= dec1_tt;
-    dec2_src <= dec1_psrc;
-    dec2_dst <= dec1_pdst;
+    dec2_tt   <= dec1_tt;
+    dec2_src  <= dec1_src;
+    dec2_dst  <= dec1_dst;
+    dec2_scmp <= dec1_scmp;
+    dec2_dcmp <= dec1_dcmp;
 
     rd1_tt   <= dec2_tt;
-    rd1_src  <= dec2_src;
-    rd1_dst  <= dec2_dst;
+    rd1_src  <= dec2_psrc;
+    rd1_dst  <= dec2_pdst;
 
     rd2_tt   <= rd1_tt;
     rd2_src  <= rd1_src;
@@ -320,6 +361,28 @@ module lanesim_tile_v3
   // ============================================================================================
   // Control
   // ============================================================================================
+  always_ff @(posedge clk) begin
+    if (!busy)
+      for (int v = 0; v < 32; v++) begin
+        gt_hi_tab[v] <= 5'(v) >  cfg_ff_base[AW-1:5];
+        eq_hi_tab[v] <= 5'(v) == cfg_ff_base[AW-1:5];
+        ge_lo_tab[v] <= 5'(v) >= cfg_ff_base[4:0];
+      end
+  end
+
+  // The cycle counter goes up by one at each EDGE, at least 10 clocks apart, so its next value is
+  // worked out ahead, one byte per clock (4 clocks), instead of with a 32-bit adder in front of it.
+  logic [8:0]  cycles_n0;
+  logic [16:0] cycles_n1;
+  logic [24:0] cycles_n2;
+  logic [31:0] cycles_next;
+  always_ff @(posedge clk) begin
+    cycles_n0   <= {1'b0, cycles[7:0]} + 9'd1;
+    cycles_n1   <= {{1'b0, cycles[15:8]}  + 9'(cycles_n0[8]), cycles_n0[7:0]};
+    cycles_n2   <= {{1'b0, cycles[23:16]} + 9'(cycles_n1[16]), cycles_n1[15:0]};
+    cycles_next <= {cycles[31:24] + 8'(cycles_n2[24]), cycles_n2[23:0]};
+  end
+
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
       busy      <= 1'b0;
@@ -329,9 +392,10 @@ module lanesim_tile_v3
       cycles    <= '0;
       fetching  <= 1'b0;
       pc        <= '0;
+      pc_last   <= 1'b0;
       {if1_valid, if1_last, if2_valid, if2_last} <= '0;
-      {dec1_valid, dec1_wr, dec1_edge, dec1_stop} <= '0;
-      {dec2_valid, dec2_wr, dec2_edge, dec2_stop} <= '0;
+      {dec1_valid, dec1_wr, dec1_edge, dec1_stop, dec1_unknown} <= '0;
+      {dec2_valid, dec2_wr, dec2_edge, dec2_stop, dec2_bad_bank} <= '0;
       {rd1_valid,  rd1_wr,  rd1_edge,  rd1_stop}  <= '0;
       {rd2_valid,  rd2_wr,  rd2_edge,  rd2_stop}  <= '0;
       {op_valid,   op_wr,   op_edge,   op_stop}   <= '0;
@@ -348,16 +412,20 @@ module lanesim_tile_v3
         busy      <= 1'b1;
         fetching  <= 1'b1;
         pc        <= '0;
+        pc_last   <= (PROG_DEPTH == 1);
         if1_valid <= 1'b0;
         if2_valid <= 1'b0;
       end else begin
         if1_valid <= fetching && !kill;
-        if1_last  <= (pc == PAW'(PROG_DEPTH - 1));
+        if1_last  <= pc_last;
         if2_valid <= if1_valid && !kill;
         if2_last  <= if1_last;
         if (fetching) begin
-          if (pc == PAW'(PROG_DEPTH - 1)) fetching <= 1'b0;
-          else                            pc       <= pc + 1'b1;
+          if (pc_last) fetching <= 1'b0;
+          else begin
+            pc      <= pc + 1'b1;
+            pc_last <= (pc == PAW'(PROG_DEPTH - 2));
+          end
         end
         if (kill) fetching <= 1'b0;
       end
@@ -367,11 +435,13 @@ module lanesim_tile_v3
       dec1_wr    <= if2_valid && if2_lut;
       dec1_edge  <= if2_valid && if2_edge;
       dec1_stop  <= if2_valid && if2_last && !if2_edge;
-      if (if2_valid && !if2_known) error <= 1'b1;      // unknown opcode: run as a NOP, flag it
+      dec1_unknown <= if2_valid && !if2_known;
+      if (dec1_unknown) error <= 1'b1;                 // unknown opcode: run as a NOP, flag it
 
       // DEC1 -> DEC2
       {dec2_valid, dec2_wr, dec2_edge, dec2_stop} <= {dec1_valid, dec1_wr, dec1_edge, dec1_stop};
-      if (dec1_valid && dec1_wr && dec1_bad_bank) error <= 1'b1;   // source k not in bank k
+      dec2_bad_bank <= dec1_valid && dec1_wr && dec1_bad_bank;
+      if (dec2_bad_bank) error <= 1'b1;                // a source outside its bank
 
       // DEC2 -> RD1 -> RD2 -> OP -> EX -> WB
       {rd1_valid, rd1_wr, rd1_edge, rd1_stop} <= {dec2_valid, dec2_wr, dec2_edge, dec2_stop};
@@ -386,7 +456,7 @@ module lanesim_tile_v3
         bank   <= ~bank;
         busy   <= 1'b0;
         done   <= 1'b1;
-        cycles <= cycles + 1;
+        cycles <= cycles_next;
       end else if (wb_valid && wb_stop) begin
         error  <= 1'b1;
         busy   <= 1'b0;
