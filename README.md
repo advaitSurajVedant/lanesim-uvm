@@ -1,98 +1,87 @@
-# LaneSim v1 and v2: pipelined tiles, verified with UVM
-
-**A processor that runs 64 tests of an RTL design at once, rebuilt as a 6-stage pipeline around
-FPGA block RAM, and checked instruction by instruction against the original single-cycle version.**
+# LaneSim: a processor that runs 64 RTL tests at once, verified with UVM
 
 LaneSim compiles a Verilog design into a program of 4-input LUT instructions and runs it on a
-*tile*, whose state memory rows are 64 bits wide: one bit per test. One instruction evaluates one
-LUT of the design for all 64 tests at once. This repository starts from
-[LaneSim v0](https://github.com/advaitSurajVedant/lanesim) (a simple single-cycle tile) and adds:
+*tile*. The tile's state memory rows are 64 bits wide: one bit per test. One instruction evaluates
+one LUT of the design for all 64 tests at once.
 
-- **`uvm/ref/lanesim_tile_v1.sv`**: the same instruction set as a 6-stage pipeline (PC, IF, DEC, RD,
-  EX, WB) around synchronous block RAM, one instruction per clock, with a bypass for results 1-3
-  slots old, EDGE drain, and a replicated truth-table register;
-- **an instruction-level UVM environment** that runs v0 and v1 side by side, checks both against
-  an instruction-set model, and measures coverage of every hazard the pipeline must handle;
-- **assertions** on the pipeline's timing and protocol, and **mutants** (each bypass path switched
-  off in turn) to show the tests can tell;
-- the original **64-lane design tests**, now running on v1;
-- **`rtl/tile.sv`**: a 10-stage version with the state memory in **4 banks instead of 4
-  copies** (a quarter of the bits), forwarding in RD2, OP and EX, and no path longer than 6 gates
-  between registers (v1: 13). The compiler places rows so that source *k* of every LUT is in bank
-  *k* (`lsc --banks 4`). All the checks above run on v2 too. Why banking and not 4 staggered reads
-  from one RAM: [review 003](docs/reviews/003-v2-banked-pipeline/README.md).
+This repository holds three versions of the tile, the UVM testbenches that check them, and the
+compiler that produces their programs.
 
-### v2: 10 stages, 4 state banks
+```mermaid
+flowchart LR
+  v["Verilog design"] --> c["compiler/ (Python, Yosys)"]
+  c --> p["tile program<br/>(LUT instructions)"]
+  p --> t["tile (rtl/)<br/>64 lanes = 64 tests"]
+  h["host port:<br/>write inputs, run, read outputs"] <--> t
+  u["uvm/ testbenches"] --> h
+```
+
+## Versions
+
+Each version runs the same instruction set. A later version must match v0 on every row of every run.
+
+| Version | File | What it is | Stages | State memory | Longest path |
+|---|---|---|---:|---|---:|
+| **v0** | `uvm/ref/lanesim_tile_v0.sv` | Single-cycle reference. Simple enough to trust by reading. | 1 | LUT RAM | not measured |
+| **v1** | `uvm/ref/lanesim_tile_v1.sv` | Pipeline around FPGA block RAM. Bypass for results 1 to 3 slots old. | 6 | 4 copies, 256 Kbit | 13 gates |
+| **v2** | `rtl/tile.sv` | State memory in 4 banks, not 4 copies. Forwarding in 3 stages. | 10 | 4 banks, 64 Kbit | 6 gates |
+
+Why each version exists is in its design review: [v0](docs/reviews/001-v0-single-cycle-tile/README.md),
+[v1](docs/reviews/002-v1-pipeline/README.md), [v2](docs/reviews/003-v2-banked-pipeline/README.md).
+The estimated clock gain of v2 over v1 (about 1.8x) is in [docs/speedup.md](docs/speedup.md).
 
 ![v2 pipeline](docs/img/v2_pipeline.svg)
 
-![v2 timing](docs/img/v2_timing.svg)
-
-### v1: 6 stages, 4 state copies
-
 ![v1 pipeline](docs/img/v1_pipeline.svg)
 
-## Results
+## Repository map
 
-| Check | Result |
-|---|---|
-| Lockstep, v1 vs v0, random programs | ~4.9 million row reads, 0 mismatches (5 seeds x 400 programs) |
-| Instruction-level UVM | 9 of 9 tests pass; coverage closes at 100% |
-| Bypass mutants (each path off, all off) | 4 of 4 caught |
-| Design tests on v1 (accumulator, 64 lanes) | 5 of 5 pass, 0 mismatches against the RTL |
-| Clocks per simulated cycle (accumulator) | v1: 42 running + 24 host I/O; v0: 37 + 24 |
-| Resources, Yosys `synth_xilinx` | v1: 1,536 LUT, 753 FF, 8 RAMB36 + 5 RAMB18; v0: 3,400 LUT + 2,160 RAM64M |
-| **v2:** lockstep vs v0 | ~5.9 million row reads, 0 mismatches |
-| **v2:** UVM (instruction level, design level), mutants | 9 of 9 (closure 100%), 5 of 5, 6 of 6 forwarding mutants caught |
-| **v2:** state memory, resources | 64 Kbit (v1: 256 Kbit); 2,047 LUT, 1,554 FF, 4 RAMB36 + 5 RAMB18 |
-| **v2:** longest path between registers (`make depth`, unit delay) | 6 gates (v1: 13, plus SRAM access + 14) |
-| **v2:** clocks per simulated cycle (accumulator) | 48 running + 24 host I/O (v1: 42 + 24) |
+```
+rtl/        the three tiles, the shared package (instruction format), the block RAM
+uvm/        the UVM testbenches
+  isa/        instruction level: random and directed tile programs, checked against a model
+  design/     design level: a compiled design on the tile, 64 lanes checked against its RTL
+  sva/        assertions bound into the tiles and the design
+compiler/   lsc: Verilog to a tile program, through Yosys (Python)
+bench/      checks without UVM (lockstep, smoke), the example designs, regression and synthesis scripts
+docs/       instruction set, verification plan, design reviews, figures
+```
 
-The full design review, including why the pipeline has 6 stages and not 100, is
-[docs/reviews/002](docs/reviews/002-v1-pipeline/README.md). How v1 is verified is in
-[docs/verification.md](docs/verification.md).
+## Where the UVM is
 
-## v2: how much faster (an estimate from the longest path)
+Both testbenches have the same shape. Each class is in its own file, named after the class.
 
-Without place-and-route there is no measured clock, but the gate counts give an estimate. Model a
-clock period as (gates on the longest path + 3) gate delays, the 3 being the flip-flop's
-clock-to-out and setup, plus the SRAM access time S (in gate delays) on any path that starts at an
-unregistered SRAM output:
+| Folder | Contents | Instruction level (`uvm/isa/`) | Design level (`uvm/design/`) |
+|---|---|---|---|
+| `agent/` | item, driver, monitor | `host_item`, `tile_driver`, `tile_monitor`, `tile_agent` | `cycle_item`, `lanes_driver`, `tile_monitor`, `ref_monitor` |
+| `env/` | scoreboard, coverage, env | `isa_model`, `isa_scoreboard`, `isa_coverage`, `isa_env` | `lanes_scoreboard`, `acc_coverage`, `lanes_env` |
+| `seq/` | stimulus | `isa_*_vseq`: one sequence per test | `acc_*_stim`: one stimulus per lane test |
+| `tests/` | one file per test | `isa_*_test` (9 tests) | `acc_*_test` (5 tests) |
+| top | package and testbench top | `isa_uvm_pkg.sv`, `isa_tests_pkg.sv`, `tb_isa_top.sv` | `lanes_uvm_pkg.sv`, `acc_tests_pkg.sv`, `tb_top.sv` |
 
-| | v1 | v2 | v2 clock / v1 clock |
-|---|---|---|---:|
-| Logic only | 13 + 3 = 16 | 6 + 3 = 9 | **1.8x** |
-| With v1's program SRAM in its path (S = 10) | S + 14 + 3 = 27 | max(S + 3, 9) = 13 | 2.1x |
-| S = 20 (a slow SRAM) | 37 | 23 | 1.6x |
+The instruction-level testbench puts v0 and the tile under test side by side, sends both the same
+host operations, and checks each against an instruction-set model:
 
-So about **1.8x**, in a range of 1.6x to 2.1x depending on the SRAM. (v2's SRAM stages hold
-nothing but the access; v2's banks are 256 rows, which are faster than v1's 1,024, so this is if
-anything low.)
+```mermaid
+flowchart LR
+  seq["virtual sequence<br/>uvm/isa/seq/"] --> a0["tile_agent v0"]
+  seq --> a1["tile_agent v1 or v2"]
+  a0 --> sb["isa_scoreboard<br/>one isa_model per tile"]
+  a1 --> sb
+  a1 --> cov["isa_coverage<br/>hazard distance x source,<br/>instruction mix, run endings"]
+```
 
-**What that is per simulated cycle.** The extra stages cost 4 clocks of drain once per run, that
-is once per simulated clock cycle of the design (every EDGE), not once per test. They go to zero
-relative to the program length N: what stays is the bank copies (2 on the accumulator, 5.7% on
-random netlists).
+What is checked at each level:
 
-| Program | v1 clocks per cycle | v2 clocks per cycle | v2 time / v1 time at 1.8x clock |
-|---|---:|---:|---:|
-| accumulator, N = 36 (38 on v2) | 42 | 48 | 1.58x faster |
-| accumulator with host I/O | 66 | 72 | 1.65x faster |
-| N = 400, 5.7% copies | 406 | 433 | 1.69x faster |
-| N = 4,000, 5.7% copies | 4,006 | 4,238 | 1.70x faster |
+| Level | Compared against | Target |
+|---|---|---|
+| Lockstep (no UVM) | v0, every row, every run | `make lockstep`, `make lockstep-v2` |
+| Instruction-level UVM | an instruction-set model, per tile | `make isa-regress`, `make isa-regress-v2` |
+| Design-level UVM | 64 copies of the design's RTL | `make regress TILE=v1` (or `v0`, `v2`) |
+| Assertions | the pipeline's own timing and protocol rules | bound into every tile, in all three |
+| Mutants | each bypass or forwarding path switched off | `make mutant-lockstep`, `make mutant-lockstep-v2` |
 
-The drain could also be hidden completely by letting the next cycle's fetch start while the
-previous EDGE drains (the next cycle's flip-flop reads would need the bank flipped per instruction
-instead of at WB); that only pays when the host does not write inputs between cycles.
-
-**Why the tile itself has more LUTs and flip-flops.** The design's program is the same apart from
-the bank copies; what grows is the tile's hardware. Deeper stages mean every bit in flight sits in
-one more register per stage (the 4 x 64-bit operands in OP and EX are 512 of the 801 extra
-flip-flops; the `ff_base` tables 96, the precomputed counter about 60), and forwarding at three
-stages instead of one adds two layers of 2:1 muxes on 256 bits (most of the 511 extra LUTs). On
-an FPGA that is the price of the shorter paths. On an ASIC it is small next to what banking saves:
-192 Kbit of SRAM, where one flip-flop is roughly the area of 5 to 10 SRAM bits, so 800 flip-flops
-cost about 4,000 to 8,000 bits' worth.
+The full plan is in [docs/verification.md](docs/verification.md).
 
 ## Quick start
 
@@ -100,7 +89,7 @@ On Linux (tested on Debian 12):
 
 ```bash
 sudo apt install build-essential python3 git curl   # if missing
-scripts/setup_tools.sh   # Yosys, Verilator, z3 and UVM into ~/tools, no sudo (about 600 MB)
+bench/setup_tools.sh   # Yosys, Verilator, z3 and UVM into ~/tools, no sudo (about 600 MB)
 
 make lockstep            # v1 vs v0 on 200 random programs, no UVM, builds in seconds
 make isa-regress         # instruction-level UVM tests (first build takes a few minutes)
@@ -143,25 +132,25 @@ memory, for instance); `isa_closure_test` runs every sequence in one simulation 
 all three covergroups reach 100%. The UVM binaries call `z3` at run time for `randomize()`;
 `make` puts OSS CAD Suite's tools on PATH, so run them through `make`.
 
-## How v1 is checked
+## Results
 
-```mermaid
-flowchart TB
-  gen["isa_gen_pkg<br/>random + directed programs"] --> lock["v1_lockstep_tb<br/>v0 and v1 on the same wires"]
-  gen --> uvm["isa_uvm_pkg<br/>agent per tile, virtual sequence"]
-  uvm --> sb["scoreboard: each tile vs the ISA model"]
-  uvm --> cov["covergroups: hazard distance x source,<br/>priority, instruction mix, run endings"]
-  rtl["lanesim_tile_v1"] --- sva["tile_v1_sva<br/>protocol, run length, bank, hazards"]
-  design["designs/acc compiled by lsc"] --> lanes["lanes_uvm_pkg<br/>64 lane tests"]
-  lanes --> refs["64 copies of the RTL<br/>in Verilator"]
-```
+| Check | Result |
+|---|---|
+| Lockstep, v1 vs v0, random programs | ~4.9 million row reads, 0 mismatches (5 seeds x 400 programs) |
+| Instruction-level UVM | 9 of 9 tests pass; coverage closes at 100% |
+| Bypass mutants (each path off, all off) | 4 of 4 caught |
+| Design tests on v1 (accumulator, 64 lanes) | 5 of 5 pass, 0 mismatches against the RTL |
+| Clocks per simulated cycle (accumulator) | v1: 42 running + 24 host I/O; v0: 37 + 24 |
+| Resources, Yosys `synth_xilinx` | v1: 1,536 LUT, 753 FF, 8 RAMB36 + 5 RAMB18; v0: 3,400 LUT + 2,160 RAM64M |
+| **v2:** lockstep vs v0 | ~5.9 million row reads, 0 mismatches |
+| **v2:** UVM (instruction level, design level), mutants | 9 of 9 (closure 100%), 5 of 5, 6 of 6 forwarding mutants caught |
+| **v2:** state memory, resources | 64 Kbit (v1: 256 Kbit); 2,047 LUT, 1,554 FF, 4 RAMB36 + 5 RAMB18 |
+| **v2:** longest path between registers (`make depth`, unit delay) | 6 gates (v1: 13, plus SRAM access + 14) |
+| **v2:** clocks per simulated cycle (accumulator) | 48 running + 24 host I/O (v1: 42 + 24) |
 
-| Level | Compared against | Target |
-|---|---|---|
-| Lockstep | v0, every row, every run | `make lockstep` |
-| Instruction-level UVM | an instruction-set model, per tile | `make isa-regress` |
-| Design-level UVM | 64 copies of the design's RTL | `make regress` |
-| Assertions | the pipeline's own rules | bound into every v1, in all three |
+The full design review, including why the pipeline has 6 stages and not 100, is
+[docs/reviews/002](docs/reviews/002-v1-pipeline/README.md). How v1 is verified is in
+[docs/verification.md](docs/verification.md).
 
 ## The v1 pipeline, clock by clock
 
@@ -170,21 +159,6 @@ flowchart TB
 A LUT's result reaches the RAM 4 slots after it issues. Readers 1, 2 or 3 slots later get it from
 the bypass (the WB register and the two writes before it), so the compiler never has to insert
 NOPs. `lsc --latency 4` does insert them, for a v1 built without the bypass.
-
-## Repository map
-
-| Path | Contents |
-|---|---|
-| `rtl/` | `lanesim_pkg.sv` (instruction format, bank rule), `lanesim_tile_v0.sv`, `lanesim_tile_v1.sv`, `lanesim_tile_v2.sv`, `lanesim_sdp_ram.sv` |
-| `tb/isa_*.sv`, `tb/tb_isa_top.sv` | instruction-level UVM: generator, environment, tests, top |
-| `tb/tile_v1_sva.sv`, `tb/tile_v2_sva.sv` | assertions and cover points bound into v1 and v2 |
-| `tb/v1_lockstep_tb.sv` | v1 vs v0 without UVM |
-| `tb/lanesim_tile_v0_sync.sv` | v0 behind v1's synchronous-read host port |
-| `tb/lanes_uvm_pkg.sv`, `tb/acc_*`, `tb/tb_top.sv` | 64-lane design tests (from v0, now on v1) |
-| `compiler/` | `lsc`: Verilog to tile program via Yosys; `--latency` pads for a tile without bypass |
-| `designs/` | the accumulator (`acc`) and a version with a planted bug (`acc_bug`) |
-| `scripts/` | tool setup, regression runner, mutants, synthesis, figure generators |
-| `docs/` | [verification](docs/verification.md), [instruction set](docs/isa.md), [design reviews](docs/reviews/README.md) |
 
 ## Status and next steps
 
