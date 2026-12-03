@@ -1,4 +1,4 @@
-# LaneSim v2: a pipelined tile, verified with UVM
+# LaneSim v2 and v3: pipelined tiles, verified with UVM
 
 **A processor that runs 64 tests of an RTL design at once, rebuilt as a 6-stage pipeline around
 FPGA block RAM, and checked instruction by instruction against the original single-cycle version.**
@@ -15,7 +15,12 @@ LUT of the design for all 64 tests at once. This repository starts from
   an instruction-set model, and measures coverage of every hazard the pipeline must handle;
 - **assertions** on the pipeline's timing and protocol, and **mutants** (each bypass path switched
   off in turn) to show the tests can tell;
-- the original **64-lane design tests**, now running on v2.
+- the original **64-lane design tests**, now running on v2;
+- **`rtl/tile.sv`**: a 10-stage version with the state memory in **4 banks instead of 4
+  copies** (a quarter of the bits), forwarding in RD2, OP and EX, and no path longer than 6 gates
+  between registers (v2: 13). The compiler places rows so that source *k* of every LUT is in bank
+  *k* (`lsc --banks 4`). All the checks above run on v3 too. Why banking and not 4 staggered reads
+  from one RAM: [review 003](docs/reviews/003-v3-banked-pipeline/README.md).
 
 ![v2 pipeline](docs/img/v2_pipeline.svg)
 
@@ -29,6 +34,11 @@ LUT of the design for all 64 tests at once. This repository starts from
 | Design tests on v2 (accumulator, 64 lanes) | 5 of 5 pass, 0 mismatches against the RTL |
 | Clocks per simulated cycle (accumulator) | v2: 42 running + 24 host I/O; v0: 37 + 24 |
 | Resources, Yosys `synth_xilinx` | v2: 1,536 LUT, 753 FF, 8 RAMB36 + 5 RAMB18; v0: 3,400 LUT + 2,160 RAM64M |
+| **v3:** lockstep vs v0 | ~5.9 million row reads, 0 mismatches |
+| **v3:** UVM (instruction level, design level), mutants | 9 of 9 (closure 100%), 5 of 5, 6 of 6 forwarding mutants caught |
+| **v3:** state memory, resources | 64 Kbit (v2: 256 Kbit); 2,047 LUT, 1,554 FF, 4 RAMB36 + 5 RAMB18 |
+| **v3:** longest path between registers (`make depth`, unit delay) | 6 gates (v2: 13, plus SRAM access + 14) |
+| **v3:** clocks per simulated cycle (accumulator) | 48 running + 24 host I/O (v2: 42 + 24) |
 
 The full design review, including why the pipeline has 6 stages and not 100, is
 [docs/reviews/002](docs/reviews/002-v2-pipeline/README.md). How v2 is verified is in
@@ -46,7 +56,14 @@ make lockstep            # v2 vs v0 on 200 random programs, no UVM, builds in se
 make isa-regress         # instruction-level UVM tests (first build takes a few minutes)
 make regress             # 64-lane design tests on v2 (TILE=v0 for the reference tile)
 make mutant-lockstep     # switch off each bypass path; every one must be caught
-make synth               # resource counts for v0 and v2
+make synth               # resource counts for v0, v2 and v3
+
+make lockstep-v3         # the same for v3 (programs keep its bank rule)
+make isa-regress-v3      # instruction-level UVM on v3
+make regress TILE=v3     # design tests on v3, compiled with lsc --banks 4
+make mutant-lockstep-v3  # each of v3's 5 forwarding paths off in turn
+make depth               # gates on the longest path into every register, v2 and v3
+make fuzz-banks          # 300 random netlists through the bank allocator
 ```
 
 `make help` lists every target.
@@ -108,9 +125,9 @@ NOPs. `lsc --latency 4` does insert them, for a v2 built without the bypass.
 
 | Path | Contents |
 |---|---|
-| `rtl/` | `lanesim_pkg.sv` (instruction format, bank rule), `lanesim_tile_v0.sv`, `lanesim_tile_v2.sv`, `lanesim_sdp_ram.sv` |
+| `rtl/` | `lanesim_pkg.sv` (instruction format, bank rule), `lanesim_tile_v0.sv`, `lanesim_tile_v2.sv`, `lanesim_tile_v3.sv`, `lanesim_sdp_ram.sv` |
 | `tb/isa_*.sv`, `tb/tb_isa_top.sv` | instruction-level UVM: generator, environment, tests, top |
-| `tb/tile_v2_sva.sv` | assertions and cover points bound into v2 |
+| `tb/tile_v2_sva.sv`, `tb/tile_v3_sva.sv` | assertions and cover points bound into v2 and v3 |
 | `tb/v2_lockstep_tb.sv` | v2 vs v0 without UVM |
 | `tb/lanesim_tile_v0_sync.sv` | v0 behind v2's synchronous-read host port |
 | `tb/lanes_uvm_pkg.sv`, `tb/acc_*`, `tb/tb_top.sv` | 64-lane design tests (from v0, now on v2) |
@@ -121,7 +138,8 @@ NOPs. `lsc --latency 4` does insert them, for a v2 built without the bypass.
 
 ## Status and next steps
 
-v2 works in simulation and has been synthesized, but not placed and routed: there is no clock
-frequency yet, and the whole speed argument depends on it. Next, from
-[review 002](docs/reviews/002-v2-pipeline/README.md#8-next-steps): timing on an Artix-7, then
-cutting the 24 clocks of host I/O per simulated cycle.
+v2 and v3 work in simulation and have been synthesized, but not placed and routed: there is no
+clock frequency yet. v3 needs a clock at least 1.14x v2's to win on the accumulator; the depth
+numbers suggest it will get that, but only timing can say. Next, from
+[review 003](docs/reviews/003-v3-banked-pipeline/README.md#9-next-steps): timing for both tiles,
+then cutting the 24 clocks of host I/O per simulated cycle.

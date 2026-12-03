@@ -9,7 +9,8 @@ what changed.
 |---|---|---|---|
 | [001](001-v0-single-cycle-tile/README.md) | v0 | The single-cycle tile: lanes, LUT instruction, flip-flop banks, compiler, UVM checking | Done |
 | [002](002-v2-pipeline/README.md) | v2 | The 6-stage pipeline around block RAM: stages, 4 state copies, bypass, EDGE drain, why not deeper; UVM verification | Done |
-| 003 | v2 | Timing on an Artix-7: critical path, what the bypass and truth-table copies cost and buy | Next |
+| [003](003-v3-banked-pipeline/README.md) | v3 | Banked state memory (4x fewer bits), 10 stages, forwarding in RD2/OP/EX; why staggered reads from one RAM don't work; logic depth measured and split | Done |
+| 004 | v2, v3 | Timing on an Artix-7 (and an ASIC flow): is v3's clock 1.14x faster? | Next |
 
 ## How a review is put together
 
