@@ -4,7 +4,7 @@
   prog.lst             the same program, readable, with signal names
   map.json             rows of every input and output bit, ff_base, rows to initialise
   program.json         the program as data (every instruction, every used row), for tools such as
-                       scripts/docgen.py
+                       docs/scripts/docgen.py
   design_map_pkg.sv    the map as SystemVerilog constants, for the UVM testbench
   ref_lanes.sv         LANES copies of the original RTL, for comparing against a normal simulator
 """

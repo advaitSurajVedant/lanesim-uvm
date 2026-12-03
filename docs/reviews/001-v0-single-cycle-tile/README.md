@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | v0: `tb/ref/lanesim_tile_v0.sv`, compiler `lsc`, UVM testbench |
+| **Version** | v0: `uvm/ref/lanesim_tile_v0.sv`, compiler `lsc`, UVM testbench |
 | **Commits reviewed** | `fdf65a3` to `cfb577f` (the first 8 commits) |
 | **Date** | 2026-10-27 |
 | **Status** | Works in simulation: 5 of 5 UVM tests pass, 64 of 64 lanes, 0 mismatches. Not yet built for an FPGA. |
@@ -75,7 +75,7 @@ deliberately builds the smallest correct subset of that spec.
 ```mermaid
 flowchart LR
   subgraph compile["Compile: once per design"]
-    rtl["designs/acc/<br/>acc.v + acc_checked.v"] --> yosys["Yosys + ABC<br/>4-input LUTs and D flip-flops"]
+    rtl["bench/designs/acc/<br/>acc.v + acc_checked.v"] --> yosys["Yosys + ABC<br/>4-input LUTs and D flip-flops"]
     yosys --> lsc["lsc compiler<br/>rows, levels, program"]
     lsc --> outs["build/acc/<br/>prog.hex, map, ref_lanes.sv"]
   end
@@ -217,7 +217,7 @@ row   0        1        2 ... 7          8 ... 27                    28 ... 57  
 
 ### 4.4 The tile datapath
 
-**What.** `tb/ref/lanesim_tile_v0.sv` is 134 lines. Here is everything that happens in one clock
+**What.** `uvm/ref/lanesim_tile_v0.sv` is 134 lines. Here is everything that happens in one clock
 while it runs:
 
 ```mermaid
@@ -413,7 +413,7 @@ and seed, so one simulation is a batch of 64 tests ([testbench.md](../../testben
 | `acc_corner_test` | 200 | overflow, max, walk, idle | PASS 64/64 |
 | `acc_reset_test` | 300 | frequent resets alternating with long holds | PASS 64/64 |
 
-**The planted bug** (`designs/acc_bug`: the reset sits inside `if (en)`, so `rst` is ignored
+**The planted bug** (`bench/designs/acc_bug`: the reset sits inside `if (en)`, so `rst` is ignored
 while `en = 0`). `acc_mixed_test`, with lane kinds in groups of 8 from lane 0:
 
 ```
@@ -523,12 +523,12 @@ make bug-demo && make fault-demo               # the planted bug and the planted
 make docs                                      # regenerate generated/acc_checked.md
 
 # the bare accumulator, for the comparison tables
-python3 compiler/lsc.py --top acc --out build/acc_plain designs/acc/acc.v
-python3 scripts/docgen.py --build build/acc_plain --out build/acc_plain/figures
+python3 compiler/lsc.py --top acc --out build/acc_plain bench/designs/acc/acc.v
+python3 docs/scripts/docgen.py --build build/acc_plain --out build/acc_plain/figures
 ```
 
 Clocks per simulated cycle come from the last line of `build/acc/logs/acc_random_test.log`
-(`$finish at 306ns`, with a 10 ps clock in `tb/tb_top.sv`).
+(`$finish at 306ns`, with a 10 ps clock in `uvm/design/tb_top.sv`).
 
 ## 10. References
 

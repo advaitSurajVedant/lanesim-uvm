@@ -15,14 +15,14 @@ The testbench answers two questions at once, for 64 tests per run:
 
 | File | What it holds |
 |---|---|
-| `tb/lanesim_if.sv` | `lanesim_if` (tile host port) and `ref_lanes_if` (inputs and outputs of the 64 reference copies) |
-| `tb/lanes_uvm_pkg.sv` | everything design-independent: items, sequence, driver, monitors, scoreboard, env, base test |
-| `tb/acc_tests_pkg.sv` | the accumulator's lane tests, coverage and UVM tests |
-| `tb/tile_sva.sv` | assertions on the v0 tile, bound into `lanesim_tile_v0` |
-| `tb/tile_v1_sva.sv` | assertions on the v1 pipeline, bound into `lanesim_tile_v1` |
-| `tb/acc_sva.sv` | assertions on the accumulator, bound into every reference copy of `acc` |
-| `tb/tb_top.sv` | clock, reset, the tile, the 64 reference copies, `run_test()` |
-| `tb/acc_smoke_tb.sv` | the no-UVM smoke test (`make smoke`) |
+| `uvm/lanesim_if.sv` | `lanesim_if` (tile host port) and `ref_lanes_if` (inputs and outputs of the 64 reference copies) |
+| `uvm/design/lanes_uvm_pkg.sv` | everything design-independent: items, sequence, driver, monitors, scoreboard, env, base test |
+| `uvm/design/acc_tests_pkg.sv` | the accumulator's lane tests, coverage and UVM tests |
+| `uvm/sva/tile_sva.sv` | assertions on the v0 tile, bound into `lanesim_tile_v0` |
+| `uvm/sva/tile_v1_sva.sv` | assertions on the v1 pipeline, bound into `lanesim_tile_v1` |
+| `uvm/sva/acc_sva.sv` | assertions on the accumulator, bound into every reference copy of `acc` |
+| `uvm/design/tb_top.sv` | clock, reset, the tile, the 64 reference copies, `run_test()` |
+| `bench/acc_smoke_tb.sv` | the no-UVM smoke test (`make smoke`) |
 | `build/<design>/design_map_pkg.sv` | generated: which row holds each input and output bit |
 | `build/<design>/ref_lanes.sv` | generated: 64 copies of the design's top module |
 
@@ -77,7 +77,7 @@ Options: `+CYCLES=n` changes the length and `+SEED=n` the seeds, e.g.
 
 ## Assertions
 
-**On the tile** (`tb/tile_sva.sv`):
+**On the tile** (`uvm/sva/tile_sva.sv`):
 
 | Assertion | Rule |
 |---|---|
@@ -92,7 +92,7 @@ Options: `+CYCLES=n` changes the length and `+SEED=n` the seeds, e.g.
 | `a_no_error_flag` | no bad opcode, no program without EDGE |
 | `a_run_finishes` | every run ends within program-memory length |
 
-**On the accumulator** (`tb/acc_sva.sv`, in all 64 reference copies; the failing copy's path
+**On the accumulator** (`uvm/sva/acc_sva.sv`, in all 64 reference copies; the failing copy's path
 names the lane):
 
 | Assertion | Rule |
@@ -105,7 +105,7 @@ names the lane):
 Plus covers: overflow, reset while disabled, wrap to zero.
 
 **Compiled onto the tile**: the same three sum rules as `fail[0..2]` in
-`designs/acc/acc_checked.v`. They run in every lane at tile speed, which is how assertions will
+`bench/designs/acc/acc_checked.v`. They run in every lane at tile speed, which is how assertions will
 work once the reference simulator is no longer in the loop.
 
 All assertion failures are reported through `uvm_error`, so they count in the UVM summary and the

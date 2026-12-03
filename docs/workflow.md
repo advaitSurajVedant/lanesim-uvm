@@ -1,11 +1,11 @@
 # The LaneSim workflow, start to finish
 
-This walks one design, the 4-bit accumulator in `designs/acc/`, through every step: from Verilog
+This walks one design, the 4-bit accumulator in `bench/designs/acc/`, through every step: from Verilog
 to a program, onto the tile, and through the tests. Every number below comes from a real run.
 
 ```mermaid
 flowchart LR
-  rtl["designs/acc/*.v<br/>your RTL"] --> yosys["Yosys<br/>LUTs + flip-flops"]
+  rtl["bench/designs/acc/*.v<br/>your RTL"] --> yosys["Yosys<br/>LUTs + flip-flops"]
   yosys --> lsc["lsc compiler<br/>rows, levels, program"]
   lsc --> prog["build/acc/<br/>prog.hex + map"]
   prog --> tile["lanesim_tile_v0<br/>64 lanes"]
@@ -37,10 +37,10 @@ as one.
 
 ## 1. Write the design
 
-`designs/acc/acc.v` is an ordinary accumulator: `sum <= rst ? 0 : en ? sum + in : sum`, with
+`bench/designs/acc/acc.v` is an ordinary accumulator: `sum <= rst ? 0 : en ? sum + in : sum`, with
 `carry` for overflow.
 
-`designs/acc/acc_checked.v` wraps it with three **checks written as plain logic**, because only
+`bench/designs/acc/acc_checked.v` wraps it with three **checks written as plain logic**, because only
 synthesizable logic can run on the tile:
 
 | Output | Fires when |
@@ -52,7 +52,7 @@ synthesizable logic can run on the tile:
 Each fail bit ends up as a row, so after every cycle the host knows exactly which of the 64 tests
 broke which rule. Any output whose name starts with `fail` is treated as a check by the testbench.
 
-`designs/acc/design.mk` tells the build which module is the top (`acc_checked`) and which files
+`bench/designs/acc/design.mk` tells the build which module is the top (`acc_checked`) and which files
 and tests belong to it.
 
 ## 2. Compile: `make compile`
@@ -137,7 +137,7 @@ row allocation, flip-flop pairs, copies, levels or output rows were wrong, this 
 
 ## 3. Run it on the tile
 
-`tb/ref/lanesim_tile_v0.sv` is the simplest correct tile: one instruction per clock, no pipeline,
+`uvm/ref/lanesim_tile_v0.sv` is the simplest correct tile: one instruction per clock, no pipeline,
 1,024 rows of 64 bits, 1,024 instruction slots. The host (here, the testbench) uses it like
 this:
 
@@ -149,7 +149,7 @@ every cycle:      write 6 input rows  -> pulse start -> 36 clocks running -> don
 
 The tile spends 36 clocks per simulated cycle on the accumulator, whether one lane is in use or
 all 64. `make smoke` runs exactly this loop from a plain SystemVerilog testbench
-(`tb/acc_smoke_tb.sv`): lane i adds i % 16 every cycle, and lanes 48-63 also hold on every third
+(`bench/acc_smoke_tb.sv`): lane i adds i % 16 every cycle, and lanes 48-63 also hold on every third
 cycle. It checks all 64 lanes against a simple model every cycle:
 
 ```
@@ -171,7 +171,7 @@ is the first add, and its result is visible from cycle 2.
 
 ## 4. Test it: `make regress`
 
-The UVM testbench in `tb/` runs **64 tests per simulation**, one per lane, and checks every lane
+The UVM testbench in `uvm/design/` runs **64 tests per simulation**, one per lane, and checks every lane
 against the original RTL. [testbench.md](testbench.md) has the class-by-class tour.
 
 ```mermaid
@@ -193,8 +193,8 @@ What gets checked, every cycle, in every lane:
 |---|---|---|
 | Tile vs RTL | scoreboard: every output bit on the tile must equal the same RTL in Verilator | tile and compiler bugs |
 | Design checks on the tile | scoreboard: every `fail*` output must be 0 | design bugs, at tile speed |
-| SVA on the design | `tb/acc_sva.sv`, bound into all 64 reference copies | design bugs, in the simulator |
-| SVA on the tile | `tb/tile_sva.sv`, bound into the tile | broken host protocol or compiler rules |
+| SVA on the design | `uvm/sva/acc_sva.sv`, bound into all 64 reference copies | design bugs, in the simulator |
+| SVA on the tile | `uvm/sva/tile_sva.sv`, bound into the tile | broken host protocol or compiler rules |
 
 ```
 $ make regress
@@ -214,7 +214,7 @@ acc_reset_test        300    64/64        0      0     0   0.5s  PASS
 Two demos plant a problem on purpose:
 
 ```
-$ make bug-demo        # designs/acc_bug: reset only works when en = 1
+$ make bug-demo        # bench/designs/acc_bug: reset only works when en = 1
 test               cycles lanes ok mismatch checks   SVA   time  result
 acc_mixed_test        300    38/64        0    307   307   0.4s  BUG CAUGHT
     failing lanes, as lane(lane test@first bad cycle): 0(random@28) 1(random@63) ... 31(reset@25)
@@ -243,10 +243,10 @@ is wrong, and the scoreboard catches the tile disagreeing with the RTL.
 
 ## 6. Add your own design
 
-1. Put the Verilog in `designs/<name>/`. One clock, rising edge; name any check outputs `fail*`.
-2. Write `designs/<name>/design.mk` (copy `designs/acc/design.mk`).
+1. Put the Verilog in `bench/designs/<name>/`. One clock, rising edge; name any check outputs `fail*`.
+2. Write `bench/designs/<name>/design.mk` (copy `bench/designs/acc/design.mk`).
 3. `make compile DESIGN=<name>`: if the self-check passes, the program is right.
-4. Write a tests package like `tb/acc_tests_pkg.sv`: one `lane_stim` class per kind of lane test
+4. Write a tests package like `uvm/design/acc_tests_pkg.sv`: one `lane_stim` class per kind of lane test
    and one UVM test per mix, then `make regress DESIGN=<name>`.
 
 ## 7. Review a version

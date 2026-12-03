@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version | v2 (`rtl/tile.sv`), next to v1 (`tb/ref/lanesim_tile_v1.sv`, unchanged) |
+| Version | v2 (`rtl/tile.sv`), next to v1 (`uvm/ref/lanesim_tile_v1.sv`, unchanged) |
 | Question | Can the state memory shrink from 4 copies to 1, and can the pipeline be cut deeper for a faster clock on an ASIC, without stalls between dependent instructions? |
 | Verification | lockstep against v0, instruction-level and design-level UVM, assertions, forwarding mutants, a compiler fuzzer (section 7) |
 | Status | Works in simulation; synthesized; logic depth measured. Not placed and routed, and no ASIC library run: no clock frequency yet |
@@ -87,7 +87,7 @@ A short program, clock by clock, and where each read of row 20 gets its value:
 
 ![v2 pipeline timing](../../img/v2_timing.svg)
 
-(Drawn by `scripts/draw_v2_pipeline.py` and `scripts/draw_timing.py --tile v2`.)
+(Drawn by `docs/scripts/draw_v2_pipeline.py` and `docs/scripts/draw_timing.py --tile v2`.)
 
 ### 4.1 The stages
 
@@ -192,7 +192,7 @@ idle; asserted).
 
 ## 5. Where to split: logic depth, measured
 
-`make depth` (`scripts/depth.py`) maps v1 and v2 to 2-input gates and 2:1 muxes with Yosys, puts a
+`make depth` (`bench/depth.py`) maps v1 and v2 to 2-input gates and 2:1 muxes with Yosys, puts a
 register-bounded stand-in in place of every SRAM, and counts the gates on the longest path into
 every register (every gate 1, inverters 0). A path that starts at an SRAM array with no output
 register is shown as "SRAM + n". Paths from the host inputs are counted separately: in a chip the
@@ -326,5 +326,5 @@ make bug-demo TILE=v2
 make fuzz-banks
 make synth
 make depth
-python3 compiler/lsc.py --top acc_checked --out build/x --banks 4 --latency 6 designs/acc/acc.v designs/acc/acc_checked.v
+python3 compiler/lsc.py --top acc_checked --out build/x --banks 4 --latency 6 bench/designs/acc/acc.v bench/designs/acc/acc_checked.v
 ```

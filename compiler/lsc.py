@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """lsc: the LaneSim compiler.
 
-    python3 compiler/lsc.py --top acc_checked --out build/acc designs/acc/acc.v designs/acc/acc_checked.v
+    python3 compiler/lsc.py --top acc_checked --out build/acc bench/designs/acc/acc.v bench/designs/acc/acc_checked.v
 
 Runs Yosys, builds the tile program, writes build/<design>/{prog.hex, prog.lst, map.json,
 program.json, design_map_pkg.sv, ref_lanes.sv}, then checks the program against the netlist on

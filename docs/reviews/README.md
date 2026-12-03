@@ -18,7 +18,7 @@ what changed.
 flowchart LR
   code["code at a commit"] --> run["make compile, regress,<br/>bug-demo, fault-demo"]
   run --> nums["numbers in the review"]
-  code --> gen["make docs<br/>scripts/docgen.py"]
+  code --> gen["make docs<br/>docs/scripts/docgen.py"]
   gen --> figs["generated/TOP.md<br/>figures drawn from the program"]
   tmpl["TEMPLATE.md"] --> rev["NNN-name/README.md"]
   nums --> rev
@@ -47,7 +47,7 @@ flowchart LR
 |---|---|---|
 | Markdown | the reviews | Lives next to the code, diffs line by line, and GitHub renders it with no build step |
 | [Mermaid](https://mermaid.js.org/) blocks | block diagrams, flowcharts, sequence diagrams, pies | GitHub draws them in place ([docs](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/creating-diagrams)); they are text, so they diff and review like code |
-| `scripts/docgen.py` (`make docs`) | figures of the compiled design | Drawn from `build/<design>/program.json`, so they can't drift from the compiler |
+| `docs/scripts/docgen.py` (`make docs`) | figures of the compiled design | Drawn from `build/<design>/program.json`, so they can't drift from the compiler |
 | ASCII diagrams in code blocks | bit fields, memory layouts, lane strips, truth tables | Exact, readable as plain text, render everywhere |
 
 **Checking diagrams locally (optional).** GitHub's preview is the real test. To check a Mermaid
