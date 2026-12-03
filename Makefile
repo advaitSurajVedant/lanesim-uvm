@@ -149,6 +149,11 @@ fault-demo: $(UVM_BIN) ## flip one truth-table bit in the program and show the s
 	@$(PYTHON) scripts/regress.py --expect-mismatch --bin $(UVM_BIN) --prog $(BUILD)/prog_fault.hex \
 	  --logs $(BUILD)/logs_fault acc_mixed_test
 
+# ---- Synthesis: resource counts for an AMD 7-series FPGA ---------------------------------------
+.PHONY: synth
+synth: ## synthesize v0 and v2 with Yosys (synth_xilinx) and compare what they use
+	@scripts/synth.sh
+
 # ---- Design reviews: figures drawn from the compiled program -----------------------------------
 # REVIEW defaults to the newest folder in docs/reviews (they are numbered 001-, 002-, ...).
 REVIEW ?= $(lastword $(sort $(wildcard docs/reviews/[0-9]*)))

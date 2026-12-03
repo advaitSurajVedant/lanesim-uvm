@@ -127,7 +127,7 @@ module lanesim_tile_v2
   phys_t       rd_dst;
 
   logic        ex_valid, ex_wr, ex_edge, ex_stop;
-  (* keep = "true", dont_touch = "true" *) logic [15:0] ex_tt [TT_COPIES];
+  logic [15:0] ex_tt [TT_COPIES];                // TT_COPIES registers, see g_tt below
   phys_t       ex_src [4];
   phys_t       ex_dst;
 
@@ -213,8 +213,7 @@ module lanesim_tile_v2
     rd_tt   <= dec_tt;
     rd_src  <= dec_src;
     rd_dst  <= dec_dst;
-    // RD -> EX
-    for (int c = 0; c < TT_COPIES; c++) ex_tt[c] <= rd_tt;
+    // RD -> EX (the truth table goes through g_tt)
     ex_src  <= rd_src;
     ex_dst  <= rd_dst;
     // EX -> WB
@@ -225,6 +224,15 @@ module lanesim_tile_v2
     wb1_y   <= wb_y;
     wb2_dst <= wb1_dst;
     wb2_y   <= wb1_y;
+  end
+
+  // The truth table into EX, as TT_COPIES separate registers. Each is its own variable marked
+  // keep / dont_touch so synthesis cannot merge them back into one (they always hold the same
+  // value, which is exactly what a merge looks for).
+  for (genvar c = 0; c < TT_COPIES; c++) begin : g_tt
+    (* keep = "true", dont_touch = "true", equivalent_register_removal = "no" *) logic [15:0] q;
+    always_ff @(posedge clk) q <= rd_tt;
+    assign ex_tt[c] = q;
   end
 
   // ============================================================================================
