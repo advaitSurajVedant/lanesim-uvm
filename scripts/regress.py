@@ -2,6 +2,7 @@
 """Run UVM tests on the built testbench and print one line per test.
 
     scripts/regress.py --bin build/acc/uvm/Vtb_top --prog build/acc/prog.hex acc_smoke_test acc_mixed_test
+    scripts/regress.py --bin build/isa/uvm/Vtb_isa_top isa_bypass_test isa_random_test
 
 Each test's full log goes to --logs. A test passes when UVM reports no errors and the scoreboard
 checked every cycle. Two flags flip the meaning, for runs that are supposed to find a problem:
@@ -27,12 +28,13 @@ def parse(log):
     lanes = re.search(r'lanes passed\s+(\d+) / (\d+)', log)
     failing = re.search(r'failing lanes\s+lane\(lane test@first bad cycle\):(.*)', log)
     return {
-        'uvm_errors': num(r'UVM_ERROR :\s+(\d+)', -1),
-        'uvm_fatals': num(r'UVM_FATAL :\s+(\d+)', -1),
+        'uvm_errors': num(r'UVM_ERROR :\s*(\d+)', -1),
+        'uvm_fatals': num(r'UVM_FATAL :\s*(\d+)', -1),
         'cycles': num(r'simulated cycles\s+(\d+)'),
         'mismatches': num(r'mismatches\s+(\d+)'),
         'check_fails': num(r'check failures\s+(\d+)'),
         'sva': ids.get('ACC_SVA', 0) + ids.get('TILE_SVA', 0),
+        'cov': (lambda m: float(m.group(1)) if m else None)(re.search(r'coverage\s+([\d.]+)%', log)),
         'lanes_passed': f'{lanes.group(1)}/{lanes.group(2)}' if lanes else '?',
         'failing': failing.group(1).strip() if failing else '',
     }
@@ -42,7 +44,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('tests', nargs='+')
     ap.add_argument('--bin', required=True)
-    ap.add_argument('--prog', required=True)
+    ap.add_argument('--prog', help='program file (design-level tests only)')
     ap.add_argument('--logs', default='build/logs')
     ap.add_argument('--seed', default='1')
     ap.add_argument('--expect-bug', action='store_true')
@@ -51,14 +53,17 @@ def main():
     os.makedirs(args.logs, exist_ok=True)
 
     print(f'{"test":<18} {"cycles":>6} {"lanes ok":>8} {"mismatch":>8} {"checks":>6} '
-          f'{"SVA":>5} {"time":>6}  result')
+          f'{"SVA":>5} {"cov":>6} {"time":>6}  result')
     all_ok = True
     for test in args.tests:
         log_path = os.path.join(args.logs, f'{test}.log')
         t0 = time.time()
         with open(log_path, 'w') as f:
-            subprocess.run([args.bin, f'+UVM_TESTNAME={test}', f'+PROG={args.prog}',
-                            f'+SEED={args.seed}'], stdout=f, stderr=subprocess.STDOUT)
+            cmd = [args.bin, f'+UVM_TESTNAME={test}', f'+SEED={args.seed}',
+                   f'+verilator+seed+{args.seed}']
+            if args.prog:
+                cmd.append(f'+PROG={args.prog}')
+            subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT)
         dt = time.time() - t0
         with open(log_path) as f:
             r = parse(f.read())
@@ -74,7 +79,8 @@ def main():
             verdict = 'PASS' if ok else 'FAIL'
         all_ok &= ok
         print(f'{test:<18} {r["cycles"]:>6} {r["lanes_passed"]:>8} {r["mismatches"]:>8} '
-              f'{r["check_fails"]:>6} {r["sva"]:>5} {dt:>5.1f}s  {verdict}')
+              f'{r["check_fails"]:>6} {r["sva"]:>5} '
+              f'{"-" if r["cov"] is None else format(r["cov"], ".1f") + "%":>6} {dt:>5.1f}s  {verdict}')
         if r['failing'] and (args.expect_bug or args.expect_mismatch or not ok):
             print(f'    failing lanes, as lane(lane test@first bad cycle): {r["failing"]}')
         if not ran:
