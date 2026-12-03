@@ -11,6 +11,11 @@
 2. Sort the LUTs into levels so every LUT runs after the LUTs it reads.
 3. Emit one LUT instruction per node, then EDGE.
 
+With latency > 1 (a tile that cannot forward results, such as v2 with its bypass off), step 3
+schedules the LUTs so that every read comes at least `latency` slots after the write it needs:
+it fills gaps with LUTs that are ready (longest remaining path first) and pads with NOPs only
+when nothing is.
+
 Outputs are read by the host after EDGE, but they must show the values before the clock edge
 (what a testbench sees at the edge). EDGE flips which row of a pair is current, so for outputs
 that live in flip-flop rows the read field uses the other bank: nb_read = nb ^ 1.
@@ -46,11 +51,13 @@ class Program:
     outputs: list = field(default_factory=list)   # (name, [(addr, nb), ...]) read after EDGE
     init: list = field(default_factory=list)      # ((addr, nb), value) to write before cycle 0
     clock: str = ''
+    latency: int = 1                              # slots between a write and its first read
+    n_nops: int = 0
     steps: list = field(default_factory=list)     # the program as data, one dict per instruction
     rows: list = field(default_factory=list)      # what lives in each used row
 
 
-def compile_netlist(nl, prog_depth=1024):
+def compile_netlist(nl, prog_depth=1024, latency=1):
     flop_of_q = {f.q: k for k, f in enumerate(nl.flops)}
     driver = {lut.out: i for i, lut in enumerate(nl.luts)}
 
@@ -137,7 +144,12 @@ def compile_netlist(nl, prog_depth=1024):
         return f'{addr}{"n" if nb else ""}:{name(net)}'
 
     words, listing, steps = [], [], []
-    for i in order:
+    for i in schedule(order, nodes, producer, latency):
+        if i is None:
+            words.append(isa.encode(isa.OP_NOP))
+            listing.append(f'{len(words) - 1:4d}       NOP         wait: a result is still in the pipeline')
+            steps.append({'index': len(words) - 1, 'op': 'NOP'})
+            continue
         n = nodes[i]
         srcs = [loc(x) for x in n.ins]
         if n.kind == 'lut':
@@ -165,7 +177,8 @@ def compile_netlist(nl, prog_depth=1024):
         addr, nb = loc(net)
         return (addr, nb ^ 1) if addr >= ff_base else (addr, 0)
 
-    prog = Program(top=nl.top, words=words, listing=listing, ff_base=ff_base,
+    prog = Program(top=nl.top, words=words, listing=listing, ff_base=ff_base, latency=latency,
+                   n_nops=sum(st['op'] == 'NOP' for st in steps),
                    rows_used=rows_used, levels=max((n.level for n in nodes), default=0) + 1,
                    n_luts=len(nl.luts), n_buffers=sum(n.kind == 'buf' for n in nodes),
                    n_flops=len(nl.flops), clock=nl.clock)
@@ -189,3 +202,32 @@ def compile_netlist(nl, prog_depth=1024):
                                  'init': f.init}
     prog.rows = [rows[a] for a in sorted(rows)]
     return prog
+
+
+def schedule(order, nodes, producer, latency):
+    """Issue order for the nodes, with None for a NOP, so that a node issues at least `latency`
+    slots after every node it reads. latency 1 keeps `order` as it is (no gaps are possible)."""
+    if latency <= 1:
+        return list(order)
+    pos = {i: k for k, i in enumerate(order)}
+    deps = {i: {producer[x] for x in nodes[i].ins if x in producer} for i in order}
+    users = {i: [] for i in order}
+    for i in order:
+        for d in deps[i]:
+            users[d].append(i)
+    height = {}                                   # longest path to the end, in slots
+    for i in reversed(order):
+        height[i] = 1 + max((height[u] + latency - 1 for u in users[i]), default=0)
+    slot, out, t = {}, [], 0
+    waiting = list(order)
+    while waiting:
+        ready = [i for i in waiting if all(d in slot and slot[d] + latency <= t for d in deps[i])]
+        if ready:
+            i = max(ready, key=lambda i: (height[i], -pos[i]))
+            slot[i] = t
+            out.append(i)
+            waiting.remove(i)
+        else:
+            out.append(None)
+        t += 1
+    return out

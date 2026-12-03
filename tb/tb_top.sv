@@ -5,6 +5,13 @@
 //
 // The design-specific parts come from the compiler (design_map_pkg, ref_lanes) and from the
 // design's tests package, named by TESTS_PKG_NAME (set by the Makefile from design.mk).
+// V2_BYPASS sets which of v2's bypass paths exist (3 bits, default all). `make regress
+// V2_BYPASS=0` runs the design tests on a v2 with no bypass at all, which is safe only for
+// programs compiled with lsc --latency 4 or that already keep that distance.
+`ifndef V2_BYPASS
+  `define V2_BYPASS 3'b111
+`endif
+
 `ifndef TESTS_PKG_NAME
   `define TESTS_PKG_NAME acc_tests_pkg
 `endif
@@ -35,7 +42,7 @@ module tb_top;
 `ifdef LANESIM_TILE_V0
   lanesim_tile_v0_sync #(.LANES(LANES)) dut (
 `else
-  lanesim_tile_v2 #(.LANES(LANES)) dut (
+  lanesim_tile_v2 #(.LANES(LANES), .BYPASS(`V2_BYPASS)) dut (
 `endif
     .clk        (clk),
     .rst_n      (t.rst_n),

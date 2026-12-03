@@ -261,6 +261,9 @@ def listing(m, steps, out):
         if s['op'] == 'EDGE':
             out.append(f'| {s["index"]} | | EDGE | | | | end of the simulated cycle: flip `bank` |')
             continue
+        if s['op'] == 'NOP':
+            out.append(f'| {s["index"]} | | NOP | | | | wait for a result still in the pipeline |')
+            continue
         reads = ', '.join(f'{field(x["addr"], x["nb"])} `{x["name"]}`' for x in s['srcs'])
         op = 'LUT (copy)' if s['copy'] else 'LUT'
         out.append(f'| {s["index"]} | L{s["level"]} | {op} | `{s["tt"]:04x}` | {reads} | '
