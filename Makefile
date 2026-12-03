@@ -96,6 +96,41 @@ regress: $(UVM_BIN) ## run every UVM test of the design
 	@$(PYTHON) scripts/regress.py --bin $(UVM_BIN) --prog $(BUILD)/prog.hex \
 	  --logs $(BUILD)/logs --seed $(SEED) $(TESTS)
 
+# ---- Instruction-level UVM: v2 against v0 and the ISA model, directed and random programs -----
+ISA_BIN   := build/isa/uvm/Vtb_isa_top
+ISA_SRCS  := $(V2_RTL) tb/lanesim_if.sv tb/tile_v2_sva.sv tb/isa_gen_pkg.sv tb/isa_uvm_pkg.sv \
+             tb/isa_tests_pkg.sv tb/tb_isa_top.sv
+ISA_TESTS := isa_smoke_test isa_bypass_test isa_short_test isa_random_test isa_hazard_test \
+             isa_ff_test isa_host_test isa_error_test isa_closure_test
+ISA_TEST  ?= isa_bypass_test
+
+define isa_build   # $(1) = output directory, $(2) = extra defines
+	@test -f $(UVM_HOME)/uvm_pkg.sv || \
+	  (echo "UVM sources not found at $(UVM_HOME); run scripts/setup_tools.sh or set UVM_HOME"; false)
+	@mkdir -p $(1)
+	@echo "verilator: building the instruction-level UVM testbench, log in $(1)/build.log"
+	@$(VERILATOR) $(UVM_FLAGS) +define+LANESIM_UVM $(2) --top-module tb_isa_top -Mdir $(1) \
+	  $(UVM_HOME)/uvm_pkg.sv $(ISA_SRCS) > $(1)/build.log 2>&1 \
+	  || (grep -m 20 -A3 '%Error' $(1)/build.log; false)
+endef
+
+.PHONY: isa-build isa-sim isa-regress mutant-demo
+isa-build: $(ISA_BIN) ## build the instruction-level UVM testbench (v0 + v2 side by side)
+
+$(ISA_BIN): $(V2_RTL) $(ISA_SRCS)
+	$(call isa_build,build/isa/uvm,)
+
+isa-sim: $(ISA_BIN) ## run one instruction-level test: make isa-sim ISA_TEST=isa_hazard_test SEED=3
+	@$(PYTHON) scripts/regress.py --bin $(ISA_BIN) --logs build/isa/logs --seed $(SEED) $(ISA_TEST)
+
+isa-regress: $(ISA_BIN) ## run every instruction-level test
+	@$(PYTHON) scripts/regress.py --bin $(ISA_BIN) --logs build/isa/logs --seed $(SEED) $(ISA_TESTS)
+
+mutant-demo: ## build v2 with its bypass switched off; the bypass and hazard tests must catch it
+	$(call isa_build,build/isa_nobypass/uvm,+define+V2_BYPASS=0)
+	@$(PYTHON) scripts/regress.py --expect-mismatch --bin build/isa_nobypass/uvm/Vtb_isa_top \
+	  --logs build/isa_nobypass/logs --seed $(SEED) isa_bypass_test isa_hazard_test
+
 # ---- Planted bug: the checks must catch it, and the tile must still match the RTL --------------
 .PHONY: bug-demo
 bug-demo: ## run acc_mixed_test on designs/acc_bug and show which lanes catch the bug
