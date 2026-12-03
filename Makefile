@@ -61,16 +61,13 @@ lockstep: ## v2 vs v0 on PROGS random programs (default 200), no UVM, builds in 
 	  || (grep -m 20 -A3 '%Error' build/lockstep/build.log; false)
 	build/lockstep/Vv2_lockstep_tb +PROGS=$(PROGS) +verilator+seed+$(SEED) | grep -v '^- '
 
-mutant-lockstep: ## the same with v2's bypass switched off: the bench must find mismatches
-	@mkdir -p build/lockstep_nobypass
-	@$(VERILATOR) --binary -j $(JOBS) --timing --assert $(VLT_QUIET) +define+V2_BYPASS=0 \
-	  --top-module v2_lockstep_tb -Mdir build/lockstep_nobypass $(LOCK_SRCS) \
-	  > build/lockstep_nobypass/build.log 2>&1 || (grep -m 20 -A3 '%Error' build/lockstep_nobypass/build.log; false)
-	@build/lockstep_nobypass/Vv2_lockstep_tb +PROGS=$(PROGS) | grep -v '^- ' | tail -4 \
-	  | tee build/lockstep_nobypass/result.txt
-	@grep -q 'LOCKSTEP FAILED' build/lockstep_nobypass/result.txt \
-	  && echo "mutant caught: without the bypass v2 no longer matches v0" \
-	  || (echo "mutant NOT caught"; false)
+# Each mutant switches off some bypass paths (bit 0: 1 slot old, bit 1: 2, bit 2: 3).
+MUTANTS ?= 110 101 011 000
+
+mutant-lockstep: ## v2 with each bypass path switched off in turn: the bench must catch every one
+	@for m in $(MUTANTS); do \
+	  scripts/mutant.sh "$$m" "$(PROGS)" "$(VERILATOR) --binary -j $(JOBS) --timing --assert $(VLT_QUIET)" $(LOCK_SRCS) || exit 1; \
+	done
 
 # ---- UVM testbench: 64 tests per run, every lane checked against the RTL -----------------------
 UVM_BIN := $(BUILD)/uvm/Vtb_top
