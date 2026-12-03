@@ -187,12 +187,14 @@ package isa_gen_pkg;
 
     function string summary();
       int unsigned luts = 0, nops = 0;
+      string       ending;
+      ending = has_edge ? "EDGE" : "no EDGE";
       foreach (words[i]) begin
         if (words[i].op == OP_LUT) luts++;
         if (words[i].op == OP_NOP) nops++;
       end
-      return $sformatf("%s: %0d words (%0d LUT, %0d NOP%s), ff_base %0d, %0d ff pairs, %0d inputs, hazard %0d%%",
-                       name, words.size(), luts, nops, has_edge ? ", EDGE" : ", no EDGE",
+      return $sformatf("%s: %0d words (%0d LUT, %0d NOP, %s), ff_base %0d, %0d ff pairs, %0d inputs, hazard %0d%%",
+                       name, words.size(), luts, nops, ending,
                        ff_base, n_ff, n_in, p_hazard);
     endfunction
   endclass
