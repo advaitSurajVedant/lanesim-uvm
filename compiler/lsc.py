@@ -19,6 +19,9 @@ def main():
     ap.add_argument('srcs', nargs='+', help='Verilog source files')
     ap.add_argument('--top', required=True, help='top module to compile')
     ap.add_argument('--out', required=True, help='output directory')
+    ap.add_argument('--latency', type=int, default=1,
+                    help='slots between a write and the first read of it (1 = the tile forwards '
+                         'results; 4 = v2 with its bypass off); pads with NOPs where needed')
     ap.add_argument('--check-cycles', type=int, default=200,
                     help='random cycles to compare program vs netlist (0 = skip)')
     args = ap.parse_args()
@@ -28,7 +31,7 @@ def main():
         json_path = netlist.synthesize(args.srcs, args.top, args.out)
         t1 = time.time()
         nl = netlist.load(json_path, args.top)
-        prog = comp.compile_netlist(nl)
+        prog = comp.compile_netlist(nl, latency=args.latency)
         emit.write_all(prog, args.out, args.srcs)
         t2 = time.time()
     except netlist.CompileError as e:
@@ -37,7 +40,8 @@ def main():
 
     print(f'lsc: {args.top}: {prog.n_luts} LUTs + {prog.n_buffers} copies, {prog.n_flops} '
           f'flip-flops, {prog.levels} levels -> {len(prog.words)} instructions, '
-          f'{prog.rows_used} rows (ff_base {prog.ff_base})')
+          f'{prog.rows_used} rows (ff_base {prog.ff_base})'
+          + (f', latency {prog.latency}: {prog.n_nops} NOPs' if prog.latency > 1 else ''))
     print(f'lsc: yosys {t1 - t0:.1f} s, compile {(t2 - t1) * 1000:.0f} ms, wrote {args.out}/')
 
     if args.check_cycles:

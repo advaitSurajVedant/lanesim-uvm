@@ -5,6 +5,8 @@
 
 DESIGN    ?= acc
 TILE      ?= v2
+# Empty: all of v2's bypass paths. 0 (or a 3-bit mask): build v2 without them (see lsc --latency).
+V2_BYPASS ?=
 TEST      ?= acc_mixed_test
 SEED      ?= 1
 # Parallel C++ jobs for Verilator builds. The UVM build has a few files that each need about
@@ -72,12 +74,14 @@ mutant-lockstep: ## v2 with each bypass path switched off in turn: the bench mus
 	done
 
 # ---- UVM testbench: 64 tests per run, every lane checked against the RTL -----------------------
-UVM_BIN := $(BUILD)/uvm_$(TILE)/Vtb_top
+TILE_DIR := uvm_$(TILE)$(if $(V2_BYPASS),_bypass$(V2_BYPASS),)
+UVM_BIN := $(BUILD)/$(TILE_DIR)/Vtb_top
 TB_SRCS := tb/lanesim_if.sv tb/ref_lanes_if.sv tb/tile_sva.sv tb/tile_v2_sva.sv $(DESIGN_SVA) \
   tb/lanes_uvm_pkg.sv $(TESTS_PKG) tb/tb_top.sv
 UVM_FLAGS := --binary -j $(JOBS) --assert --timing $(VLT_QUIET) -Wno-SYMRSVDWORD -Wno-ZERODLY \
   -Wno-CONSTRAINTIGN +define+UVM_NO_DPI +define+LANESIM_UVM +incdir+$(UVM_HOME) +incdir+tb
-TILE_DEF := $(if $(filter v0,$(TILE)),+define+LANESIM_TILE_V0,)
+TILE_DEF := $(if $(filter v0,$(TILE)),+define+LANESIM_TILE_V0,) \
+            $(if $(V2_BYPASS),+define+V2_BYPASS=$(V2_BYPASS),)
 
 .PHONY: uvm-build sim regress
 uvm-build: $(UVM_BIN) ## build the design-level UVM testbench on TILE=v2 (or v0)
@@ -85,20 +89,20 @@ uvm-build: $(UVM_BIN) ## build the design-level UVM testbench on TILE=v2 (or v0)
 $(UVM_BIN): $(BUILD)/prog.hex $(RTL) $(SRCS) $(wildcard tb/*.sv)
 	@test -f $(UVM_HOME)/uvm_pkg.sv || \
 	  (echo "UVM sources not found at $(UVM_HOME); run scripts/setup_tools.sh or set UVM_HOME"; false)
-	@mkdir -p $(BUILD)/uvm_$(TILE)
-	@echo "verilator: building the UVM testbench for $(DESIGN) on the $(TILE) tile, log in $(BUILD)/uvm_$(TILE)/build.log"
+	@mkdir -p $(BUILD)/$(TILE_DIR)
+	@echo "verilator: building the UVM testbench for $(DESIGN) on the $(TILE) tile, log in $(BUILD)/$(TILE_DIR)/build.log"
 	@$(VERILATOR) $(UVM_FLAGS) $(TILE_DEF) +define+TESTS_PKG_NAME=$(TESTS_PKG_NAME) --top-module tb_top \
-	  -Mdir $(BUILD)/uvm_$(TILE) $(UVM_HOME)/uvm_pkg.sv rtl/lanesim_pkg.sv $(BUILD)/design_map_pkg.sv \
+	  -Mdir $(BUILD)/$(TILE_DIR) $(UVM_HOME)/uvm_pkg.sv rtl/lanesim_pkg.sv $(BUILD)/design_map_pkg.sv \
 	  $(filter-out rtl/lanesim_pkg.sv,$(RTL)) $(SRCS) $(BUILD)/ref_lanes.sv $(TB_SRCS) \
-	  > $(BUILD)/uvm_$(TILE)/build.log 2>&1 || (grep -m 20 '%Error' $(BUILD)/uvm_$(TILE)/build.log; false)
+	  > $(BUILD)/$(TILE_DIR)/build.log 2>&1 || (grep -m 20 '%Error' $(BUILD)/$(TILE_DIR)/build.log; false)
 
 sim: $(UVM_BIN) ## run one UVM test: make sim TEST=acc_random_test SEED=7
 	@$(PYTHON) scripts/regress.py --bin $(UVM_BIN) --prog $(BUILD)/prog.hex \
-	  --logs $(BUILD)/logs_$(TILE) --seed $(SEED) $(TEST)
+	  --logs $(BUILD)/logs_$(TILE_DIR) --seed $(SEED) $(TEST)
 
 regress: $(UVM_BIN) ## run every UVM test of the design
 	@$(PYTHON) scripts/regress.py --bin $(UVM_BIN) --prog $(BUILD)/prog.hex \
-	  --logs $(BUILD)/logs_$(TILE) --seed $(SEED) $(TESTS)
+	  --logs $(BUILD)/logs_$(TILE_DIR) --seed $(SEED) $(TESTS)
 
 # ---- Instruction-level UVM: v2 against v0 and the ISA model, directed and random programs -----
 ISA_BIN   := build/isa/uvm/Vtb_isa_top
@@ -139,7 +143,7 @@ mutant-demo: ## build v2 with its bypass switched off; the bypass and hazard tes
 .PHONY: bug-demo
 bug-demo: ## run acc_mixed_test on designs/acc_bug and show which lanes catch the bug
 	@$(MAKE) --no-print-directory DESIGN=acc_bug uvm-build
-	@$(PYTHON) scripts/regress.py --expect-bug --bin build/acc_bug/uvm_$(TILE)/Vtb_top \
+	@$(PYTHON) scripts/regress.py --expect-bug --bin build/acc_bug/$(TILE_DIR)/Vtb_top \
 	  --prog build/acc_bug/prog.hex --logs build/acc_bug/logs acc_mixed_test
 
 # ---- Planted fault: one wrong bit in the program; the scoreboard must notice ------------------
