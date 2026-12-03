@@ -16,6 +16,10 @@ schedules the LUTs so that every read comes at least `latency` slots after the w
 it fills gaps with LUTs that are ready (longest remaining path first) and pads with NOPs only
 when nothing is.
 
+With banks = 4 (for the v3 tile, whose state memory is 4 banks and whose LUTs must read source k
+from bank k, bank = addr[2:1]), step 1 also gives every row a bank, see assign_banks(); step 3
+then puts each LUT input in the source slot of its bank and permutes the truth table to match.
+
 Outputs are read by the host after EDGE, but they must show the values before the clock edge
 (what a testbench sees at the edge). EDGE flips which row of a pair is current, so for outputs
 that live in flip-flop rows the read field uses the other bank: nb_read = nb ^ 1.
@@ -53,11 +57,25 @@ class Program:
     clock: str = ''
     latency: int = 1                              # slots between a write and its first read
     n_nops: int = 0
+    banks: int = 1                                # 4: keeps v3's bank rule
+    n_bank_copies: int = 0                        # copy LUTs added to keep the bank rule
     steps: list = field(default_factory=list)     # the program as data, one dict per instruction
     rows: list = field(default_factory=list)      # what lives in each used row
 
 
-def compile_netlist(nl, prog_depth=1024, latency=1):
+def bank_of(addr):
+    """The state-memory bank of a row on v3: addr[2:1]. Both rows of a flip-flop pair agree."""
+    return (addr >> 1) & 3
+
+
+def bank_row(b, j):
+    """The j-th free row of bank b above the 8 constant rows (row 2b = 0, 2b + 1 = 1)."""
+    return 8 + 8 * (j // 2) + 2 * b + (j % 2)
+
+
+def compile_netlist(nl, prog_depth=1024, latency=1, banks=1):
+    if banks not in (1, 4):
+        raise CompileError('banks must be 1 (v0, v2) or 4 (v3)')
     flop_of_q = {f.q: k for k, f in enumerate(nl.flops)}
     driver = {lut.out: i for i, lut in enumerate(nl.luts)}
 
@@ -87,8 +105,14 @@ def compile_netlist(nl, prog_depth=1024, latency=1):
         if home.get(f.d) != ('ff', k, 1):
             nodes.append(Node('buf', isa.TT_BUF, [f.d], k))
 
-    ff_base = next_row + (next_row & 1)          # flip-flop pairs start on an even row
-    rows_used = ff_base + 2 * len(nl.flops)
+    pair_at = list(range(len(nl.flops)))          # flip-flop k lives in pair ff_base + 2 * pair_at[k]
+    n_bank_copies = 0
+    if banks == 4:
+        ff_base, pair_at, n_bank_copies = assign_banks(nodes, home)
+        rows_used = ff_base + 2 * (max(pair_at, default=-1) + 1)
+    else:
+        ff_base = next_row + (next_row & 1)      # flip-flop pairs start on an even row
+        rows_used = ff_base + 2 * len(nl.flops)
     if rows_used > isa.ROWS:
         raise CompileError(f'design needs {rows_used} rows; one tile has {isa.ROWS}')
 
@@ -96,7 +120,7 @@ def compile_netlist(nl, prog_depth=1024, latency=1):
         """Home -> (addr, nb)."""
         if h[0] == 'row':
             return h[1], 0
-        return ff_base + 2 * h[1], h[2]
+        return ff_base + 2 * pair_at[h[1]], h[2]
 
     def loc(net):
         if net not in home:
@@ -139,10 +163,6 @@ def compile_netlist(nl, prog_depth=1024, latency=1):
             label = f't{addr}'
         return label
 
-    def show(net):
-        addr, nb = loc(net)
-        return f'{addr}{"n" if nb else ""}:{name(net)}'
-
     words, listing, steps = [], [], []
     for i in schedule(order, nodes, producer, latency):
         if i is None:
@@ -152,20 +172,25 @@ def compile_netlist(nl, prog_depth=1024, latency=1):
             continue
         n = nodes[i]
         srcs = [loc(x) for x in n.ins]
+        tt = n.tt
+        shown = [(x, f) for x, f in zip(n.ins, srcs)]         # (net, field) in source order
+        if banks == 4:
+            srcs, tt = bank_slots(n.ins, srcs, n.tt)
+            by_field = {f: x for x, f in shown if x not in ('0', '1')}
+            shown = [(by_field.get(f, str(f[0] & 1)), f) for f in srcs]
         if n.kind == 'lut':
             dst, what = loc(n.out), name(n.out)
             if home[n.out][0] == 'ff':
                 what = f'next {name(nl.flops[home[n.out][1]].q)}'
         else:
             dst, what = place(('ff', n.out, 1)), f'next {name(nl.flops[n.out].q)} (copy)'
-        words.append(isa.encode(isa.OP_LUT, n.tt, srcs, dst))
-        listing.append(f'{len(words) - 1:4d}  L{n.level + 1:<3d} LUT  {n.tt:04x}  '
-                       f'{", ".join(show(x) for x in n.ins):<44s} -> '
+        words.append(isa.encode(isa.OP_LUT, tt, srcs, dst))
+        listing.append(f'{len(words) - 1:4d}  L{n.level + 1:<3d} LUT  {tt:04x}  '
+                       f'{", ".join(f"{a}{"n" if nb else ""}:{name(x)}" for x, (a, nb) in shown):<44s} -> '
                        f'{dst[0]}{"n" if dst[1] else ""}  {what}')
         steps.append({'index': len(words) - 1, 'op': 'LUT', 'level': n.level + 1,
-                      'copy': n.kind == 'buf', 'tt': n.tt,
-                      'srcs': [{'addr': a, 'nb': b, 'name': name(x)}
-                               for x, (a, b) in zip(n.ins, srcs)],
+                      'copy': n.kind == 'buf', 'tt': tt,
+                      'srcs': [{'addr': a, 'nb': b, 'name': name(x)} for x, (a, b) in shown],
                       'dst': {'addr': dst[0], 'nb': dst[1]}, 'what': what})
     words.append(isa.encode(isa.OP_EDGE))
     listing.append(f'{len(words) - 1:4d}       EDGE        end of the simulated cycle: flip bank')
@@ -178,28 +203,29 @@ def compile_netlist(nl, prog_depth=1024, latency=1):
         return (addr, nb ^ 1) if addr >= ff_base else (addr, 0)
 
     prog = Program(top=nl.top, words=words, listing=listing, ff_base=ff_base, latency=latency,
+                   banks=banks, n_bank_copies=n_bank_copies,
                    n_nops=sum(st['op'] == 'NOP' for st in steps),
                    rows_used=rows_used, levels=max((n.level for n in nodes), default=0) + 1,
                    n_luts=len(nl.luts), n_buffers=sum(n.kind == 'buf' for n in nodes),
                    n_flops=len(nl.flops), clock=nl.clock)
     prog.inputs = [(p.name, [loc(n) for n in p.bits]) for p in nl.inputs]
     prog.outputs = [(p.name, [read_field(n) for n in p.bits]) for p in nl.outputs]
-    prog.init = [((ROW_ZERO, 0), 0), ((ROW_ONE, 0), 1)]
+    n_const = 8 if banks == 4 else 2             # with banks, a 0 and a 1 in every bank
+    prog.init = [((a, 0), a & 1) for a in range(n_const)]
     for k, f in enumerate(nl.flops):
-        addr = ff_base + 2 * k
+        addr = ff_base + 2 * pair_at[k]
         prog.init += [((addr, 0), f.init), ((addr, 1), f.init)]
 
     prog.steps = steps
     input_nets = {net for p in nl.inputs for net in p.bits}
-    rows = {ROW_ZERO: {'addr': ROW_ZERO, 'role': 'const', 'name': '0'},
-            ROW_ONE: {'addr': ROW_ONE, 'role': 'const', 'name': '1'}}
+    rows = {a: {'addr': a, 'role': 'const', 'name': str(a & 1)} for a in range(n_const)}
     for net, h in home.items():
         if h[0] == 'row' and h[1] not in rows:
             rows[h[1]] = {'addr': h[1], 'role': 'input' if net in input_nets else 'lut',
                           'name': name(net)}
     for k, f in enumerate(nl.flops):
-        rows[ff_base + 2 * k] = {'addr': ff_base + 2 * k, 'role': 'flop', 'name': name(f.q),
-                                 'init': f.init}
+        a = ff_base + 2 * pair_at[k]
+        rows[a] = {'addr': a, 'role': 'flop', 'name': name(f.q), 'init': f.init}
     prog.rows = [rows[a] for a in sorted(rows)]
     return prog
 
@@ -231,3 +257,124 @@ def schedule(order, nodes, producer, latency):
             out.append(None)
         t += 1
     return out
+
+
+# ---- Banks (v3) --------------------------------------------------------------------------------
+def assign_banks(nodes, home):
+    """Give every row a bank so that no LUT reads two rows of the same bank, then lay the rows out.
+
+    The things to place are rows (inputs and LUT results) and flip-flop pairs (Q and the next value
+    share a bank, because the bank rule only flips addr[0]). Two of them conflict if one LUT reads
+    both. That is graph colouring with 4 colours; DSatur (most-constrained first) does it for
+    almost every netlist. Where it cannot, or where a LUT reads both rows of one pair, the LUT
+    reads a copy of one input instead: a 1-input copy LUT into a fresh row of a free bank. Copies
+    are shared between LUTs that need the same net in the same bank.
+
+    Rewrites home (rows renumbered) and the nodes' inputs (copies), appends the copy nodes, and
+    returns (ff_base, pair_at, number of copies).
+    """
+    def ent(net):
+        h = home.get(net)
+        if net in ('0', '1') or h is None:
+            return None
+        return ('row', h[1]) if h[0] == 'row' else ('ff', h[1])
+
+    # co-read graph
+    nbrs = {}
+    for h in home.values():
+        nbrs.setdefault(('row', h[1]) if h[0] == 'row' else ('ff', h[1]), set())
+    for n in nodes:
+        es = {ent(x) for x in n.ins} - {None}
+        for a in es:
+            nbrs[a] |= es - {a}
+
+    # DSatur: colour the vertex whose neighbours already use the most colours, then the most
+    # neighbours; take the lowest colour no neighbour has, or the least-used one if none is free
+    colour = {}
+    order = sorted(nbrs, key=lambda e: (e[0], e[1]))
+    while len(colour) < len(nbrs):
+        e = max((v for v in order if v not in colour),
+                key=lambda v: (len({colour[u] for u in nbrs[v] if u in colour}), len(nbrs[v])))
+        taken = [colour[u] for u in nbrs[e] if u in colour]
+        free = [b for b in range(4) if b not in taken]
+        colour[e] = free[0] if free else min(range(4), key=taken.count)
+
+    # copies where a LUT still reads two inputs from one bank
+    copies, n_copies, fresh = {}, 0, 0
+    for n in list(nodes):
+        used = {}
+        for j, x in enumerate(n.ins):
+            e = ent(x)
+            if e is None:
+                continue
+            if colour[e] not in used:
+                used[colour[e]] = j
+                continue
+            b = next(b for b in range(4)
+                     if b not in used and all(ent(y) is None or colour[ent(y)] != b
+                                              for y in n.ins[j + 1:]))
+            if (x, b) not in copies:
+                net = ('bank_copy', fresh)
+                fresh += 1
+                home[net] = ('row', -fresh)               # a new row, numbered below
+                colour[('row', -fresh)] = b
+                nodes.append(Node('lut', isa.TT_BUF, [x], net))
+                copies[(x, b)] = net
+                n_copies += 1
+            n.ins[j] = copies[(x, b)]
+            used[b] = j
+
+    # lay out the rows of each bank above the constants, then the flip-flop pairs
+    rows = sorted({h[1] for h in home.values() if h[0] == 'row' and h[1] not in (0, 1)},
+                  key=lambda r: (r < 0, abs(r)))
+    count = [0, 0, 0, 0]
+    remap = {0: 0, 1: 1}
+    for r in rows:
+        b = colour[('row', r)]
+        remap[r] = bank_row(b, count[b])
+        count[b] += 1
+    for net, h in list(home.items()):
+        if h[0] == 'row':
+            home[net] = ('row', remap[h[1]])
+    top = max(remap.values(), default=7) + 1
+    ff_base = max(8, (top + 7) // 8 * 8)                 # a multiple of 8: pair m is in bank m % 4
+    n_ff = 1 + max((h[1] for h in home.values() if h[0] == 'ff'), default=-1)
+    pair_at, count = [], [0, 0, 0, 0]
+    for k in range(n_ff):
+        b = colour.get(('ff', k), 0)
+        pair_at.append(4 * count[b] + b)
+        count[b] += 1
+    return ff_base, pair_at, n_copies
+
+
+def bank_slots(ins, srcs, tt):
+    """Put input j in the source slot of its bank (constants in a free slot, reading that bank's
+    constant row) and permute the truth table to match. Returns (4 source fields, table)."""
+    slot = [None] * len(ins)
+    for j, (x, (addr, nb)) in enumerate(zip(ins, srcs)):
+        if x not in ('0', '1'):
+            slot[j] = bank_of(addr)
+    free = [b for b in range(4) if b not in slot]
+    out = [(2 * b, 0) for b in range(4)]                 # unused slots read their bank's 0
+    for j, x in enumerate(ins):
+        if slot[j] is None:
+            slot[j] = free.pop(0)
+            out[slot[j]] = (2 * slot[j] + (x == '1'), 0)
+        else:
+            out[slot[j]] = srcs[j]
+    assert len(set(slot)) == len(slot), 'two inputs of one LUT in the same bank'
+    new_tt = 0
+    for idx in range(16):                                # idx: the index as the tile forms it
+        old = sum(((idx >> slot[j]) & 1) << j for j in range(len(ins)))
+        new_tt |= ((tt >> old) & 1) << idx
+    return out, new_tt
+
+
+def bank_violations(words):
+    """LUTs that break v3's bank rule: (instruction index, source slot) pairs."""
+    bad = []
+    for i, w in enumerate(words):
+        op, _, srcs, _ = isa.decode(w)
+        if op == isa.OP_LUT:
+            bad += [(i, k) for k, (addr, _) in enumerate(srcs) if bank_of(addr) != k]
+    return bad

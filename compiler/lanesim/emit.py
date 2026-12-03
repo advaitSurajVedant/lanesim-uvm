@@ -36,7 +36,9 @@ def write_all(prog, out_dir, srcs):
     with open(os.path.join(out_dir, 'prog.lst'), 'w') as f:
         f.write(f'// {prog.top}: {prog.n_luts} LUTs + {prog.n_buffers} copies in {prog.levels} '
                 f'levels, {prog.n_flops} flip-flops, {len(prog.words)} instructions\n')
-        f.write(f'// rows: 0 = const 0, 1 = const 1, ff_base = {prog.ff_base}, '
+        consts = ('0-7 = constants (even 0, odd 1, one pair per bank; bank = addr[2:1])'
+                  if prog.banks == 4 else '0 = const 0, 1 = const 1')
+        f.write(f'// rows: {consts}, ff_base = {prog.ff_base}, '
                 f'{prog.rows_used} rows used; "n" marks nb = 1 (a flip-flop\'s next value)\n')
         for name, fields in prog.inputs:
             f.write(f'// input  {name:<10s} rows {[a for a, _ in fields]}\n')
