@@ -71,7 +71,7 @@ mutant-lockstep: ## v2 with each bypass path switched off in turn: the bench mus
 
 # ---- UVM testbench: 64 tests per run, every lane checked against the RTL -----------------------
 UVM_BIN := $(BUILD)/uvm/Vtb_top
-TB_SRCS := tb/lanesim_if.sv tb/tile_sva.sv $(DESIGN_SVA) tb/lanes_uvm_pkg.sv $(TESTS_PKG) tb/tb_top.sv
+TB_SRCS := tb/lanesim_if.sv tb/ref_lanes_if.sv tb/tile_sva.sv $(DESIGN_SVA) tb/lanes_uvm_pkg.sv $(TESTS_PKG) tb/tb_top.sv
 UVM_FLAGS := --binary -j $(JOBS) --assert --timing $(VLT_QUIET) -Wno-SYMRSVDWORD -Wno-ZERODLY \
   -Wno-CONSTRAINTIGN +define+UVM_NO_DPI +incdir+$(UVM_HOME) +incdir+tb
 
