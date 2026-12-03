@@ -4,6 +4,7 @@
 # with a design.mk that names its top module, its Verilog files and its UVM tests package.
 
 DESIGN    ?= acc
+# v2, v0, or v3 (v3 runs programs compiled with lsc --banks 4, built in build/DESIGN_banks4)
 TILE      ?= v2
 # Empty: all of v2's bypass paths. 0 (or a 3-bit mask): build v2 without them (see lsc --latency).
 V2_BYPASS ?=
@@ -23,7 +24,9 @@ ifneq ($(wildcard $(TOOLS)/oss-cad-suite/bin/verilator),)
 endif
 
 include designs/$(DESIGN)/design.mk
-BUILD := build/$(DESIGN)
+BSUF  := $(if $(filter v3,$(TILE)),_banks4,)
+BUILD := build/$(DESIGN)$(BSUF)
+LSC_FLAGS := $(if $(filter v3,$(TILE)),--banks 4,)
 RTL   := rtl/lanesim_pkg.sv rtl/lanesim_sdp_ram.sv tb/ref/lanesim_tile_v0.sv tb/ref/lanesim_tile_v2.sv \
          rtl/tile.sv tb/lanesim_tile_v0_sync.sv
 
@@ -38,7 +41,7 @@ COMPILER := $(wildcard compiler/*.py compiler/lanesim/*.py)
 compile: $(BUILD)/prog.hex ## compile the design (DESIGN=acc) into build/DESIGN/ and self-check it
 
 $(BUILD)/prog.hex: $(SRCS) $(COMPILER)
-	$(PYTHON) compiler/lsc.py --top $(TOP) --out $(BUILD) $(SRCS)
+	$(PYTHON) compiler/lsc.py --top $(TOP) --out $(BUILD) $(LSC_FLAGS) $(SRCS)
 
 # ---- Smoke test: plain SystemVerilog, no UVM --------------------------------------------------
 VLT_QUIET := -Wno-fatal -Wno-lint -Wno-style
@@ -91,15 +94,16 @@ mutant-lockstep-v3: ## v3 with each forwarding path switched off in turn
 # ---- UVM testbench: 64 tests per run, every lane checked against the RTL -----------------------
 TILE_DIR := uvm_$(TILE)$(if $(V2_BYPASS),_bypass$(V2_BYPASS),)
 UVM_BIN := $(BUILD)/$(TILE_DIR)/Vtb_top
-TB_SRCS := tb/lanesim_if.sv tb/ref_lanes_if.sv tb/tile_sva.sv tb/tile_v2_sva.sv $(DESIGN_SVA) \
+TB_SRCS := tb/lanesim_if.sv tb/ref_lanes_if.sv tb/tile_sva.sv tb/tile_v2_sva.sv tb/tile_v3_sva.sv $(DESIGN_SVA) \
   tb/lanes_uvm_pkg.sv $(TESTS_PKG) tb/tb_top.sv
 UVM_FLAGS := --binary -j $(JOBS) --assert --timing $(VLT_QUIET) -Wno-SYMRSVDWORD -Wno-ZERODLY \
   -Wno-CONSTRAINTIGN +define+UVM_NO_DPI +define+LANESIM_UVM +incdir+$(UVM_HOME) +incdir+tb
 TILE_DEF := $(if $(filter v0,$(TILE)),+define+LANESIM_TILE_V0,) \
+            $(if $(filter v3,$(TILE)),+define+LANESIM_TILE_V3,) \
             $(if $(V2_BYPASS),+define+V2_BYPASS=$(V2_BYPASS),)
 
 .PHONY: uvm-build sim regress
-uvm-build: $(UVM_BIN) ## build the design-level UVM testbench on TILE=v2 (or v0)
+uvm-build: $(UVM_BIN) ## build the design-level UVM testbench on TILE=v2 (or v0, v3)
 
 $(UVM_BIN): $(BUILD)/prog.hex $(RTL) $(SRCS) $(wildcard tb/*.sv)
 	@test -f $(UVM_HOME)/uvm_pkg.sv || \
@@ -121,7 +125,7 @@ regress: $(UVM_BIN) ## run every UVM test of the design
 
 # ---- Instruction-level UVM: v2 against v0 and the ISA model, directed and random programs -----
 ISA_BIN   := build/isa/uvm/Vtb_isa_top
-ISA_SRCS  := $(V2_RTL) tb/lanesim_if.sv tb/tile_v2_sva.sv tb/isa_gen_pkg.sv tb/isa_uvm_pkg.sv \
+ISA_SRCS  := $(V2_RTL) tb/lanesim_if.sv tb/tile_v2_sva.sv tb/tile_v3_sva.sv tb/isa_gen_pkg.sv tb/isa_uvm_pkg.sv \
              tb/isa_tests_pkg.sv tb/tb_isa_top.sv
 ISA_TESTS := isa_smoke_test isa_bypass_test isa_short_test isa_random_test isa_hazard_test \
              isa_ff_test isa_host_test isa_error_test isa_closure_test
@@ -137,7 +141,7 @@ define isa_build   # $(1) = output directory, $(2) = extra defines
 	  || (grep -m 20 -A3 '%Error' $(1)/build.log; false)
 endef
 
-.PHONY: isa-build isa-sim isa-regress mutant-demo
+.PHONY: isa-build isa-sim isa-regress mutant-demo isa-build-v3 isa-sim-v3 isa-regress-v3 mutant-demo-v3
 isa-build: $(ISA_BIN) ## build the instruction-level UVM testbench (v0 + v2 side by side)
 
 $(ISA_BIN): $(V2_RTL) $(ISA_SRCS)
@@ -154,12 +158,31 @@ mutant-demo: ## build v2 with its bypass switched off; the bypass and hazard tes
 	@$(PYTHON) scripts/regress.py --expect-mismatch --bin build/isa_nobypass/uvm/Vtb_isa_top \
 	  --logs build/isa_nobypass/logs --seed $(SEED) isa_bypass_test isa_hazard_test
 
+# The same tests with v3 as the tile under test (the programs keep v3's bank rule)
+ISA3_BIN := build/isa_v3/uvm/Vtb_isa_top
+
+isa-build-v3: $(ISA3_BIN) ## build the instruction-level UVM testbench with v3 in place of v2
+
+$(ISA3_BIN): $(V2_RTL) $(ISA_SRCS)
+	$(call isa_build,build/isa_v3/uvm,+define+ISA_V3)
+
+isa-sim-v3: $(ISA3_BIN) ## run one instruction-level test on v3
+	@$(PYTHON) scripts/regress.py --bin $(ISA3_BIN) --logs build/isa_v3/logs --seed $(SEED) $(ISA_TEST)
+
+isa-regress-v3: $(ISA3_BIN) ## run every instruction-level test on v3
+	@$(PYTHON) scripts/regress.py --bin $(ISA3_BIN) --logs build/isa_v3/logs --seed $(SEED) $(ISA_TESTS)
+
+mutant-demo-v3: ## build v3 with its forwarding switched off; the bypass and hazard tests must catch it
+	$(call isa_build,build/isa_v3_nofwd/uvm,+define+ISA_V3 +define+V3_FWD=0)
+	@$(PYTHON) scripts/regress.py --expect-mismatch --bin build/isa_v3_nofwd/uvm/Vtb_isa_top \
+	  --logs build/isa_v3_nofwd/logs --seed $(SEED) isa_bypass_test isa_hazard_test
+
 # ---- Planted bug: the checks must catch it, and the tile must still match the RTL --------------
 .PHONY: bug-demo
 bug-demo: ## run acc_mixed_test on designs/acc_bug and show which lanes catch the bug
 	@$(MAKE) --no-print-directory DESIGN=acc_bug uvm-build
-	@$(PYTHON) scripts/regress.py --expect-bug --bin build/acc_bug/$(TILE_DIR)/Vtb_top \
-	  --prog build/acc_bug/prog.hex --logs build/acc_bug/logs acc_mixed_test
+	@$(PYTHON) scripts/regress.py --expect-bug --bin build/acc_bug$(BSUF)/$(TILE_DIR)/Vtb_top \
+	  --prog build/acc_bug$(BSUF)/prog.hex --logs build/acc_bug$(BSUF)/logs acc_mixed_test
 
 # ---- Planted fault: one wrong bit in the program; the scoreboard must notice ------------------
 .PHONY: fault-demo

@@ -25,6 +25,11 @@ package isa_gen_pkg;
   localparam int LANES = DEFAULT_LANES;
   typedef logic [LANES-1:0] row_val_t;
 
+  // The tile under test: "v2", or "v3" (whose LUTs must keep the bank rule, so g_banks = 4).
+  // Set once by the testbench top, before anything is generated.
+  string       g_dut   = "v2";
+  int unsigned g_banks = 1;
+
   function automatic row_t fld(int addr, bit nb = 1'b0);
     row_t r;
     r.addr = AW'(addr);
