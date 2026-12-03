@@ -1,7 +1,7 @@
 // tile_v3_sva: assertions and cover points on the v3 pipeline, bound into every lanesim_tile_v3.
 //
 // The same checks as tile_v2_sva (host protocol, run length, bank, idle pipeline), adjusted for
-// 10 stages, plus v3's own rules: every source reads its own bank, and for every forwarding path
+// 10 stages, plus v3's own rules: a source outside its bank raises error, and for every forwarding path
 // that is switched off, no source ever needs it. The need is worked out here independently of the
 // tile's own compare logic: a history of the last 5 issued slots and the rows they wrote, checked
 // against each source when it enters RD1.
@@ -39,8 +39,8 @@ module lanesim_tile_v3_sva
   input logic          dec1_valid,
   input logic          dec2_valid,
   input logic          dec2_wr,
-  input logic [AW-1:0] dec2_src [4],
-  input logic [AW-1:0] dec2_dst,
+  input logic [AW-1:0] dec2_psrc [4],
+  input logic [AW-1:0] dec2_pdst,
   input logic          rd1_valid,
   input logic          rd2_valid,
   input logic          op_valid,
@@ -48,7 +48,9 @@ module lanesim_tile_v3_sva
   input logic [15:0]   ex_tt [TT_COPIES],
   input logic          wb_valid,
   input logic          wb_edge,
-  input logic          wb_stop
+  input logic          wb_stop,
+  input logic [31:0]   cycles,
+  input logic [31:0]   cycles_next
 );
 `ifdef LANESIM_UVM
   `include "uvm_macros.svh"
@@ -107,19 +109,25 @@ module lanesim_tile_v3_sva
   // ---- Datapath rules --------------------------------------------------------------------------
   a_ff_writes_use_next_bank: assert property (if2_valid && if2_ir.op == OP_LUT && if2_ir.dst.addr >= cfg_ff_base |-> if2_ir.dst.nb)
     else `V3_SVA_ERR($sformatf("a LUT writes flip-flop row %0d with nb = 0", if2_ir.dst.addr))
+  a_ff_base_stable: assert property (start || busy |-> $stable(cfg_ff_base))
+    else `V3_SVA_ERR("cfg_ff_base changed at start or during a run (v3 loads its compare tables while idle)")
   a_ff_base_even: assert property (!cfg_ff_base[0])
     else `V3_SVA_ERR("ff_base must be even so flip-flop rows pair up")
 
-  // The bank rule of v3: source k of a LUT reads a row of bank k. A program that breaks it is an
-  // error the tile flags; this reports where.
-  for (genvar k = 0; k < 4; k++) begin : g_bank
-    a_source_in_its_bank: assert property (if2_valid && if2_ir.op == OP_LUT |->
-                                           (k == 0 ? if2_ir.src0.addr[2:1] :
-                                            k == 1 ? if2_ir.src1.addr[2:1] :
-                                            k == 2 ? if2_ir.src2.addr[2:1] :
-                                                     if2_ir.src3.addr[2:1]) == 2'(k))
-      else `V3_SVA_ERR($sformatf("LUT source %0d is not in bank %0d", k, k))
-  end
+  // The bank rule of v3: source k of a LUT reads a row of bank k. A program that breaks it is the
+  // compiler's bug, not the tile's; what the tile must do is raise error, three clocks later (the
+  // check is in DEC1, error is set from DEC2), and keep it.
+  logic bad_bank;
+  assign bad_bank = if2_valid && if2_ir.op == OP_LUT &&
+                    (if2_ir.src0.addr[2:1] != 2'd0 || if2_ir.src1.addr[2:1] != 2'd1 ||
+                     if2_ir.src2.addr[2:1] != 2'd2 || if2_ir.src3.addr[2:1] != 2'd3);
+  a_bad_bank_flagged: assert property (bad_bank |-> ##3 error)
+    else `V3_SVA_ERR("a LUT read a source outside its bank and error did not go up")
+  c_bad_bank: cover property (bad_bank);
+
+  // The cycle counter's next value is worked out ahead of time; it must be ready at every EDGE.
+  a_cycles_next_ready: assert property (busy && wb_valid && wb_edge |-> cycles_next == cycles + 1)
+    else `V3_SVA_ERR("the cycle counter's precomputed next value was not ready at EDGE")
 
   for (genvar c = 1; c < TT_COPIES; c++) begin : g_tt
     a_tt_copies_agree: assert property (ex_valid |-> ex_tt[c] == ex_tt[0])
@@ -136,7 +144,7 @@ module lanesim_tile_v3_sva
       hist_wr <= '{default: 1'b0};
     end else begin
       hist_wr[0]  <= dec2_valid && dec2_wr;
-      hist_dst[0] <= dec2_dst;
+      hist_dst[0] <= dec2_pdst;
       for (int j = 1; j < 5; j++) begin
         hist_wr[j]  <= hist_wr[j - 1];
         hist_dst[j] <= hist_dst[j - 1];
@@ -150,7 +158,7 @@ module lanesim_tile_v3_sva
     always_comb begin
       need = '0;
       for (int j = 0; j < 5; j++)
-        if (hist_wr[j] && hist_dst[j] == dec2_src[k] && need == '0) need[j] = 1'b1;
+        if (hist_wr[j] && hist_dst[j] == dec2_psrc[k] && need == '0) need[j] = 1'b1;
     end
     logic live;
     assign live = dec2_valid && dec2_wr;
@@ -163,7 +171,7 @@ module lanesim_tile_v3_sva
 
     a_no_hazard: assert property (!(live && |(need & ~FWD)))
       else `V3_SVA_ERR($sformatf("source %0d reads row %0d %0d slot(s) after it was written, and that forwarding path is off",
-                                 k, dec2_src[k], need[0] ? 1 : need[1] ? 2 : need[2] ? 3 : need[3] ? 4 : 5))
+                                 k, dec2_psrc[k], need[0] ? 1 : need[1] ? 2 : need[2] ? 3 : need[3] ? 4 : 5))
   end
 
   c_edge:       cover property (busy && wb_valid && wb_edge);
