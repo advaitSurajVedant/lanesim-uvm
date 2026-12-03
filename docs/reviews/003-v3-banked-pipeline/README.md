@@ -29,8 +29,9 @@
   for the forwarding muxes; a compiler constraint that costs 2 copy instructions on the accumulator
   (36 to 38) and 5.7% on random netlists. The accumulator takes 48 clocks per simulated cycle
   running instead of 42 (72 instead of 66 with host I/O), so v3 is faster in time only if its clock
-  is at least 1.14x (1.09x with I/O) faster than v2's. The depth numbers suggest it will be; only
-  place-and-route can say.
+  is at least 1.14x (1.09x with I/O) faster than v2's. The longest-path numbers put v3's clock at
+  about 1.8x v2's (section 5.1): about 1.6x faster per simulated cycle on the accumulator, 1.7x on
+  long programs, where the drain clocks vanish. Place-and-route has to confirm it.
 
 ## 2. Why one RAM read in 4 stages is not enough
 
@@ -217,6 +218,50 @@ table drives 16 lanes per copy; the RD2 muxes drive 64 bits each), and the SRAM 
 a number of gates. On an ASIC, v3's clock is likely set by the SRAM macro: a 256 x 64 bank is a
 smaller, faster macro than v2's 1,024 x 64 copies, which helps further. All of this needs a real
 library and place-and-route to turn into nanoseconds (section 9).
+
+### 5.1 How much faster: an estimate from the longest path
+
+Without place-and-route there is no measured clock, but the gate counts give an estimate. Model a
+clock period as (gates on the longest path + 3) gate delays, the 3 being the flip-flop's
+clock-to-out and setup, plus the SRAM access time S (in gate delays) on any path that starts at an
+unregistered SRAM output:
+
+| | v2 | v3 | v3 clock / v2 clock |
+|---|---|---|---:|
+| Logic only | 13 + 3 = 16 | 6 + 3 = 9 | **1.8x** |
+| With v2's program SRAM in its path (S = 10) | S + 14 + 3 = 27 | max(S + 3, 9) = 13 | 2.1x |
+| S = 20 (a slow SRAM) | 37 | 23 | 1.6x |
+
+So about **1.8x**, in a range of 1.6x to 2.1x depending on the SRAM. (v3's SRAM stages hold
+nothing but the access; v3's banks are 256 rows, which are faster than v2's 1,024, so this is if
+anything low.)
+
+**What that is per simulated cycle.** The extra stages cost 4 clocks of drain once per run, that
+is once per simulated clock cycle of the design (every EDGE), not once per test. They go to zero
+relative to the program length N: what stays is the bank copies (2 on the accumulator, 5.7% on
+random netlists).
+
+| Program | v2 clocks per cycle | v3 clocks per cycle | v3 time / v2 time at 1.8x clock |
+|---|---:|---:|---:|
+| accumulator, N = 36 (38 on v3) | 42 | 48 | 1.58x faster |
+| accumulator with host I/O | 66 | 72 | 1.65x faster |
+| N = 400, 5.7% copies | 406 | 433 | 1.69x faster |
+| N = 4,000, 5.7% copies | 4,006 | 4,238 | 1.70x faster |
+
+The drain could also be hidden completely by letting the next cycle's fetch start while the
+previous EDGE drains (the next cycle's flip-flop reads would need the bank flipped per instruction
+instead of at WB); that only pays when the host does not write inputs between cycles.
+
+### 5.2 Why the tile has more LUTs and flip-flops
+
+**Why the tile itself has more LUTs and flip-flops.** The design's program is the same apart from
+the bank copies; what grows is the tile's hardware. Deeper stages mean every bit in flight sits in
+one more register per stage (the 4 x 64-bit operands in OP and EX are 512 of the 801 extra
+flip-flops; the `ff_base` tables 96, the precomputed counter about 60), and forwarding at three
+stages instead of one adds two layers of 2:1 muxes on 256 bits (most of the 511 extra LUTs). On
+an FPGA that is the price of the shorter paths. On an ASIC it is small next to what banking saves:
+192 Kbit of SRAM, where one flip-flop is roughly the area of 5 to 10 SRAM bits, so 800 flip-flops
+cost about 4,000 to 8,000 bits' worth.
 
 ## 6. Decision log
 
