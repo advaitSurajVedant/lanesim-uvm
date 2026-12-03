@@ -9,7 +9,7 @@ about as much as one.
 
 This repository holds the first working version:
 
-- **`rtl/tile.sv`**, the simplest correct tile: single-cycle, 64 lanes, 1,024 rows,
+- **`tb/ref/lanesim_tile_v0.sv`**, the simplest correct tile: single-cycle, 64 lanes, 1,024 rows,
   three instructions (LUT, EDGE, NOP);
 - **`compiler/`**, which turns Verilog into a tile program using Yosys, and checks the result
   against the netlist before anything runs;

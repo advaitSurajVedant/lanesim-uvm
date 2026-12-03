@@ -1,6 +1,6 @@
 # The tile's instruction set and host port
 
-This is the contract between the compiler (`compiler/`), the tile (`rtl/tile.sv`)
+This is the contract between the compiler (`compiler/`), the tile (`tb/ref/lanesim_tile_v0.sv`)
 and the testbench (`tb/`). The single source of truth in code is `rtl/lanesim_pkg.sv`, mirrored
 by `compiler/lanesim/isa.py`.
 

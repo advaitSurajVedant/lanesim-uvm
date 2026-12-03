@@ -137,7 +137,7 @@ row allocation, flip-flop pairs, copies, levels or output rows were wrong, this 
 
 ## 3. Run it on the tile
 
-`rtl/tile.sv` is the simplest correct tile: one instruction per clock, no pipeline,
+`tb/ref/lanesim_tile_v0.sv` is the simplest correct tile: one instruction per clock, no pipeline,
 1,024 rows of 64 bits, 1,024 instruction slots. The host (here, the testbench) uses it like
 this:
 

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | v0: `rtl/tile.sv`, compiler `lsc`, UVM testbench |
+| **Version** | v0: `tb/ref/lanesim_tile_v0.sv`, compiler `lsc`, UVM testbench |
 | **Commits reviewed** | `fdf65a3` to `cfb577f` (the first 8 commits) |
 | **Date** | 2026-10-27 |
 | **Status** | Works in simulation: 5 of 5 UVM tests pass, 64 of 64 lanes, 0 mismatches. Not yet built for an FPGA. |
@@ -217,7 +217,7 @@ row   0        1        2 ... 7          8 ... 27                    28 ... 57  
 
 ### 4.4 The tile datapath
 
-**What.** `rtl/tile.sv` is 134 lines. Here is everything that happens in one clock
+**What.** `tb/ref/lanesim_tile_v0.sv` is 134 lines. Here is everything that happens in one clock
 while it runs:
 
 ```mermaid

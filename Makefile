@@ -21,7 +21,7 @@ endif
 
 include designs/$(DESIGN)/design.mk
 BUILD := build/$(DESIGN)
-RTL   := rtl/lanesim_pkg.sv rtl/tile.sv
+RTL   := rtl/lanesim_pkg.sv tb/ref/lanesim_tile_v0.sv
 
 .PHONY: help
 help: ## list the targets
@@ -43,7 +43,7 @@ VLT_QUIET := -Wno-fatal -Wno-lint -Wno-style
 smoke: $(BUILD)/prog.hex ## run the accumulator on the tile for 20 cycles x 64 lanes, no UVM
 	@mkdir -p $(BUILD)/smoke
 	@$(VERILATOR) --binary -j $(JOBS) --assert $(VLT_QUIET) --top-module acc_smoke_tb \
-	  -Mdir $(BUILD)/smoke rtl/lanesim_pkg.sv $(BUILD)/design_map_pkg.sv rtl/tile.sv \
+	  -Mdir $(BUILD)/smoke rtl/lanesim_pkg.sv $(BUILD)/design_map_pkg.sv tb/ref/lanesim_tile_v0.sv \
 	  tb/acc_smoke_tb.sv > $(BUILD)/smoke/build.log 2>&1 || (tail -30 $(BUILD)/smoke/build.log; false)
 	$(BUILD)/smoke/Vacc_smoke_tb +PROG=$(BUILD)/prog.hex
 
@@ -63,7 +63,7 @@ $(UVM_BIN): $(BUILD)/prog.hex $(RTL) $(SRCS) $(wildcard tb/*.sv)
 	@echo "verilator: building the UVM testbench for $(DESIGN), log in $(BUILD)/uvm/build.log"
 	@$(VERILATOR) $(UVM_FLAGS) +define+TESTS_PKG_NAME=$(TESTS_PKG_NAME) --top-module tb_top \
 	  -Mdir $(BUILD)/uvm $(UVM_HOME)/uvm_pkg.sv rtl/lanesim_pkg.sv $(BUILD)/design_map_pkg.sv \
-	  rtl/tile.sv $(SRCS) $(BUILD)/ref_lanes.sv $(TB_SRCS) \
+	  tb/ref/lanesim_tile_v0.sv $(SRCS) $(BUILD)/ref_lanes.sv $(TB_SRCS) \
 	  > $(BUILD)/uvm/build.log 2>&1 || (grep -m 20 '%Error' $(BUILD)/uvm/build.log; false)
 
 sim: $(UVM_BIN) ## run one UVM test: make sim TEST=acc_random_test SEED=7
