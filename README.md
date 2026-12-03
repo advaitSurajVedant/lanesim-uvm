@@ -1,101 +1,127 @@
-# LaneSim
+# LaneSim v2: a pipelined tile, verified with UVM
 
-**Run 64 tests of an RTL design at once, on a small processor built for simulating hardware.**
+**A processor that runs 64 tests of an RTL design at once, rebuilt as a 6-stage pipeline around
+FPGA block RAM, and checked instruction by instruction against the original single-cycle version.**
 
 LaneSim compiles a Verilog design into a program of 4-input LUT instructions and runs it on a
-*tile*: a processor whose state memory rows are 64 bits wide, one bit per test. One instruction
-evaluates one LUT of the design for all 64 tests in a single clock, so a batch of 64 tests costs
-about as much as one.
+*tile*, whose state memory rows are 64 bits wide: one bit per test. One instruction evaluates one
+LUT of the design for all 64 tests at once. This repository starts from
+[LaneSim v0](https://github.com/advaitSurajVedant/lanesim) (a simple single-cycle tile) and adds:
 
-This repository holds the first working version:
+- **`rtl/lanesim_tile_v2.sv`**: the same instruction set as a 6-stage pipeline (PC, IF, DEC, RD,
+  EX, WB) around synchronous block RAM, one instruction per clock, with a bypass for results 1-3
+  slots old, EDGE drain, and a replicated truth-table register;
+- **an instruction-level UVM environment** that runs v0 and v2 side by side, checks both against
+  an instruction-set model, and measures coverage of every hazard the pipeline must handle;
+- **assertions** on the pipeline's timing and protocol, and **mutants** (each bypass path switched
+  off in turn) to show the tests can tell;
+- the original **64-lane design tests**, now running on v2.
 
-- **`rtl/lanesim_tile_v0.sv`**, the simplest correct tile: single-cycle, 64 lanes, 1,024 rows,
-  three instructions (LUT, EDGE, NOP);
-- **`compiler/`**, which turns Verilog into a tile program using Yosys, and checks the result
-  against the netlist before anything runs;
-- **`designs/acc/`**, a 4-bit accumulator with built-in checks, the first design it runs;
-- **`tb/`**, a UVM testbench that runs 64 different tests per simulation and checks every lane,
-  every cycle, against the same RTL in Verilator, plus SystemVerilog assertions.
+![v2 pipeline](docs/img/v2_pipeline.svg)
+
+## Results
+
+| Check | Result |
+|---|---|
+| Lockstep, v2 vs v0, random programs | ~4.9 million row reads, 0 mismatches (5 seeds x 400 programs) |
+| Instruction-level UVM | 9 of 9 tests pass; coverage closes at 100% |
+| Bypass mutants (each path off, all off) | 4 of 4 caught |
+| Design tests on v2 (accumulator, 64 lanes) | 5 of 5 pass, 0 mismatches against the RTL |
+| Clocks per simulated cycle (accumulator) | v2: 42 running + 24 host I/O; v0: 37 + 24 |
+| Resources, Yosys `synth_xilinx` | v2: 1,536 LUT, 753 FF, 8 RAMB36 + 5 RAMB18; v0: 3,400 LUT + 2,160 RAM64M |
+
+The full design review, including why the pipeline has 6 stages and not 100, is
+[docs/reviews/002](docs/reviews/002-v2-pipeline/README.md). How v2 is verified is in
+[docs/verification.md](docs/verification.md).
 
 ## Quick start
 
 On Linux (tested on Debian 12):
 
 ```bash
-sudo apt install build-essential python3 git curl   # if missing: C++ compiler, make, python
-scripts/setup_tools.sh   # Yosys, Verilator and UVM into ~/tools, no sudo (about 600 MB)
+sudo apt install build-essential python3 git curl   # if missing
+scripts/setup_tools.sh   # Yosys, Verilator, z3 and UVM into ~/tools, no sudo (about 600 MB)
 
-make compile             # Verilog -> tile program, then a self-check against the netlist
-make smoke               # 20 cycles x 64 lanes on the tile, plain SystemVerilog, no UVM
-make regress             # 5 UVM tests x 64 lane tests each
-make bug-demo            # a planted design bug, caught in exactly the lanes that hit it
-make fault-demo          # one flipped bit in the program, caught by the scoreboard
+make lockstep            # v2 vs v0 on 200 random programs, no UVM, builds in seconds
+make isa-regress         # instruction-level UVM tests (first build takes a few minutes)
+make regress             # 64-lane design tests on v2 (TILE=v0 for the reference tile)
+make mutant-lockstep     # switch off each bypass path; every one must be caught
+make synth               # resource counts for v0 and v2
 ```
 
-`make help` lists every target. The UVM build takes a few minutes the first time.
+`make help` lists every target.
 
 ```
-$ make regress
-test               cycles lanes ok mismatch checks   SVA   time  result
-acc_smoke_test         40    64/64        0      0     0   0.1s  PASS
-acc_random_test       500    64/64        0      0     0   0.8s  PASS
-acc_mixed_test        300    64/64        0      0     0   0.4s  PASS
-acc_corner_test       200    64/64        0      0     0   0.3s  PASS
-acc_reset_test        300    64/64        0      0     0   0.5s  PASS
+$ make isa-regress
+test               cycles lanes ok mismatch checks   SVA    cov   time  result
+isa_smoke_test          3    64/64        0      0     0  54.2%   0.0s  PASS
+isa_bypass_test       117    64/64        0      0     0  78.9%   0.3s  PASS
+isa_short_test         25    64/64        0      0     0  63.0%   0.1s  PASS
+isa_random_test       240    64/64        0      0     0  89.0%   5.7s  PASS
+isa_hazard_test       240    64/64        0      0     0  89.0%   5.9s  PASS
+isa_ff_test           372    64/64        0      0     0  86.0%   8.4s  PASS
+isa_host_test           2    64/64        0      0     0  27.4%   0.1s  PASS
+isa_error_test          3    64/64        0      0     0  84.9%   0.1s  PASS
+isa_closure_test      630    64/64        0      0     0 100.0%  13.3s  PASS
+
+$ make mutant-lockstep
+bypass mask 110: CAUGHT (20 mismatches shown, 184 assertion failures)
+bypass mask 101: CAUGHT (20 mismatches shown, 228 assertion failures)
+bypass mask 011: CAUGHT (20 mismatches shown, 256 assertion failures)
+bypass mask 000: CAUGHT (20 mismatches shown, 668 assertion failures)
 ```
 
-## How it works
+Coverage per test is below 100% by design (only the error test can run off the end of program
+memory, for instance); `isa_closure_test` runs every sequence in one simulation and fails unless
+all three covergroups reach 100%. The UVM binaries call `z3` at run time for `randomize()`;
+`make` puts OSS CAD Suite's tools on PATH, so run them through `make`.
+
+## How v2 is checked
 
 ```mermaid
-flowchart LR
-  rtl["designs/acc/*.v<br/>your RTL"] --> yosys["Yosys<br/>LUTs + flip-flops"]
-  yosys --> lsc["lsc compiler<br/>rows, levels, program"]
-  lsc --> prog["build/acc/<br/>prog.hex + map"]
-  prog --> tile["lanesim_tile_v0<br/>64 lanes"]
-  uvm["UVM test<br/>64 lane tests"] --> tile
-  uvm --> refs["64 copies of the RTL<br/>in Verilator"]
-  tile --> sb["scoreboard<br/>every lane, every cycle"]
-  refs --> sb
+flowchart TB
+  gen["isa_gen_pkg<br/>random + directed programs"] --> lock["v2_lockstep_tb<br/>v0 and v2 on the same wires"]
+  gen --> uvm["isa_uvm_pkg<br/>agent per tile, virtual sequence"]
+  uvm --> sb["scoreboard: each tile vs the ISA model"]
+  uvm --> cov["covergroups: hazard distance x source,<br/>priority, instruction mix, run endings"]
+  rtl["lanesim_tile_v2"] --- sva["tile_v2_sva<br/>protocol, run length, bank, hazards"]
+  design["designs/acc compiled by lsc"] --> lanes["lanes_uvm_pkg<br/>64 lane tests"]
+  lanes --> refs["64 copies of the RTL<br/>in Verilator"]
 ```
 
-1. **Synthesize.** Yosys maps the design to 4-input LUTs and plain D flip-flops. The accumulator
-   with its checks is 24 LUTs and 15 flip-flops.
-2. **Compile.** `compiler/lsc.py` gives every signal a row (flip-flops get two: current and
-   next), sorts the LUTs into levels, and emits one LUT instruction per LUT and an EDGE at the
-   end: 36 instructions.
-3. **Run.** Each simulated clock cycle, the host writes the input rows, pulses `start`, and the
-   tile runs the 36 instructions, one per clock, for all 64 lanes at once. EDGE flips which row of
-   each flip-flop pair is current, so the clock edge costs no copying. Then the host reads the
-   output rows.
-4. **Check.** The UVM testbench gives each lane its own test, drives the same inputs into 64
-   copies of the RTL in Verilator, and compares the tile's outputs with theirs bit by bit. The
-   design's checks (outputs named `fail*`) and SVA assertions catch bugs in the design itself.
+| Level | Compared against | Target |
+|---|---|---|
+| Lockstep | v0, every row, every run | `make lockstep` |
+| Instruction-level UVM | an instruction-set model, per tile | `make isa-regress` |
+| Design-level UVM | 64 copies of the design's RTL | `make regress` |
+| Assertions | the pipeline's own rules | bound into every v2, in all three |
 
-The full walkthrough, with the program listing and every intermediate file, is in
-[docs/workflow.md](docs/workflow.md).
+## The pipeline, clock by clock
+
+![v2 timing](docs/img/v2_timing.svg)
+
+A LUT's result reaches the RAM 4 slots after it issues. Readers 1, 2 or 3 slots later get it from
+the bypass (the WB register and the two writes before it), so the compiler never has to insert
+NOPs. `lsc --latency 4` does insert them, for a v2 built without the bypass.
 
 ## Repository map
 
 | Path | Contents |
 |---|---|
-| `rtl/` | `lanesim_pkg.sv` (instruction format, bank rule) and `lanesim_tile_v0.sv` |
-| `compiler/` | `lsc.py` command and the `lanesim` package: Yosys flow, compiler, emitters, models |
-| `designs/` | designs to run on the tile; each has a `design.mk` (`acc`, and `acc_bug` with a planted bug) |
-| `tb/` | smoke test, UVM environment, accumulator tests, assertions |
-| `scripts/` | tool setup, regression runner, fault injection, figure generator for the reviews |
-| `docs/` | [workflow](docs/workflow.md), [instruction set and host port](docs/isa.md), [testbench](docs/testbench.md) |
-| `docs/reviews/` | [design reviews](docs/reviews/README.md), one per version: [001, the v0 tile](docs/reviews/001-v0-single-cycle-tile/README.md) |
-| `build/` | everything generated (not in git) |
+| `rtl/` | `lanesim_pkg.sv` (instruction format, bank rule), `lanesim_tile_v0.sv`, `lanesim_tile_v2.sv`, `lanesim_sdp_ram.sv` |
+| `tb/isa_*.sv`, `tb/tb_isa_top.sv` | instruction-level UVM: generator, environment, tests, top |
+| `tb/tile_v2_sva.sv` | assertions and cover points bound into v2 |
+| `tb/v2_lockstep_tb.sv` | v2 vs v0 without UVM |
+| `tb/lanesim_tile_v0_sync.sv` | v0 behind v2's synchronous-read host port |
+| `tb/lanes_uvm_pkg.sv`, `tb/acc_*`, `tb/tb_top.sv` | 64-lane design tests (from v0, now on v2) |
+| `compiler/` | `lsc`: Verilog to tile program via Yosys; `--latency` pads for a tile without bypass |
+| `designs/` | the accumulator (`acc`) and a version with a planted bug (`acc_bug`) |
+| `scripts/` | tool setup, regression runner, mutants, synthesis, figure generators |
+| `docs/` | [verification](docs/verification.md), [instruction set](docs/isa.md), [design reviews](docs/reviews/README.md) |
 
-## What v0 is and isn't
+## Status and next steps
 
-v0 is built to be easy to read and obviously correct, not fast. It runs one instruction per
-clock with no pipeline, and its memories have asynchronous reads, which suits simulation but on
-an FPGA would become LUT RAM rather than block RAM. The full design review, with every element,
-the reasoning behind it and measured costs, is
-[docs/reviews/001](docs/reviews/001-v0-single-cycle-tile/README.md). Next steps:
-
-- **v1 tile**: the same instructions on a 6-stage pipeline around block RAM, with a bypass for
-  results that are not written back yet;
-- **more instructions**: TRACE (waveforms), SEND and RECV (designs split across tiles);
-- **bigger designs**: PicoRV32 as the next design, then an FPGA build.
+v2 works in simulation and has been synthesized, but not placed and routed: there is no clock
+frequency yet, and the whole speed argument depends on it. Next, from
+[review 002](docs/reviews/002-v2-pipeline/README.md#8-next-steps): timing on an Artix-7, then
+cutting the 24 clocks of host I/O per simulated cycle.
