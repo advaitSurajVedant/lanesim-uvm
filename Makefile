@@ -47,6 +47,31 @@ smoke: $(BUILD)/prog.hex ## run the accumulator on the tile for 20 cycles x 64 l
 	  tb/acc_smoke_tb.sv > $(BUILD)/smoke/build.log 2>&1 || (tail -30 $(BUILD)/smoke/build.log; false)
 	$(BUILD)/smoke/Vacc_smoke_tb +PROG=$(BUILD)/prog.hex
 
+# ---- v2 against v0, no UVM: random programs, every row compared after every run ---------------
+V2_RTL    := rtl/lanesim_pkg.sv rtl/lanesim_sdp_ram.sv rtl/lanesim_tile_v0.sv rtl/lanesim_tile_v2.sv \
+             tb/lanesim_tile_v0_sync.sv
+LOCK_SRCS := $(V2_RTL) tb/isa_gen_pkg.sv tb/v2_lockstep_tb.sv
+PROGS     ?= 200
+
+.PHONY: lockstep mutant-lockstep
+lockstep: ## v2 vs v0 on PROGS random programs (default 200), no UVM, builds in seconds
+	@mkdir -p build/lockstep
+	@$(VERILATOR) --binary -j $(JOBS) --timing --assert $(VLT_QUIET) --top-module v2_lockstep_tb \
+	  -Mdir build/lockstep $(LOCK_SRCS) > build/lockstep/build.log 2>&1 \
+	  || (grep -m 20 -A3 '%Error' build/lockstep/build.log; false)
+	build/lockstep/Vv2_lockstep_tb +PROGS=$(PROGS) +verilator+seed+$(SEED) | grep -v '^- '
+
+mutant-lockstep: ## the same with v2's bypass switched off: the bench must find mismatches
+	@mkdir -p build/lockstep_nobypass
+	@$(VERILATOR) --binary -j $(JOBS) --timing --assert $(VLT_QUIET) +define+V2_BYPASS=0 \
+	  --top-module v2_lockstep_tb -Mdir build/lockstep_nobypass $(LOCK_SRCS) \
+	  > build/lockstep_nobypass/build.log 2>&1 || (grep -m 20 -A3 '%Error' build/lockstep_nobypass/build.log; false)
+	@build/lockstep_nobypass/Vv2_lockstep_tb +PROGS=$(PROGS) | grep -v '^- ' | tail -4 \
+	  | tee build/lockstep_nobypass/result.txt
+	@grep -q 'LOCKSTEP FAILED' build/lockstep_nobypass/result.txt \
+	  && echo "mutant caught: without the bypass v2 no longer matches v0" \
+	  || (echo "mutant NOT caught"; false)
+
 # ---- UVM testbench: 64 tests per run, every lane checked against the RTL -----------------------
 UVM_BIN := $(BUILD)/uvm/Vtb_top
 TB_SRCS := tb/lanesim_if.sv tb/tile_sva.sv $(DESIGN_SVA) tb/lanes_uvm_pkg.sv $(TESTS_PKG) tb/tb_top.sv
