@@ -43,6 +43,10 @@ compile: $(BUILD)/prog.hex ## compile the design (DESIGN=acc) into build/DESIGN/
 $(BUILD)/prog.hex: $(SRCS) $(COMPILER)
 	$(PYTHON) compiler/lsc.py --top $(TOP) --out $(BUILD) $(LSC_FLAGS) $(SRCS)
 
+.PHONY: fuzz-banks
+fuzz-banks: ## compile 300 random netlists with --banks 4; each must keep the bank rule and match
+	@cd compiler && $(PYTHON) fuzz_banks.py --n 300 --seed $(SEED) | tail -3
+
 # ---- Smoke test: plain SystemVerilog, no UVM --------------------------------------------------
 VLT_QUIET := -Wno-fatal -Wno-lint -Wno-style
 
@@ -192,9 +196,12 @@ fault-demo: $(UVM_BIN) ## flip one truth-table bit in the program and show the s
 	  --logs $(BUILD)/logs_fault acc_mixed_test
 
 # ---- Synthesis: resource counts for an AMD 7-series FPGA ---------------------------------------
-.PHONY: synth
-synth: ## synthesize v0 and v2 with Yosys (synth_xilinx) and compare what they use
+.PHONY: synth depth
+synth: ## synthesize v0, v2 and v3 with Yosys (synth_xilinx) and compare what they use
 	@scripts/synth.sh
+
+depth: ## gates on the longest path into every register of v2 and v3 (unit delay, not timing)
+	@$(PYTHON) scripts/depth.py
 
 # ---- Design reviews: figures drawn from the compiled program -----------------------------------
 # REVIEW defaults to the newest folder in docs/reviews (they are numbered 001-, 002-, ...).
