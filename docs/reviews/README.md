@@ -8,7 +8,8 @@ what changed.
 | # | Version | Topic | Status |
 |---|---|---|---|
 | [001](001-v0-single-cycle-tile/README.md) | v0 | The single-cycle tile: lanes, LUT instruction, flip-flop banks, compiler, UVM checking | Done |
-| 002 | v1 | Pipelining the tile around block RAM: stages, hazards, bypass vs NOPs, EDGE drain | Next |
+| [002](002-v2-pipeline/README.md) | v2 | The 6-stage pipeline around block RAM: stages, 4 state copies, bypass, EDGE drain, why not deeper; UVM verification | Done |
+| 003 | v2 | Timing on an Artix-7: critical path, what the bypass and truth-table copies cost and buy | Next |
 
 ## How a review is put together
 
@@ -23,8 +24,8 @@ flowchart LR
   figs --> rev
 ```
 
-1. **Copy the template.** `mkdir docs/reviews/002-v1-pipeline` and copy
-   [TEMPLATE.md](TEMPLATE.md) to `docs/reviews/002-v1-pipeline/README.md`.
+1. **Copy the template.** `mkdir docs/reviews/003-timing` and copy
+   [TEMPLATE.md](TEMPLATE.md) to `docs/reviews/003-timing/README.md`.
 2. **Draw the figures.** `make docs` compiles the design and writes `generated/TOP.md` (TOP is
    the design's top module) in the newest review folder: the instruction mix, the work per
    level, a data-flow graph, the row map, a pipeline preview and the full program. Use
