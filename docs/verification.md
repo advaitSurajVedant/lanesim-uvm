@@ -1,4 +1,4 @@
-# Verifying v2
+# Verifying v2 and v3
 
 v2 is checked at three levels. Each catches different bugs and takes a different amount of time,
 so each has its own target.
@@ -140,3 +140,24 @@ make regress TILE=v0                   # the same on v0
 Logs go to `build/isa/logs/` and `build/acc/logs_uvm_v2/`. The UVM binaries need `z3` on PATH at
 run time (Verilator's constraint solver); `make` adds OSS CAD Suite's `bin` to PATH, so run them
 through `make` or add it yourself.
+
+## v3
+
+Everything above also runs on v3 (`rtl/lanesim_tile_v3.sv`), with the programs keeping v3's bank
+rule (source *k* of a LUT in bank *k*, `addr[2:1] == k`):
+
+| Level | v3 target | Result |
+|---|---|---|
+| Lockstep vs v0 | `make lockstep-v3` | ~5.9 million row reads over 5 seeds, 0 mismatches |
+| Forwarding mutants (each of 5 paths off, all off) | `make mutant-lockstep-v3` | 6 of 6 caught |
+| Instruction-level UVM | `make isa-regress-v3` | 9 of 9, closure 100% |
+| UVM with no forwarding | `make mutant-demo-v3` | 204 / 4,827 mismatches |
+| Design-level UVM | `make regress TILE=v3` (compiled with `lsc --banks 4`) | 5 of 5 |
+| Bank allocator | `make fuzz-banks` | 300 random netlists, 0 failures |
+
+The hand-written programs in `tb/isa_tests_pkg.sv` are bank-legal, so they run unchanged on v2 and
+v3; the read-after-write distances go to 7 (v3 forwards 1-5 and reads the RAM from 6), and
+`isa_error_test` starts with a LUT outside its bank, which v3 must flag. `tb/tile_v3_sva.sv` checks
+the run length (N + 9 busy clocks), that a bank violation raises `error`, that `cfg_ff_base` holds
+still during a run, that the precomputed cycle count is ready at EDGE, and, from its own history of
+the last 5 writes, that no source ever needs a forwarding path that is switched off.
