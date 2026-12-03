@@ -9,7 +9,7 @@ so each has its own target.
 | Instruction-level UVM | directed and random programs on v0 and v1 | an instruction-set model, per tile | ~4 min | which tile is wrong, and where; coverage | `make isa-regress` |
 | Design-level UVM | a compiled design, 64 lane tests | 64 copies of the RTL in Verilator | ~4 min | end-to-end: compiler + tile + host port | `make regress` |
 
-Underneath all three, `tb/tile_v1_sva.sv` is bound into every v1 instance and checks how the pipeline
+Underneath all three, `uvm/sva/tile_v1_sva.sv` is bound into every v1 instance and checks how the pipeline
 behaves, not just what it computes.
 
 ## The instruction-level environment
@@ -40,14 +40,14 @@ flowchart LR
 
 | Part | File | Job |
 |---|---|---|
-| `host_item` | `tb/isa_uvm_pkg.sv` | one host operation: load a program, write rows, run, read rows |
+| `host_item` | `uvm/isa/isa_uvm_pkg.sv` | one host operation: load a program, write rows, run, read rows |
 | `tile_driver` | | drives one tile's host port; reads are pipelined, one `row_re` per clock |
 | `tile_monitor` | | passive: reports every program write, row write, run (with clocks, `error`, `cycles`) and row read |
 | `isa_model` | | the instruction set in ~40 lines: rows, bank rule, LUT, EDGE, errors |
 | `isa_scoreboard` | | replays each tile's observations on its own model; checks every row read, the error flag and the cycle counter |
 | `isa_coverage` | | covergroups on what v1 actually ran |
 | `isa_vseq_base` | | sends each operation to both tiles at once; `run_prog()` loads, runs and reads back a program |
-| `isa_prog` | `tb/isa_gen_pkg.sv` | a program and its row map; `randomize()` picks the knobs, `build()` the instructions |
+| `isa_prog` | `uvm/isa/isa_gen_pkg.sv` | a program and its row map; `randomize()` picks the knobs, `build()` the instructions |
 
 Why a model as well as v0: if v1 alone disagrees with the model, the pipeline is wrong. If v0 and
 v1 agree with each other but not with the model, the model (the reading of the spec) is wrong. The
@@ -98,7 +98,7 @@ Each test reports its own coverage, so single tests stay below 100% by design (o
 `isa_error_test` can reach "ran off the end"). `isa_closure_test` runs everything and must reach
 100% on all three groups.
 
-## Assertions (`tb/tile_v1_sva.sv`)
+## Assertions (`uvm/sva/tile_v1_sva.sv`)
 
 | Assertion | Checks |
 |---|---|
@@ -155,9 +155,9 @@ rule (source *k* of a LUT in bank *k*, `addr[2:1] == k`):
 | Design-level UVM | `make regress TILE=v2` (compiled with `lsc --banks 4`) | 5 of 5 |
 | Bank allocator | `make fuzz-banks` | 300 random netlists, 0 failures |
 
-The hand-written programs in `tb/isa_tests_pkg.sv` are bank-legal, so they run unchanged on v1 and
+The hand-written programs in `uvm/isa/isa_tests_pkg.sv` are bank-legal, so they run unchanged on v1 and
 v2; the read-after-write distances go to 7 (v2 forwards 1-5 and reads the RAM from 6), and
-`isa_error_test` starts with a LUT outside its bank, which v2 must flag. `tb/tile_v2_sva.sv` checks
+`isa_error_test` starts with a LUT outside its bank, which v2 must flag. `uvm/sva/tile_v2_sva.sv` checks
 the run length (N + 9 busy clocks), that a bank violation raises `error`, that `cfg_ff_base` holds
 still during a run, that the precomputed cycle count is ready at EDGE, and, from its own history of
 the last 5 writes, that no source ever needs a forwarding path that is switched off.

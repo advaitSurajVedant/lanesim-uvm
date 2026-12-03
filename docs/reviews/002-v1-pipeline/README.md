@@ -48,7 +48,7 @@ The same program, clock by clock, with the three ways row 20 reaches a reader:
 
 ![v1 pipeline timing](../../img/v1_timing.svg)
 
-(Drawn by `scripts/draw_timing.py`.)
+(Drawn by `docs/scripts/draw_timing.py`.)
 
 ## 4. Element by element
 
@@ -138,7 +138,7 @@ it (`g_tt[0..3].q`), each feeding 16 lanes.
 copies are registered in the same stage, so they add no latency and no stage; they only shorten
 the wires. The copies carry `keep`, `dont_touch` and `equivalent_register_removal = "no"`,
 because their whole point is that they hold the same value, which is exactly what synthesis merges.
-Yosys merged them anyway until the flip-flop cells themselves were marked (see `scripts/synth.sh`);
+Yosys merged them anyway until the flip-flop cells themselves were marked (see `bench/synth.sh`);
 Vivado honours the RTL attributes.
 
 **Cost.** 48 flip-flops (705 with one register, 753 with four). Whether it buys any clock
@@ -261,7 +261,7 @@ of the "fixed stream" idea that holds up, and it is a candidate for a later revi
 ## 9. Reproduce every number
 
 ```bash
-scripts/setup_tools.sh
+bench/setup_tools.sh
 make compile
 make lockstep PROGS=400 SEED=1      # and SEED=2..5
 make mutant-lockstep
@@ -273,5 +273,5 @@ make regress V1_BYPASS=0
 make bug-demo
 make fault-demo
 make synth
-python3 compiler/lsc.py --top acc --latency 4 --out build/lat/acc_4 designs/acc/acc.v
+python3 compiler/lsc.py --top acc --latency 4 --out build/lat/acc_4 bench/designs/acc/acc.v
 ```
