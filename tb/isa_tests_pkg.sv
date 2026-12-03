@@ -1,7 +1,7 @@
-// isa_tests_pkg: the instruction-level UVM tests for the v2 and v3 tiles.
+// isa_tests_pkg: the instruction-level UVM tests for the v1 and v2 tiles.
 //
-// Every hand-written program keeps v3's bank rule (source k of a LUT reads a row in bank k,
-// addr[2:1] == k), so the same tests run on both; v2 simply has no such rule. The random tests
+// Every hand-written program keeps v2's bank rule (source k of a LUT reads a row in bank k,
+// addr[2:1] == k), so the same tests run on both; v1 simply has no such rule. The random tests
 // keep it when g_banks = 4.
 //
 //   test               what it runs                                        what it is for
@@ -16,7 +16,7 @@
 //   isa_hazard_test    random, most sources read a result 1..5 slots old   the bypass under load
 //   isa_ff_test        random, many flip-flop writes, 12 runs each         bank flips across runs
 //   isa_host_test      every row written and read back, both banks          the host port and bank rule
-//   isa_error_test     a LUT that breaks the bank rule (v3); unknown        error flag, stopping at the end
+//   isa_error_test     a LUT that breaks the bank rule (v2); unknown        error flag, stopping at the end
 //                      opcode; a program with no EDGE
 //   isa_closure_test   all of the above in one simulation                  coverage in one place: must
 //                                                                          reach 100% of every covergroup
@@ -65,7 +65,7 @@ package isa_tests_pkg;
     endtask
   endclass
 
-  // A program with a small fixed row map, the same on v2 and v3:
+  // A program with a small fixed row map, the same on v1 and v2:
   //   rows 0-7     constants: row 2b is 0, row 2b+1 is 1, in bank b
   //   rows 8-15    8 inputs, 2 per bank: in_row(b, i) is input i of bank b
   //   rows 16-47   comb rows, 8 per bank: comb(b, i)
@@ -406,8 +406,8 @@ package isa_tests_pkg;
       isa_prog p;
       instr_t  bad;
       // An unknown opcode in the middle: flagged, run as a NOP, the rest still runs.
-      // v3 only, and first because the error flag is sticky: a LUT that reads source 1 from
-      // bank 2. v3 must flag it; its result is undefined, so its row is not compared. The LUTs
+      // v2 only, and first because the error flag is sticky: a LUT that reads source 1 from
+      // bank 2. v2 must flag it; its result is undefined, so its row is not compared. The LUTs
       // around it must still work. (v0 has no bank rule and runs it like any LUT.)
       if (g_banks == 4) begin
         p = small_prog("bank_rule_broken");

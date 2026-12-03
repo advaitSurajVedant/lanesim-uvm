@@ -1,6 +1,6 @@
 # The tile's instruction set and host port
 
-This is the contract between the compiler (`compiler/`), the tiles (`rtl/lanesim_tile_v0.sv`, `rtl/lanesim_tile_v2.sv`)
+This is the contract between the compiler (`compiler/`), the tiles (`rtl/lanesim_tile_v0.sv`, `rtl/lanesim_tile_v1.sv`)
 and the testbench (`tb/`). The single source of truth in code is `rtl/lanesim_pkg.sv`, mirrored
 by `compiler/lanesim/isa.py`.
 
@@ -76,9 +76,9 @@ The program never changes between cycles; only `bank` does.
 | `cfg_ff_base[9:0]` | in | `ff_base` from the map; hold steady |
 | `prog_we`, `prog_addr`, `prog_wdata` | in | Write one instruction (only while idle) |
 | `row_we`, `row_addr`, `row_wdata` | in | Write one row by row field `{nb, addr}` (only while idle) |
-| `row_re` | in | v2: read the row at `row_addr` (only while idle) |
-| `row_rdata` | out | v0: the row at `row_addr`, combinational. v2: the row asked for 2 clocks earlier |
-| `row_rvalid` | out | v2: `row_rdata` holds a row asked for with `row_re` (v0 behind `lanesim_tile_v0_sync` has it too) |
+| `row_re` | in | v1: read the row at `row_addr` (only while idle) |
+| `row_rdata` | out | v0: the row at `row_addr`, combinational. v1: the row asked for 2 clocks earlier |
+| `row_rvalid` | out | v1: `row_rdata` holds a row asked for with `row_re` (v0 behind `lanesim_tile_v0_sync` has it too) |
 | `start` | in | One-clock pulse while idle: run the program from address 0 |
 | `busy` | out | Running |
 | `done` | out | One-clock pulse when EDGE has executed |

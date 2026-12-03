@@ -1,4 +1,4 @@
-// v2_lockstep_tb: v2 against v0 on random programs, no UVM. `make lockstep`
+// v1_lockstep_tb: v1 against v0 on random programs, no UVM. `make lockstep`
 //
 // Both tiles hang off the same host signals, so they get exactly the same program, rows and
 // start pulses. After every run the bench reads every row the program uses from both and compares
@@ -10,18 +10,18 @@
 //   +RUNS=n     runs (simulated cycles) per program (default 4)
 //   +verilator+seed+n   seed for $urandom
 //
-// Build with +define+V2_BYPASS=0 (or a 3-bit mask) to switch v2's bypass paths off: the bench must then find mismatches
+// Build with +define+V1_BYPASS=0 (or a 3-bit mask) to switch v1's bypass paths off: the bench must then find mismatches
 // (`make mutant-lockstep`). A bench that cannot see that bug would not be worth passing.
-// Build with +define+LOCK_V3 to put v3 in v2's place: the programs then keep v3's bank rule, and
-// +define+V3_FWD=<5-bit mask> switches v3's forwarding paths off (`make mutant-lockstep-v3`).
-`ifndef V2_BYPASS
-  `define V2_BYPASS 3'b111
+// Build with +define+LOCK_V2 to put v2 in v1's place: the programs then keep v2's bank rule, and
+// +define+V2_FWD=<5-bit mask> switches v2's forwarding paths off (`make mutant-lockstep-v2`).
+`ifndef V1_BYPASS
+  `define V1_BYPASS 3'b111
 `endif
-`ifndef V3_FWD
-  `define V3_FWD 5'b11111
+`ifndef V2_FWD
+  `define V2_FWD 5'b11111
 `endif
 
-module v2_lockstep_tb;
+module v1_lockstep_tb;
   import lanesim_pkg::*;
   import isa_gen_pkg::*;
 
@@ -50,14 +50,14 @@ module v2_lockstep_tb;
     .start, .busy(busy[0]), .done(done[0]), .error(error[0]), .cycles(cycles[0])
   );
 
-`ifdef LOCK_V3
-  localparam string DUT = "v3";
-  localparam int unsigned BANKS = 4;
-  lanesim_tile_v3 #(.FWD(`V3_FWD)) u_v3 (
-`else
+`ifdef LOCK_V2
   localparam string DUT = "v2";
+  localparam int unsigned BANKS = 4;
+  lanesim_tile_v2 #(.FWD(`V2_FWD)) u_v2 (
+`else
+  localparam string DUT = "v1";
   localparam int unsigned BANKS = 1;
-  lanesim_tile_v2 #(.BYPASS(`V2_BYPASS)) u_v2 (
+  lanesim_tile_v1 #(.BYPASS(`V1_BYPASS)) u_v1 (
 `endif
     .clk, .rst_n, .cfg_ff_base(ff_base), .prog_we, .prog_addr, .prog_wdata,
     .row_we, .row_re, .row_addr, .row_wdata, .row_rdata(rdata[1]), .row_rvalid(rvalid[1]),

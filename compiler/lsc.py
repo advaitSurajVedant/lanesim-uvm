@@ -21,9 +21,9 @@ def main():
     ap.add_argument('--out', required=True, help='output directory')
     ap.add_argument('--latency', type=int, default=1,
                     help='slots between a write and the first read of it (1 = the tile forwards '
-                         'results; 4 = v2 with its bypass off); pads with NOPs where needed')
+                         'results; 4 = v1 with its bypass off); pads with NOPs where needed')
     ap.add_argument('--banks', type=int, default=1, choices=(1, 4),
-                    help='4: keep the v3 tile\'s bank rule (source k of every LUT in bank k)')
+                    help='4: keep the v2 tile\'s bank rule (source k of every LUT in bank k)')
     ap.add_argument('--check-cycles', type=int, default=200,
                     help='random cycles to compare program vs netlist (0 = skip)')
     args = ap.parse_args()

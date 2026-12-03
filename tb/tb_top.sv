@@ -1,16 +1,16 @@
 // tb_top: the tile, 64 reference copies of the design, and the UVM test that drives both.
 //
-//   make sim TEST=acc_mixed_test        (DESIGN=acc, TILE=v2 by default)
+//   make sim TEST=acc_mixed_test        (DESIGN=acc, TILE=v1 by default)
 //   make regress TILE=v0                the same tests on the v0 reference tile
-//   make regress TILE=v3                on v3, with the design compiled by lsc --banks 4
+//   make regress TILE=v2                on v2, with the design compiled by lsc --banks 4
 //
 // The design-specific parts come from the compiler (design_map_pkg, ref_lanes) and from the
 // design's tests package, named by TESTS_PKG_NAME (set by the Makefile from design.mk).
-// V2_BYPASS sets which of v2's bypass paths exist (3 bits, default all). `make regress
-// V2_BYPASS=0` runs the design tests on a v2 with no bypass at all, which is safe only for
+// V1_BYPASS sets which of v1's bypass paths exist (3 bits, default all). `make regress
+// V1_BYPASS=0` runs the design tests on a v1 with no bypass at all, which is safe only for
 // programs compiled with lsc --latency 4 or that already keep that distance.
-`ifndef V2_BYPASS
-  `define V2_BYPASS 3'b111
+`ifndef V1_BYPASS
+  `define V1_BYPASS 3'b111
 `endif
 
 `ifndef TESTS_PKG_NAME
@@ -42,10 +42,10 @@ module tb_top;
   // The tile under test, running the compiled design in 64 lanes
 `ifdef LANESIM_TILE_V0
   lanesim_tile_v0_sync #(.LANES(LANES)) dut (
-`elsif LANESIM_TILE_V3
-  lanesim_tile_v3 #(.LANES(LANES)) dut (
+`elsif LANESIM_TILE_V2
+  lanesim_tile_v2 #(.LANES(LANES)) dut (
 `else
-  lanesim_tile_v2 #(.LANES(LANES), .BYPASS(`V2_BYPASS)) dut (
+  lanesim_tile_v1 #(.LANES(LANES), .BYPASS(`V1_BYPASS)) dut (
 `endif
     .clk        (clk),
     .rst_n      (t.rst_n),

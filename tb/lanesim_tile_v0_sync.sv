@@ -1,8 +1,8 @@
-// lanesim_tile_v0_sync: the v0 tile behind the same host port as v2.
+// lanesim_tile_v0_sync: the v0 tile behind the same host port as v1.
 //
-// v0 reads rows combinationally; v2 reads them from block RAM, 2 clocks after row_re. This wrapper
+// v0 reads rows combinationally; v1 reads them from block RAM, 2 clocks after row_re. This wrapper
 // registers v0's answer twice, so one driver, one monitor and one testbench serve both tiles and
-// v0 can be the reference for v2 in the same simulation. Nothing inside v0 changes.
+// v0 can be the reference for v1 in the same simulation. Nothing inside v0 changes.
 module lanesim_tile_v0_sync
   import lanesim_pkg::*;
 #(

@@ -7,7 +7,7 @@
 //   2. every output named fail* is 0                          -> the design's own checks hold
 //
 //            +-----------+   cycle_item   +--------------+   host port   +-----------------+
-//   test --> | batch_seq | -------------> | lanes_driver | ------------> | tile (v2 or v0) |
+//   test --> | batch_seq | -------------> | lanes_driver | ------------> | tile (v1 or v0) |
 //            +-----------+   (64 lanes)   +--------------+               +-----------------+
 //                                                |  same inputs                  | tile_monitor
 //                                                v                               v

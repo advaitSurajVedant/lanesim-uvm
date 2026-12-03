@@ -6,7 +6,7 @@
 // clock of latency and takes the slow clock-to-out of the RAM array off the next stage's path.
 //
 // Read-during-write to the same address on the same edge returns the OLD data ("read first").
-// The v2 tile relies on exactly that, and its bypass covers the gap.
+// The v1 tile relies on exactly that, and its bypass covers the gap.
 //
 //   latency, OUT_REG = 0:  raddr on edge n  -> rdata valid after edge n
 //   latency, OUT_REG = 1:  raddr on edge n  -> rdata valid after edge n + 1

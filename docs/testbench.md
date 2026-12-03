@@ -1,7 +1,7 @@
 # The design-level UVM testbench
 
-This page describes the 64-lane design tests (`make regress`). They run on v2 by default and on
-v0 with `TILE=v0`. The instruction-level environment that checks v2 against v0 and a model is in
+This page describes the 64-lane design tests (`make regress`). They run on v1 by default and on
+v0 with `TILE=v0`. The instruction-level environment that checks v1 against v0 and a model is in
 [verification.md](verification.md).
 
 The testbench answers two questions at once, for 64 tests per run:
@@ -19,7 +19,7 @@ The testbench answers two questions at once, for 64 tests per run:
 | `tb/lanes_uvm_pkg.sv` | everything design-independent: items, sequence, driver, monitors, scoreboard, env, base test |
 | `tb/acc_tests_pkg.sv` | the accumulator's lane tests, coverage and UVM tests |
 | `tb/tile_sva.sv` | assertions on the v0 tile, bound into `lanesim_tile_v0` |
-| `tb/tile_v2_sva.sv` | assertions on the v2 pipeline, bound into `lanesim_tile_v2` |
+| `tb/tile_v1_sva.sv` | assertions on the v1 pipeline, bound into `lanesim_tile_v1` |
 | `tb/acc_sva.sv` | assertions on the accumulator, bound into every reference copy of `acc` |
 | `tb/tb_top.sv` | clock, reset, the tile, the 64 reference copies, `run_test()` |
 | `tb/acc_smoke_tb.sv` | the no-UVM smoke test (`make smoke`) |
@@ -32,7 +32,7 @@ The testbench answers two questions at once, for 64 tests per run:
 batch_seq      asks each lane's lane_stim for its next inputs      -> one cycle_item (64 lanes)
 lanes_driver   1. drives the 64 reference copies' inputs
                2. writes the tile's input rows, transposed: row for bit b, bit i = lane i
-               3. pulses start, waits for done (42 tile clocks on v2 for the accumulator, 37 on v0)
+               3. pulses start, waits for done (42 tile clocks on v1 for the accumulator, 37 on v0)
                4. asks for the tile's output rows, one row_re per clock; each comes back
                   2 clocks later with row_rvalid (marks each request for the monitor)
                5. raises `sample`, then gives the reference copies their clock edge

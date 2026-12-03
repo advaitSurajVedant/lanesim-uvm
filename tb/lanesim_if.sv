@@ -4,7 +4,7 @@
 // always stable when the tile or the monitor looks at them.
 //
 // Row reads are synchronous, as in block RAM: raise row_re with row_addr, and row_rdata holds the
-// row when row_rvalid is 1, two clocks later. lanesim_tile_v2 works this way natively; v0 is
+// row when row_rvalid is 1, two clocks later. lanesim_tile_v1 works this way natively; v0 is
 // wrapped in lanesim_tile_v0_sync so that both tiles present exactly this port.
 interface lanesim_if (input logic clk);
   import lanesim_pkg::*;
