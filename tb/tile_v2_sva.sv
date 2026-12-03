@@ -2,8 +2,8 @@
 //
 // The scoreboards check WHAT the tile computes; these check HOW: the host protocol, that a run
 // takes exactly as long as the pipeline says, that the bank flips only when EDGE leaves WB, that
-// nothing is left in flight when the tile says it is idle, and (with BYPASS = 0) that the program
-// never reads a row that is still in the pipeline. The cover points record which bypass paths the
+// nothing is left in flight when the tile says it is idle, and (for any bypass path switched off)
+// that the program never reads a row that the missing path would have had to forward. The cover points record which bypass paths the
 // tests actually used, per source slot.
 //
 // Failures are UVM errors when compiled with UVM (LANESIM_UVM defined), $error otherwise, so the
@@ -20,7 +20,7 @@ module lanesim_tile_v2_sva
   import uvm_pkg::*;
 `endif
 #(
-  parameter bit BYPASS    = 1'b1,
+  parameter logic [2:0] BYPASS = 3'b111,
   parameter int TT_COPIES = 4
 ) (
   input logic          clk,
@@ -123,16 +123,20 @@ module lanesim_tile_v2_sva
     assign hit2 = ex_valid && ex_wr && wb1_wr && wb1_dst == ex_src[k];
     assign hit3 = ex_valid && ex_wr && wb2_wr && wb2_dst == ex_src[k];
 
-    if (BYPASS) begin : g_cov
-      c_bypass_1: cover property (hit1);
-      c_bypass_2: cover property (hit2 && !hit1);
-      c_bypass_3: cover property (hit3 && !hit1 && !hit2);
-    end else begin : g_rule
-      // Without the bypass, a row still in WB or written in the last 2 clocks reads stale.
-      a_no_hazard: assert property (!(hit1 || hit2 || hit3))
-        else `V2_SVA_ERR($sformatf("source %0d reads row %0d less than 4 slots after it was written, and BYPASS = 0",
-                                   k, ex_src[k]))
-    end
+    // The youngest in-flight write is the one the source needs.
+    logic need1, need2, need3;
+    assign need1 = hit1;
+    assign need2 = hit2 && !hit1;
+    assign need3 = hit3 && !hit1 && !hit2;
+
+    c_bypass_1: cover property (need1);
+    c_bypass_2: cover property (need2);
+    c_bypass_3: cover property (need3);
+
+    // A path that is switched off must never be needed: the read would see a stale row.
+    a_no_hazard: assert property (!(need1 && !BYPASS[0]) && !(need2 && !BYPASS[1]) && !(need3 && !BYPASS[2]))
+      else `V2_SVA_ERR($sformatf("source %0d reads row %0d %0d slot(s) after it was written, and that bypass path is off",
+                                 k, ex_src[k], need1 ? 1 : need2 ? 2 : 3))
   end
 
   c_edge:       cover property (busy && wb_valid && wb_edge);

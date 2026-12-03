@@ -10,10 +10,10 @@
 //   +RUNS=n     runs (simulated cycles) per program (default 4)
 //   +verilator+seed+n   seed for $urandom
 //
-// Build with +define+V2_BYPASS=0 to switch v2's bypass off: the bench must then find mismatches
+// Build with +define+V2_BYPASS=0 (or a 3-bit mask) to switch v2's bypass paths off: the bench must then find mismatches
 // (`make mutant-lockstep`). A bench that cannot see that bug would not be worth passing.
 `ifndef V2_BYPASS
-  `define V2_BYPASS 1
+  `define V2_BYPASS 3'b111
 `endif
 
 module v2_lockstep_tb;

@@ -18,8 +18,10 @@
 // Hazards. A LUT writes its row at the end of WB, 5 clocks after it was issued; a LUT issued d
 // slots later reads its rows at the end of DEC, d + 2 clocks after the writer was issued. So a
 // reader sees the write in the RAM only if d >= 4. For d = 1, 2, 3 the bypass forwards the result
-// from wb_*, wb1_* or wb2_* (the WB register and the two writes before it). With BYPASS = 0 the
-// compiler must keep every read at least 4 slots after its write (lsc --latency 4).
+// from wb_*, wb1_* or wb2_* (the WB register and the two writes before it). BYPASS has one bit
+// per path (bit 0: 1 slot old, bit 1: 2, bit 2: 3); with a path off, the compiler must keep reads
+// that far from their writes (lsc --latency), and the testbench uses that to check each path
+// separately (make mutant-lockstep).
 //
 // EDGE. EDGE flows down the pipeline like any instruction. When it reaches WB every LUT before it
 // has been written, so the bank flips, done pulses and the tile goes idle: N instructions take
@@ -37,7 +39,7 @@ module lanesim_tile_v2
 #(
   parameter int LANES      = DEFAULT_LANES,
   parameter int PROG_DEPTH = 1024,
-  parameter bit BYPASS     = 1'b1,
+  parameter logic [2:0] BYPASS = 3'b111,
   parameter int TT_COPIES  = 4
 ) (
   input  logic                          clk,
@@ -189,11 +191,10 @@ module lanesim_tile_v2
   always_comb begin
     for (int k = 0; k < 4; k++) begin
       opnd[k] = st_rdata[k];
-      if (BYPASS) begin                          // youngest write wins
-        if      (wb_valid && wb_wr && wb_dst  == ex_src[k]) opnd[k] = wb_y;    // 1 slot old
-        else if (wb1_wr               && wb1_dst == ex_src[k]) opnd[k] = wb1_y;  // 2 slots old
-        else if (wb2_wr               && wb2_dst == ex_src[k]) opnd[k] = wb2_y;  // 3 slots old
-      end
+      // youngest write wins
+      if      (BYPASS[0] && wb_valid && wb_wr && wb_dst  == ex_src[k]) opnd[k] = wb_y;   // 1 slot old
+      else if (BYPASS[1] && wb1_wr            && wb1_dst == ex_src[k]) opnd[k] = wb1_y;  // 2 slots old
+      else if (BYPASS[2] && wb2_wr            && wb2_dst == ex_src[k]) opnd[k] = wb2_y;  // 3 slots old
     end
     for (int i = 0; i < LANES; i++) begin
       y[i] = ex_tt[i / GROUP][{opnd[3][i], opnd[2][i], opnd[1][i], opnd[0][i]}];
