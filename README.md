@@ -22,6 +22,14 @@ LUT of the design for all 64 tests at once. This repository starts from
   *k* (`lsc --banks 4`). All the checks above run on v3 too. Why banking and not 4 staggered reads
   from one RAM: [review 003](docs/reviews/003-v3-banked-pipeline/README.md).
 
+### v3: 10 stages, 4 state banks
+
+![v3 pipeline](docs/img/v3_pipeline.svg)
+
+![v3 timing](docs/img/v3_timing.svg)
+
+### v2: 6 stages, 4 state copies
+
 ![v2 pipeline](docs/img/v2_pipeline.svg)
 
 ## Results
@@ -43,6 +51,48 @@ LUT of the design for all 64 tests at once. This repository starts from
 The full design review, including why the pipeline has 6 stages and not 100, is
 [docs/reviews/002](docs/reviews/002-v2-pipeline/README.md). How v2 is verified is in
 [docs/verification.md](docs/verification.md).
+
+## v3: how much faster (an estimate from the longest path)
+
+Without place-and-route there is no measured clock, but the gate counts give an estimate. Model a
+clock period as (gates on the longest path + 3) gate delays, the 3 being the flip-flop's
+clock-to-out and setup, plus the SRAM access time S (in gate delays) on any path that starts at an
+unregistered SRAM output:
+
+| | v2 | v3 | v3 clock / v2 clock |
+|---|---|---|---:|
+| Logic only | 13 + 3 = 16 | 6 + 3 = 9 | **1.8x** |
+| With v2's program SRAM in its path (S = 10) | S + 14 + 3 = 27 | max(S + 3, 9) = 13 | 2.1x |
+| S = 20 (a slow SRAM) | 37 | 23 | 1.6x |
+
+So about **1.8x**, in a range of 1.6x to 2.1x depending on the SRAM. (v3's SRAM stages hold
+nothing but the access; v3's banks are 256 rows, which are faster than v2's 1,024, so this is if
+anything low.)
+
+**What that is per simulated cycle.** The extra stages cost 4 clocks of drain once per run, that
+is once per simulated clock cycle of the design (every EDGE), not once per test. They go to zero
+relative to the program length N: what stays is the bank copies (2 on the accumulator, 5.7% on
+random netlists).
+
+| Program | v2 clocks per cycle | v3 clocks per cycle | v3 time / v2 time at 1.8x clock |
+|---|---:|---:|---:|
+| accumulator, N = 36 (38 on v3) | 42 | 48 | 1.58x faster |
+| accumulator with host I/O | 66 | 72 | 1.65x faster |
+| N = 400, 5.7% copies | 406 | 433 | 1.69x faster |
+| N = 4,000, 5.7% copies | 4,006 | 4,238 | 1.70x faster |
+
+The drain could also be hidden completely by letting the next cycle's fetch start while the
+previous EDGE drains (the next cycle's flip-flop reads would need the bank flipped per instruction
+instead of at WB); that only pays when the host does not write inputs between cycles.
+
+**Why the tile itself has more LUTs and flip-flops.** The design's program is the same apart from
+the bank copies; what grows is the tile's hardware. Deeper stages mean every bit in flight sits in
+one more register per stage (the 4 x 64-bit operands in OP and EX are 512 of the 801 extra
+flip-flops; the `ff_base` tables 96, the precomputed counter about 60), and forwarding at three
+stages instead of one adds two layers of 2:1 muxes on 256 bits (most of the 511 extra LUTs). On
+an FPGA that is the price of the shorter paths. On an ASIC it is small next to what banking saves:
+192 Kbit of SRAM, where one flip-flop is roughly the area of 5 to 10 SRAM bits, so 800 flip-flops
+cost about 4,000 to 8,000 bits' worth.
 
 ## Quick start
 
@@ -113,7 +163,7 @@ flowchart TB
 | Design-level UVM | 64 copies of the design's RTL | `make regress` |
 | Assertions | the pipeline's own rules | bound into every v2, in all three |
 
-## The pipeline, clock by clock
+## The v2 pipeline, clock by clock
 
 ![v2 timing](docs/img/v2_timing.svg)
 
