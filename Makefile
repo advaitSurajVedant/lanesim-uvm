@@ -4,6 +4,7 @@
 # with a design.mk that names its top module, its Verilog files and its UVM tests package.
 
 DESIGN    ?= acc
+TILE      ?= v2
 TEST      ?= acc_mixed_test
 SEED      ?= 1
 # Parallel C++ jobs for Verilator builds. The UVM build has a few files that each need about
@@ -21,7 +22,8 @@ endif
 
 include designs/$(DESIGN)/design.mk
 BUILD := build/$(DESIGN)
-RTL   := rtl/lanesim_pkg.sv rtl/lanesim_tile_v0.sv
+RTL   := rtl/lanesim_pkg.sv rtl/lanesim_sdp_ram.sv rtl/lanesim_tile_v0.sv rtl/lanesim_tile_v2.sv \
+         tb/lanesim_tile_v0_sync.sv
 
 .PHONY: help
 help: ## list the targets
@@ -70,31 +72,33 @@ mutant-lockstep: ## v2 with each bypass path switched off in turn: the bench mus
 	done
 
 # ---- UVM testbench: 64 tests per run, every lane checked against the RTL -----------------------
-UVM_BIN := $(BUILD)/uvm/Vtb_top
-TB_SRCS := tb/lanesim_if.sv tb/ref_lanes_if.sv tb/tile_sva.sv $(DESIGN_SVA) tb/lanes_uvm_pkg.sv $(TESTS_PKG) tb/tb_top.sv
+UVM_BIN := $(BUILD)/uvm_$(TILE)/Vtb_top
+TB_SRCS := tb/lanesim_if.sv tb/ref_lanes_if.sv tb/tile_sva.sv tb/tile_v2_sva.sv $(DESIGN_SVA) \
+  tb/lanes_uvm_pkg.sv $(TESTS_PKG) tb/tb_top.sv
 UVM_FLAGS := --binary -j $(JOBS) --assert --timing $(VLT_QUIET) -Wno-SYMRSVDWORD -Wno-ZERODLY \
-  -Wno-CONSTRAINTIGN +define+UVM_NO_DPI +incdir+$(UVM_HOME) +incdir+tb
+  -Wno-CONSTRAINTIGN +define+UVM_NO_DPI +define+LANESIM_UVM +incdir+$(UVM_HOME) +incdir+tb
+TILE_DEF := $(if $(filter v0,$(TILE)),+define+LANESIM_TILE_V0,)
 
 .PHONY: uvm-build sim regress
-uvm-build: $(UVM_BIN) ## build the UVM testbench (a few minutes the first time)
+uvm-build: $(UVM_BIN) ## build the design-level UVM testbench on TILE=v2 (or v0)
 
 $(UVM_BIN): $(BUILD)/prog.hex $(RTL) $(SRCS) $(wildcard tb/*.sv)
 	@test -f $(UVM_HOME)/uvm_pkg.sv || \
 	  (echo "UVM sources not found at $(UVM_HOME); run scripts/setup_tools.sh or set UVM_HOME"; false)
-	@mkdir -p $(BUILD)/uvm
-	@echo "verilator: building the UVM testbench for $(DESIGN), log in $(BUILD)/uvm/build.log"
-	@$(VERILATOR) $(UVM_FLAGS) +define+TESTS_PKG_NAME=$(TESTS_PKG_NAME) --top-module tb_top \
-	  -Mdir $(BUILD)/uvm $(UVM_HOME)/uvm_pkg.sv rtl/lanesim_pkg.sv $(BUILD)/design_map_pkg.sv \
-	  rtl/lanesim_tile_v0.sv $(SRCS) $(BUILD)/ref_lanes.sv $(TB_SRCS) \
-	  > $(BUILD)/uvm/build.log 2>&1 || (grep -m 20 '%Error' $(BUILD)/uvm/build.log; false)
+	@mkdir -p $(BUILD)/uvm_$(TILE)
+	@echo "verilator: building the UVM testbench for $(DESIGN) on the $(TILE) tile, log in $(BUILD)/uvm_$(TILE)/build.log"
+	@$(VERILATOR) $(UVM_FLAGS) $(TILE_DEF) +define+TESTS_PKG_NAME=$(TESTS_PKG_NAME) --top-module tb_top \
+	  -Mdir $(BUILD)/uvm_$(TILE) $(UVM_HOME)/uvm_pkg.sv rtl/lanesim_pkg.sv $(BUILD)/design_map_pkg.sv \
+	  $(filter-out rtl/lanesim_pkg.sv,$(RTL)) $(SRCS) $(BUILD)/ref_lanes.sv $(TB_SRCS) \
+	  > $(BUILD)/uvm_$(TILE)/build.log 2>&1 || (grep -m 20 '%Error' $(BUILD)/uvm_$(TILE)/build.log; false)
 
 sim: $(UVM_BIN) ## run one UVM test: make sim TEST=acc_random_test SEED=7
 	@$(PYTHON) scripts/regress.py --bin $(UVM_BIN) --prog $(BUILD)/prog.hex \
-	  --logs $(BUILD)/logs --seed $(SEED) $(TEST)
+	  --logs $(BUILD)/logs_$(TILE) --seed $(SEED) $(TEST)
 
 regress: $(UVM_BIN) ## run every UVM test of the design
 	@$(PYTHON) scripts/regress.py --bin $(UVM_BIN) --prog $(BUILD)/prog.hex \
-	  --logs $(BUILD)/logs --seed $(SEED) $(TESTS)
+	  --logs $(BUILD)/logs_$(TILE) --seed $(SEED) $(TESTS)
 
 # ---- Instruction-level UVM: v2 against v0 and the ISA model, directed and random programs -----
 ISA_BIN   := build/isa/uvm/Vtb_isa_top
@@ -135,7 +139,7 @@ mutant-demo: ## build v2 with its bypass switched off; the bypass and hazard tes
 .PHONY: bug-demo
 bug-demo: ## run acc_mixed_test on designs/acc_bug and show which lanes catch the bug
 	@$(MAKE) --no-print-directory DESIGN=acc_bug uvm-build
-	@$(PYTHON) scripts/regress.py --expect-bug --bin build/acc_bug/uvm/Vtb_top \
+	@$(PYTHON) scripts/regress.py --expect-bug --bin build/acc_bug/uvm_$(TILE)/Vtb_top \
 	  --prog build/acc_bug/prog.hex --logs build/acc_bug/logs acc_mixed_test
 
 # ---- Planted fault: one wrong bit in the program; the scoreboard must notice ------------------

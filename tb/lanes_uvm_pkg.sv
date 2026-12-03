@@ -7,7 +7,7 @@
 //   2. every output named fail* is 0                          -> the design's own checks hold
 //
 //            +-----------+   cycle_item   +--------------+   host port   +-----------------+
-//   test --> | batch_seq | -------------> | lanes_driver | ------------> | lanesim_tile_v0 |
+//   test --> | batch_seq | -------------> | lanes_driver | ------------> | tile (v2 or v0) |
 //            +-----------+   (64 lanes)   +--------------+               +-----------------+
 //                                                |  same inputs                  | tile_monitor
 //                                                v                               v
@@ -130,6 +130,9 @@ package lanes_uvm_pkg;
     virtual lanesim_if   t;
     virtual ref_lanes_if r;
 
+    // Tile clocks spent per simulated cycle: running the program, and in total with host I/O.
+    longint unsigned run_clocks = 0, all_clocks = 0, n_cycles = 0;
+
     function new(string name, uvm_component parent);
       super.new(name, parent);
     endfunction
@@ -141,9 +144,16 @@ package lanes_uvm_pkg;
       r = cfg.ref_vif;
     endfunction
 
+    function void report_phase(uvm_phase phase);
+      if (n_cycles == 0) return;
+      `uvm_info("CLOCKS", $sformatf("tile clocks per simulated cycle: %0.1f running the program, %0.1f with host I/O",
+                                    real'(run_clocks) / n_cycles, real'(all_clocks) / n_cycles), UVM_NONE)
+    endfunction
+
     task run_phase(uvm_phase phase);
       t.prog_we   <= 1'b0;
       t.row_we    <= 1'b0;
+      t.row_re    <= 1'b0;
       t.start     <= 1'b0;
       t.out_re    <= 1'b0;
       t.cycle_end <= 1'b0;
@@ -187,6 +197,9 @@ package lanes_uvm_pkg;
 
     // One simulated clock cycle for all 64 lanes.
     task drive_cycle(cycle_item it);
+      longint unsigned t0 = 0, t_start = 0;
+      @(negedge t.clk);
+      t0 = clocks_now();
       // The reference RTL copies get the same inputs, lane by lane.
       for (int i = 0; i < LANES; i++) r.in_vec[i] <= it.in_vec[i];
 
@@ -199,19 +212,27 @@ package lanes_uvm_pkg;
 
       // Run the program once.
       @(negedge t.clk) t.start <= 1'b1;
+      t_start = clocks_now();
       @(negedge t.clk) t.start <= 1'b0;
       do @(negedge t.clk); while (t.done !== 1'b1);
+      run_clocks += clocks_now() - t_start;
 
-      // Read the output rows; the monitor picks them up from the interface.
+      // Read the output rows, one per clock. Each answer comes back 2 clocks later with
+      // row_rvalid; the monitor pairs it with the out_idx it saw go out.
       for (int k = 0; k < N_OUT; k++) begin
         @(negedge t.clk);
         t.row_addr <= OUT_FIELD[k];
+        t.row_re   <= 1'b1;
         t.out_re   <= 1'b1;
         t.out_idx  <= 16'(k);
       end
       @(negedge t.clk);
+      t.row_re    <= 1'b0;
       t.out_re    <= 1'b0;
+      repeat (2) @(negedge t.clk);              // the last answers are in
       t.cycle_end <= 1'b1;
+      all_clocks += clocks_now() - t0;
+      n_cycles++;
       r.sample    <= 1'b1;     // reference outputs have settled; sample before its clock edge
       @(negedge t.clk);
       t.cycle_end <= 1'b0;
@@ -220,6 +241,11 @@ package lanes_uvm_pkg;
       @(negedge t.clk);
       r.ref_clk   <= 1'b0;
     endtask
+
+    // Tile clocks since time 0 (the clock period is 10 time units).
+    function longint unsigned clocks_now();
+      return $time / 10;
+    endfunction
   endclass
 
   // ==========================================================================================
@@ -244,15 +270,21 @@ package lanes_uvm_pkg;
 
     task run_phase(uvm_phase phase);
       int unsigned n = 0;
+      int unsigned asked[$];                    // output bits requested, waiting for row_rvalid
       cycle_result res = cycle_result::type_id::create("tile_result");
       forever begin
         @(posedge t.clk);
-        if (t.out_re === 1'b1) begin
-          for (int i = 0; i < LANES; i++) begin
-            res.out_vec[i][t.out_idx] = t.row_rdata[i];
-            res.known[i][t.out_idx]   = 1'b1;
+        if (t.row_rvalid === 1'b1) begin
+          if (asked.size() == 0) `uvm_error("MON", "row_rvalid with no output read outstanding")
+          else begin
+            int unsigned k = asked.pop_front();
+            for (int i = 0; i < LANES; i++) begin
+              res.out_vec[i][k] = t.row_rdata[i];
+              res.known[i][k]   = 1'b1;
+            end
           end
         end
+        if (t.out_re === 1'b1) asked.push_back(t.out_idx);
         if (t.cycle_end === 1'b1) begin
           res.cycle = n++;
           ap.write(res);
