@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Count logic levels between registers in v2 and v3, as a first look at clock speed on an ASIC.
+"""Count logic levels between registers in v1 and v2, as a first look at clock speed on an ASIC.
 
     python3 scripts/depth.py            (or: make depth)
 
@@ -26,8 +26,8 @@ from collections import defaultdict
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'build', 'depth')
 TILES = {
-    'v2': ('lanesim_tile_v2', 'tb/ref/lanesim_tile_v2.sv'),
-    'v3': ('lanesim_tile_v3', 'rtl/tile.sv'),
+    'v1': ('lanesim_tile_v1', 'tb/ref/lanesim_tile_v1.sv'),
+    'v2': ('lanesim_tile_v2', 'rtl/tile.sv'),
 }
 
 

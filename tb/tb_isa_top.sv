@@ -1,15 +1,15 @@
 // tb_isa_top: v0 and the pipelined tile side by side under the instruction-level UVM environment.
 //
-//   make isa-sim TEST=isa_bypass_test         make isa-regress         make isa-regress-v3
+//   make isa-sim TEST=isa_bypass_test         make isa-regress         make isa-regress-v2
 //
 // Both tiles are reset together and each has its own host port (lanesim_if) and agent. The tile
-// under test is v2, or v3 with +define+ISA_V3. Build with +define+V2_BYPASS=0 (v2) or
-// +define+V3_FWD=0 (v3) to switch the forwarding off (`make mutant-demo`): the tests must then fail.
-`ifndef V2_BYPASS
-  `define V2_BYPASS 3'b111
+// under test is v1, or v2 with +define+ISA_V2. Build with +define+V1_BYPASS=0 (v1) or
+// +define+V2_FWD=0 (v2) to switch the forwarding off (`make mutant-demo`): the tests must then fail.
+`ifndef V1_BYPASS
+  `define V1_BYPASS 3'b111
 `endif
-`ifndef V3_FWD
-  `define V3_FWD 5'b11111
+`ifndef V2_FWD
+  `define V2_FWD 5'b11111
 `endif
 
 module tb_isa_top;
@@ -23,7 +23,7 @@ module tb_isa_top;
   always #5 clk = ~clk;
 
   lanesim_if t0 (.clk(clk));     // v0, the reference
-  lanesim_if t2 (.clk(clk));     // v2 or v3, under test
+  lanesim_if t2 (.clk(clk));     // v1 or v2, under test
 
   initial begin
     t0.rst_n = 1'b0;
@@ -41,14 +41,14 @@ module tb_isa_top;
     .start(t0.start), .busy(t0.busy), .done(t0.done), .error(t0.error), .cycles(t0.cycles)
   );
 
-`ifdef ISA_V3
-  localparam string DUT = "v3";
-  localparam int unsigned BANKS = 4;
-  lanesim_tile_v3 #(.FWD(`V3_FWD)) u_v3 (
-`else
+`ifdef ISA_V2
   localparam string DUT = "v2";
+  localparam int unsigned BANKS = 4;
+  lanesim_tile_v2 #(.FWD(`V2_FWD)) u_v2 (
+`else
+  localparam string DUT = "v1";
   localparam int unsigned BANKS = 1;
-  lanesim_tile_v2 #(.BYPASS(`V2_BYPASS)) u_v2 (
+  lanesim_tile_v1 #(.BYPASS(`V1_BYPASS)) u_v1 (
 `endif
     .clk, .rst_n(t2.rst_n), .cfg_ff_base(t2.ff_base),
     .prog_we(t2.prog_we), .prog_addr(t2.prog_addr), .prog_wdata(t2.prog_wdata),
@@ -67,7 +67,7 @@ module tb_isa_top;
     isa_gen_pkg::g_banks = BANKS;
     c2.vif = t2; c2.tile = DUT;
     uvm_config_db #(tile_agent_cfg)::set(null, "uvm_test_top.env.ag_v0.*", "cfg", c0);
-    uvm_config_db #(tile_agent_cfg)::set(null, "uvm_test_top.env.ag_v2.*", "cfg", c2);
+    uvm_config_db #(tile_agent_cfg)::set(null, "uvm_test_top.env.ag_v1.*", "cfg", c2);
     run_test();
   end
 endmodule

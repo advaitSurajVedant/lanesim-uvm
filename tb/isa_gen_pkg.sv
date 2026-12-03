@@ -1,4 +1,4 @@
-// isa_gen_pkg: random and hand-written tile programs, for checking v2 against v0 instruction by
+// isa_gen_pkg: random and hand-written tile programs, for checking v1 against v0 instruction by
 // instruction.
 //
 // A compiled design only exercises the patterns its compiler happens to produce (acc_checked never
@@ -14,9 +14,9 @@
 //   rows .. ff_base-1         LUT results ("comb rows")
 //   ff_base + 2k, k < n_ff    flip-flop pairs: LUTs write (addr, nb = 1), read either bank
 //
-// With banks = 4 (for v3) the program also keeps v3's bank rule: source k of every LUT is a row
+// With banks = 4 (for v2) the program also keeps v2's bank rule: source k of every LUT is a row
 // in bank k (addr[2:1] == k). Rows 0-7 are then 4 pairs of constants, one pair per bank, and the
-// inputs start at row 8. The same program runs unchanged on v0 and v2, which have no such rule.
+// inputs start at row 8. The same program runs unchanged on v0 and v1, which have no such rule.
 //
 // Everything is plain SystemVerilog (no UVM), so the lockstep bench and the UVM sequences share it.
 package isa_gen_pkg;
@@ -25,9 +25,9 @@ package isa_gen_pkg;
   localparam int LANES = DEFAULT_LANES;
   typedef logic [LANES-1:0] row_val_t;
 
-  // The tile under test: "v2", or "v3" (whose LUTs must keep the bank rule, so g_banks = 4).
+  // The tile under test: "v1", or "v2" (whose LUTs must keep the bank rule, so g_banks = 4).
   // Set once by the testbench top, before anything is generated.
-  string       g_dut   = "v2";
+  string       g_dut   = "v1";
   int unsigned g_banks = 1;
 
   function automatic row_t fld(int addr, bit nb = 1'b0);
@@ -75,7 +75,7 @@ package isa_gen_pkg;
     rand int unsigned ff_base;      // first flip-flop row
     rand int unsigned n_ff;         // flip-flop pairs
     rand int unsigned n_in;         // input rows
-    int unsigned      banks = 1;    // 4: keep v3's bank rule (set before randomize)
+    int unsigned      banks = 1;    // 4: keep v2's bank rule (set before randomize)
 
     constraint c_size   { n_slots inside {[1:120]};
                           n_slots dist { [1:8] :/ 2, [9:60] :/ 6, [61:120] :/ 2 }; }
@@ -181,7 +181,7 @@ package isa_gen_pkg;
 
     // A source for slot k that reads the result written d slots ago, if that slot is a LUT (and,
     // with banks = 4, wrote a row in bank k). d is 1-5 (1-7 with banks = 4,
-    // for v3's longer pipeline), weighted towards the short distances.
+    // for v2's longer pipeline), weighted towards the short distances.
     function row_t recent_src(int k = 0);
       repeat ((banks == 4) ? 6 : 1) begin
         int unsigned d;

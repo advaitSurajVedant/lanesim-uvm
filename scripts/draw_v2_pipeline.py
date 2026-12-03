@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Draw docs/img/v3_pipeline.svg: the block diagram of lanesim_tile_v3.
+"""Draw docs/img/v2_pipeline.svg: the block diagram of lanesim_tile_v2.
 
-    python3 scripts/draw_v3_pipeline.py [--out docs/img/v3_pipeline.svg]
+    python3 scripts/draw_v2_pipeline.py [--out docs/img/v2_pipeline.svg]
 
 Ten stage columns separated by register bars; SRAMs straddle the bar in front of the stage that
 holds their output. Orange: forwarding from WB and the two writes behind it. Green: the write of
@@ -40,7 +40,7 @@ def draw(out):
     W, H = x(len(STAGES)) + 30, 760
     s = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '
          'font-family="Helvetica, Arial, sans-serif" font-size="12">',
-         '<title>lanesim_tile_v3: 10 stages, 4 state banks, forwarding in RD2, OP and EX</title>',
+         '<title>lanesim_tile_v2: 10 stages, 4 state banks, forwarding in RD2, OP and EX</title>',
          '<defs>']
     for mid, col in (('arr', '#333'), ('arrO', ORANGE), ('arrG', GREEN)):
         s.append(f'<marker id="{mid}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" '
@@ -61,7 +61,7 @@ def draw(out):
         for k, t in enumerate(lab.split('\n')):
             s.append(f'<text x="{bx + 4}" y="{BOT + 16 + 13 * k}" text-anchor="middle" font-size="10" '
                      f'fill="#495057">{t}</text>')
-    s.append(f'<text x="{X0}" y="24" font-size="16" font-weight="bold">lanesim_tile_v3</text>')
+    s.append(f'<text x="{X0}" y="24" font-size="16" font-weight="bold">lanesim_tile_v2</text>')
     s.append(f'<text x="{X0 + 150}" y="24" font-size="12" fill="#495057">one instruction per clock; '
              'every SRAM access has a stage, and so does its output register; the only loop from one '
              'result to the next is WB to EX</text>')
@@ -153,7 +153,7 @@ def draw(out):
              'registered select: the row compares (source vs WB, WB+1, WB+2) are made one stage '
              'earlier, in RD1, RD2 and OP.</text>')
     s.append(f'<text x="{X0}" y="{H - 46}" font-size="12" fill="#343a40">State memory: 4 banks x 256 '
-             'rows x 64 lanes = 64 Kbit, one copy (v2: 4 copies x 1,024 x 64 = 256 Kbit). Rows 0-7 '
+             'rows x 64 lanes = 64 Kbit, one copy (v1: 4 copies x 1,024 x 64 = 256 Kbit). Rows 0-7 '
              'are a 0 and a 1 for each bank.</text>')
     s.append(f'<text x="{X0}" y="{H - 26}" font-size="12" fill="#343a40">Host port (not drawn): '
              'while idle, every bank reads the host row and the answer is picked by bank, 2 clocks '
@@ -165,5 +165,5 @@ def draw(out):
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser()
-    ap.add_argument('--out', default='docs/img/v3_pipeline.svg')
+    ap.add_argument('--out', default='docs/img/v2_pipeline.svg')
     draw(ap.parse_args().out)

@@ -1,13 +1,10 @@
 // tile_v2_sva: assertions and cover points on the v2 pipeline, bound into every lanesim_tile_v2.
 //
-// The scoreboards check WHAT the tile computes; these check HOW: the host protocol, that a run
-// takes exactly as long as the pipeline says, that the bank flips only when EDGE leaves WB, that
-// nothing is left in flight when the tile says it is idle, and (for any bypass path switched off)
-// that the program never reads a row that the missing path would have had to forward. The cover points record which bypass paths the
-// tests actually used, per source slot.
-//
-// Failures are UVM errors when compiled with UVM (LANESIM_UVM defined), $error otherwise, so the
-// same file works in the UVM testbench and in the plain lockstep bench.
+// The same checks as tile_v1_sva (host protocol, run length, bank, idle pipeline), adjusted for
+// 10 stages, plus v2's own rules: a source outside its bank raises error, and for every forwarding path
+// that is switched off, no source ever needs it. The need is worked out here independently of the
+// tile's own compare logic: a history of the last 5 issued slots and the rows they wrote, checked
+// against each source when it enters RD1.
 `ifdef LANESIM_UVM
   `define V2_SVA_ERR(msg) `uvm_error("TILE_SVA", msg)
 `else
@@ -20,7 +17,7 @@ module lanesim_tile_v2_sva
   import uvm_pkg::*;
 `endif
 #(
-  parameter logic [2:0] BYPASS = 3'b111,
+  parameter logic [4:0] FWD = 5'b11111,
   parameter int TT_COPIES = 4
 ) (
   input logic          clk,
@@ -33,25 +30,27 @@ module lanesim_tile_v2_sva
   input logic          start,
   input logic          busy,
   input logic          done,
+  input logic          error,
   input logic          bank,
   input logic          fetching,
-  input logic          if_valid,
-  input instr_t        if_ir,
-  input logic          dec_valid,
-  input logic          rd_valid,
+  input logic          if1_valid,
+  input logic          if2_valid,
+  input instr_t        if2_ir,
+  input logic          dec1_valid,
+  input logic          dec2_valid,
+  input logic          dec2_wr,
+  input logic [AW-1:0] dec2_psrc [4],
+  input logic [AW-1:0] dec2_pdst,
+  input logic          rd1_valid,
+  input logic          rd2_valid,
+  input logic          op_valid,
   input logic          ex_valid,
-  input logic          ex_wr,
   input logic [15:0]   ex_tt [TT_COPIES],
-  input logic [AW-1:0] ex_src [4],
   input logic          wb_valid,
-  input logic          wb_wr,
   input logic          wb_edge,
   input logic          wb_stop,
-  input logic [AW-1:0] wb_dst,
-  input logic          wb1_wr,
-  input logic [AW-1:0] wb1_dst,
-  input logic          wb2_wr,
-  input logic [AW-1:0] wb2_dst
+  input logic [31:0]   cycles,
+  input logic [31:0]   cycles_next
 );
 `ifdef LANESIM_UVM
   `include "uvm_macros.svh"
@@ -77,7 +76,9 @@ module lanesim_tile_v2_sva
     else `V2_SVA_ERR("done pulsed while the tile was still busy")
   a_start_starts: assert property (start && !busy |=> busy && fetching)
     else `V2_SVA_ERR("start did not start the run")
-  a_idle_pipeline_empty: assert property (!busy |-> !fetching && !if_valid && !dec_valid && !rd_valid && !ex_valid && !wb_valid)
+  a_idle_pipeline_empty: assert property (!busy |-> !fetching && !if1_valid && !if2_valid &&
+                                          !dec1_valid && !dec2_valid && !rd1_valid && !rd2_valid &&
+                                          !op_valid && !ex_valid && !wb_valid)
     else `V2_SVA_ERR("the tile is idle with instructions still in the pipeline")
   a_run_ends_at_wb: assert property (busy && wb_valid && (wb_edge || wb_stop) |=> !busy && done)
     else `V2_SVA_ERR("EDGE (or the end of program memory) left WB without ending the run")
@@ -86,8 +87,8 @@ module lanesim_tile_v2_sva
   a_edge_flips_bank: assert property (busy && wb_valid && wb_edge |=> $changed(bank))
     else `V2_SVA_ERR("EDGE left WB without flipping the bank")
 
-  // A run of N issued instructions (EDGE included) keeps the tile busy for N + 5 clocks:
-  // N issue slots, then the 5 stages behind PC drain.
+  // A run of N issued instructions keeps the tile busy for N + 9 clocks: N issue slots, then the
+  // 9 stages behind PC drain.
   int unsigned issued, busy_clocks;
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
@@ -97,46 +98,80 @@ module lanesim_tile_v2_sva
       issued      <= 0;
       busy_clocks <= 0;
     end else begin
-      if (if_valid) issued      <= issued + 1;
-      if (busy)     busy_clocks <= busy_clocks + 1;
+      if (if2_valid) issued      <= issued + 1;
+      if (busy)      busy_clocks <= busy_clocks + 1;
     end
   end
-  a_run_length: assert property (done |-> busy_clocks == issued + 5)
+  a_run_length: assert property (done |-> busy_clocks == issued + 9)
     else `V2_SVA_ERR($sformatf("a run of %0d instructions took %0d clocks, not %0d",
-                               issued, busy_clocks, issued + 5))
+                               issued, busy_clocks, issued + 9))
 
   // ---- Datapath rules --------------------------------------------------------------------------
-  a_ff_writes_use_next_bank: assert property (if_valid && if_ir.op == OP_LUT && if_ir.dst.addr >= cfg_ff_base |-> if_ir.dst.nb)
-    else `V2_SVA_ERR($sformatf("a LUT writes flip-flop row %0d with nb = 0", if_ir.dst.addr))
+  a_ff_writes_use_next_bank: assert property (if2_valid && if2_ir.op == OP_LUT && if2_ir.dst.addr >= cfg_ff_base |-> if2_ir.dst.nb)
+    else `V2_SVA_ERR($sformatf("a LUT writes flip-flop row %0d with nb = 0", if2_ir.dst.addr))
+  a_ff_base_stable: assert property (start || busy |-> $stable(cfg_ff_base))
+    else `V2_SVA_ERR("cfg_ff_base changed at start or during a run (v2 loads its compare tables while idle)")
   a_ff_base_even: assert property (!cfg_ff_base[0])
     else `V2_SVA_ERR("ff_base must be even so flip-flop rows pair up")
+
+  // The bank rule of v2: source k of a LUT reads a row of bank k. A program that breaks it is the
+  // compiler's bug, not the tile's; what the tile must do is raise error, three clocks later (the
+  // check is in DEC1, error is set from DEC2), and keep it.
+  logic bad_bank;
+  assign bad_bank = if2_valid && if2_ir.op == OP_LUT &&
+                    (if2_ir.src0.addr[2:1] != 2'd0 || if2_ir.src1.addr[2:1] != 2'd1 ||
+                     if2_ir.src2.addr[2:1] != 2'd2 || if2_ir.src3.addr[2:1] != 2'd3);
+  a_bad_bank_flagged: assert property (bad_bank |-> ##3 error)
+    else `V2_SVA_ERR("a LUT read a source outside its bank and error did not go up")
+  c_bad_bank: cover property (bad_bank);
+
+  // The cycle counter's next value is worked out ahead of time; it must be ready at every EDGE.
+  a_cycles_next_ready: assert property (busy && wb_valid && wb_edge |-> cycles_next == cycles + 1)
+    else `V2_SVA_ERR("the cycle counter's precomputed next value was not ready at EDGE")
 
   for (genvar c = 1; c < TT_COPIES; c++) begin : g_tt
     a_tt_copies_agree: assert property (ex_valid |-> ex_tt[c] == ex_tt[0])
       else `V2_SVA_ERR($sformatf("truth-table copy %0d disagrees with copy 0", c))
   end
 
-  // ---- Hazards and the bypass ------------------------------------------------------------------
+  // ---- Hazards and forwarding ------------------------------------------------------------------
+  // hist[j] is the slot issued j + 1 slots before the one in DEC2: did it write, and which row.
+  // Slots are clocks while a run is going, so a shift per clock is a shift per slot.
+  logic          hist_wr  [5];
+  logic [AW-1:0] hist_dst [5];
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      hist_wr <= '{default: 1'b0};
+    end else begin
+      hist_wr[0]  <= dec2_valid && dec2_wr;
+      hist_dst[0] <= dec2_pdst;
+      for (int j = 1; j < 5; j++) begin
+        hist_wr[j]  <= hist_wr[j - 1];
+        hist_dst[j] <= hist_dst[j - 1];
+      end
+    end
+  end
+
   for (genvar k = 0; k < 4; k++) begin : g_src
-    logic hit1, hit2, hit3;
-    assign hit1 = ex_valid && ex_wr && wb_valid && wb_wr && wb_dst == ex_src[k];
-    assign hit2 = ex_valid && ex_wr && wb1_wr && wb1_dst == ex_src[k];
-    assign hit3 = ex_valid && ex_wr && wb2_wr && wb2_dst == ex_src[k];
+    // need[d-1]: the youngest in-flight write to this source's row is d slots old (d = 1..5)
+    logic [4:0] need;
+    always_comb begin
+      need = '0;
+      for (int j = 0; j < 5; j++)
+        if (hist_wr[j] && hist_dst[j] == dec2_psrc[k] && need == '0) need[j] = 1'b1;
+    end
+    logic live;
+    assign live = dec2_valid && dec2_wr;
 
-    // The youngest in-flight write is the one the source needs.
-    logic need1, need2, need3;
-    assign need1 = hit1;
-    assign need2 = hit2 && !hit1;
-    assign need3 = hit3 && !hit1 && !hit2;
+    c_fwd_1: cover property (live && need[0]);
+    c_fwd_2: cover property (live && need[1]);
+    c_fwd_3: cover property (live && need[2]);
+    c_fwd_4: cover property (live && need[3]);
+    c_fwd_5: cover property (live && need[4]);
 
-    c_bypass_1: cover property (need1);
-    c_bypass_2: cover property (need2);
-    c_bypass_3: cover property (need3);
-
-    // A path that is switched off must never be needed: the read would see a stale row.
-    a_no_hazard: assert property (!(need1 && !BYPASS[0]) && !(need2 && !BYPASS[1]) && !(need3 && !BYPASS[2]))
-      else `V2_SVA_ERR($sformatf("source %0d reads row %0d %0d slot(s) after it was written, and that bypass path is off",
-                                 k, ex_src[k], need1 ? 1 : need2 ? 2 : 3))
+    a_no_hazard: assert property (!(live && |(need & ~FWD)))
+      else `V2_SVA_ERR($sformatf("source %0d reads row %0d %0d slot(s) after it was written, and that forwarding path is off",
+                                 k, dec2_psrc[k], need[0] ? 1 : need[1] ? 2 : need[2] ? 3 : need[3] ? 4 : 5))
   end
 
   c_edge:       cover property (busy && wb_valid && wb_edge);
@@ -144,4 +179,4 @@ module lanesim_tile_v2_sva
   c_host_read:  cover property (row_rvalid);
 endmodule
 
-bind lanesim_tile_v2 lanesim_tile_v2_sva #(.BYPASS(BYPASS), .TT_COPIES(TT_COPIES)) u_v2_sva (.*);
+bind lanesim_tile_v2 lanesim_tile_v2_sva #(.FWD(FWD), .TT_COPIES(TT_COPIES)) u_v2_sva (.*);

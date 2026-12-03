@@ -1,19 +1,19 @@
-# Design review 003: v3, banked state memory and a 10-stage pipeline
+# Design review 003: v2, banked state memory and a 10-stage pipeline
 
 | | |
 |---|---|
-| Version | v3 (`rtl/tile.sv`), next to v2 (`tb/ref/lanesim_tile_v2.sv`, unchanged) |
+| Version | v2 (`rtl/tile.sv`), next to v1 (`tb/ref/lanesim_tile_v1.sv`, unchanged) |
 | Question | Can the state memory shrink from 4 copies to 1, and can the pipeline be cut deeper for a faster clock on an ASIC, without stalls between dependent instructions? |
 | Verification | lockstep against v0, instruction-level and design-level UVM, assertions, forwarding mutants, a compiler fuzzer (section 7) |
 | Status | Works in simulation; synthesized; logic depth measured. Not placed and routed, and no ASIC library run: no clock frequency yet |
 
 ## 1. Summary
 
-- **The idea that started this.** v2 reads the 4 sources of a LUT from 4 copies of the state memory.
+- **The idea that started this.** v1 reads the 4 sources of a LUT from 4 copies of the state memory.
   Why not read them from *one* memory, one source per stage, in 4 read stages, and use a quarter of
   the RAM? And stages are cheap as long as the distance from EX to WB, which is what a dependent
   instruction waits for, stays short; more stages should mean a faster clock.
-- **What works and what doesn't.** The second half is right, and v3 is built on it: the only loop
+- **What works and what doesn't.** The second half is right, and v2 is built on it: the only loop
   from one result to the next is EX to WB and back, one clock, and every other stage costs only
   drain clocks at the end of a run. The first half does not work as stated (section 2): staggered
   reads from one single-ported RAM still need 4 reads in every clock, because 4 instructions are in
@@ -22,20 +22,20 @@
   that this holds.
 - **Result.** State memory 4 x 256 x 64 bits (64 Kbit) instead of 4 x 1,024 x 64 (256 Kbit), still
   one instruction per clock, still no NOPs for dependent instructions. Longest path between
-  registers: **6 gates** (unit delay, section 5), against 13 in v2 and an unregistered SRAM read
+  registers: **6 gates** (unit delay, section 5), against 13 in v1 and an unregistered SRAM read
   followed by 14 gates. EX to the next EX: 5 gates.
 - **Cost.** 4 more drain clocks per run (N + 10 instead of N + 6 from start to done); about twice
   the flip-flops (the operands of 4 instructions in flight are 64 bits wide) and a third more LUTs
   for the forwarding muxes; a compiler constraint that costs 2 copy instructions on the accumulator
   (36 to 38) and 5.7% on random netlists. The accumulator takes 48 clocks per simulated cycle
-  running instead of 42 (72 instead of 66 with host I/O), so v3 is faster in time only if its clock
-  is at least 1.14x (1.09x with I/O) faster than v2's. The longest-path numbers put v3's clock at
-  about 1.8x v2's (section 5.1): about 1.6x faster per simulated cycle on the accumulator, 1.7x on
+  running instead of 42 (72 instead of 66 with host I/O), so v2 is faster in time only if its clock
+  is at least 1.14x (1.09x with I/O) faster than v1's. The longest-path numbers put v2's clock at
+  about 1.8x v1's (section 5.1): about 1.6x faster per simulated cycle on the accumulator, 1.7x on
   long programs, where the drain clocks vanish. Place-and-route has to confirm it.
 
 ## 2. Why one RAM read in 4 stages is not enough
 
-Take v2's read stage and split it in four: RD0 reads src0, RD1 reads src1, RD2 src2, RD3 src3, all
+Take v1's read stage and split it in four: RD0 reads src0, RD1 reads src1, RD2 src2, RD3 src3, all
 from the same RAM. The pipeline still starts one instruction per clock, so in any clock four
 instructions are in the four read stages:
 
@@ -56,24 +56,24 @@ gives 1 read and 1 write per clock, so the options are:
 
 | Option | State memory | Instructions per clock | Constraint |
 |---|---|---|---|
-| v2: 4 copies, each 1R1W | 4 full copies: 256 Kbit | 1 | none |
+| v1: 4 copies, each 1R1W | 4 full copies: 256 Kbit | 1 | none |
 | One copy, 4 reads in 4 stages | 64 Kbit | 1/4 (a read port is busy 4 clocks per instruction) | none |
 | One 4-read-port memory | 64 Kbit of much bigger cells | 1 | a 4R1W register file costs roughly (ports)^2 in area; not a block RAM on an FPGA |
-| **v3: one copy in 4 banks, each 1R1W** | **64 Kbit** | **1** | **source k of every LUT must be a row of bank k** |
+| **v2: one copy in 4 banks, each 1R1W** | **64 Kbit** | **1** | **source k of every LUT must be a row of bank k** |
 
 Banking gets the saving because the four reads of an instruction go to four *different* RAMs: each
 RAM still does one read per clock. The price is moved into the compiler, which has to put rows in
 banks so that no LUT reads two rows of the same bank (section 4.2).
 
-## 3. What changed from v2
+## 3. What changed from v1
 
-| v2 | v3 | Why | Effect (measured) |
+| v1 | v2 | Why | Effect (measured) |
 |---|---|---|---|
 | 4 copies of 1,024 x 64, every write to all 4 | 4 banks of 256 x 64, a write to one | section 2 | 256 Kbit to 64 Kbit; 8 to 4 RAMB36 (a 256-row bank half-fills one) |
 | Any row in any source slot | Source k from bank k (bank = `addr[2:1]`); rows 0-7 are a 0 and a 1 per bank | So the 4 reads hit 4 banks | `lsc --banks 4`; 2 copy LUTs on the accumulator |
 | 6 stages | 10: PC, IF1, IF2, DEC1, DEC2, RD1, RD2, OP, EX, WB | Every SRAM access and its output register get a stage; long paths split (section 5) | N + 10 clocks start to done (was N + 6) |
-| Program RAM without output register; bank rule right after it | Program RAM with output register (IF2), bank rule in DEC1-DEC2 | v2's IF stage was SRAM access + 14 gates, its longest path | 6 gates worst |
-| Bypass in EX: 3-way priority mux after 3 row compares | Forwarding in RD2 (d = 3, 4, 5), OP (2), EX (1); compares one stage early | Keeps EX to a 2:1 mux + the lane mux | EX loop 5 gates (v2: 13) |
+| Program RAM without output register; bank rule right after it | Program RAM with output register (IF2), bank rule in DEC1-DEC2 | v1's IF stage was SRAM access + 14 gates, its longest path | 6 gates worst |
+| Bypass in EX: 3-way priority mux after 3 row compares | Forwarding in RD2 (d = 3, 4, 5), OP (2), EX (1); compares one stage early | Keeps EX to a 2:1 mux + the lane mux | EX loop 5 gates (v1: 13) |
 | `ff_base` compared with each row every instruction | 3 x 32-bit tables loaded from `cfg_ff_base` while idle | A 32:1 lookup is shallower than a 10-bit comparator | `cfg_ff_base` must be set a clock before start (asserted) |
 | 32-bit `cycles + 1` at EDGE | next value precomputed a byte per clock | EDGEs are at least 10 clocks apart | off the critical path |
 
@@ -81,13 +81,13 @@ banks so that no LUT reads two rows of the same bank (section 4.2).
 
 The whole tile:
 
-![v3 pipeline block diagram](../../img/v3_pipeline.svg)
+![v2 pipeline block diagram](../../img/v2_pipeline.svg)
 
 A short program, clock by clock, and where each read of row 20 gets its value:
 
-![v3 pipeline timing](../../img/v3_timing.svg)
+![v2 pipeline timing](../../img/v2_timing.svg)
 
-(Drawn by `scripts/draw_v3_pipeline.py` and `scripts/draw_timing.py --tile v3`.)
+(Drawn by `scripts/draw_v2_pipeline.py` and `scripts/draw_timing.py --tile v2`.)
 
 ### 4.1 The stages
 
@@ -159,7 +159,7 @@ Each stage overrides what the one before chose, and later stages see younger wri
 youngest write wins without a priority encoder across stages. The compares (two 10-bit rows) are
 made a stage early and registered, so each forwarding mux has a registered select.
 
-`FWD` has one bit per path. `make mutant-lockstep-v3` switches each off in turn; `tile_v3_sva`
+`FWD` has one bit per path. `make mutant-lockstep-v2` switches each off in turn; `tile_v2_sva`
 works out independently (from its own history of the last 5 writes) when a missing path would have
 been needed, and flags it.
 
@@ -173,32 +173,32 @@ wb_y --> 2:1 mux (select registered in OP) --> 16:1 mux (select = the 4 operand 
 one clock. Splitting it (say, the 16:1 mux in two halves over two stages) would make the result 2
 clocks away, and every instruction that reads the one just before it would wait. Which is exactly
 the point made in the question: the stages between EX and WB are the ones that cost cycles, and
-v3 has none. (A compiled design rarely needs the shortest distance: `lsc --banks 4 --latency 6`
-schedules the accumulator with 0 NOPs, so v3 with no forwarding at all would run it. Random
+v2 has none. (A compiled design rarely needs the shortest distance: `lsc --banks 4 --latency 6`
+schedules the accumulator with 0 NOPs, so v2 with no forwarding at all would run it. Random
 programs need every path, and the tests use them.)
 
 ### 4.5 EDGE and the run length
 
-As in v2: EDGE flows down to WB, so every LUT before it has been written when the bank flips; IF2
+As in v1: EDGE flows down to WB, so every LUT before it has been written when the bank flips; IF2
 stops fetching and squashes the two slots behind it. A run of N instructions keeps the tile busy
 N + 9 clocks (asserted: `a_run_length`).
 
 ### 4.6 The host port
 
-Unchanged from v2: reads answer 2 clocks after `row_re`. While idle, every bank reads the host's
+Unchanged from v1: reads answer 2 clocks after `row_re`. While idle, every bank reads the host's
 offset and the answer is picked by the row's bank, registered alongside. Writes go to the row's
 bank. `cfg_ff_base` must be stable from a clock before start until done (the tables load while
 idle; asserted).
 
 ## 5. Where to split: logic depth, measured
 
-`make depth` (`scripts/depth.py`) maps v2 and v3 to 2-input gates and 2:1 muxes with Yosys, puts a
+`make depth` (`scripts/depth.py`) maps v1 and v2 to 2-input gates and 2:1 muxes with Yosys, puts a
 register-bounded stand-in in place of every SRAM, and counts the gates on the longest path into
 every register (every gate 1, inverters 0). A path that starts at an SRAM array with no output
 register is shown as "SRAM + n". Paths from the host inputs are counted separately: in a chip the
 host side would be registered too.
 
-| Path | v2 | v3 first cut | v3 |
+| Path | v1 | v2 first cut | v2 |
 |---|---:|---:|---:|
 | program SRAM array to the bank-rule result | SRAM + 14 | (output register) 0 | 0 |
 | bank rule (`addr >= ff_base`, flip `addr[0]`) | (in the above) | 14 | 5, then 5 |
@@ -208,15 +208,15 @@ host side would be registered too.
 | cycle counter | 9 | 9 | 6 |
 | **worst, register to register** | **13, and SRAM + 14** | **14** | **6** |
 
-The first cut of v3 (commit "Add v3") moved the problem: the 10-bit `ff_base` compare became the
+The first cut of v2 (commit "Add v2") moved the problem: the 10-bit `ff_base` compare became the
 longest path. Splitting the bank rule over DEC1 and DEC2, turning the compare into table lookups,
 precomputing `pc_last` and the counter, and setting `error` from registered flags brought every
 path to 6 gates or fewer.
 
 **What these numbers are not.** Unit delay ignores gate sizes, wire load and fan-out (the truth
 table drives 16 lanes per copy; the RD2 muxes drive 64 bits each), and the SRAM access time is not
-a number of gates. On an ASIC, v3's clock is likely set by the SRAM macro: a 256 x 64 bank is a
-smaller, faster macro than v2's 1,024 x 64 copies, which helps further. All of this needs a real
+a number of gates. On an ASIC, v2's clock is likely set by the SRAM macro: a 256 x 64 bank is a
+smaller, faster macro than v1's 1,024 x 64 copies, which helps further. All of this needs a real
 library and place-and-route to turn into nanoseconds (section 9).
 
 ### 5.1 How much faster: an estimate from the longest path
@@ -226,14 +226,14 @@ clock period as (gates on the longest path + 3) gate delays, the 3 being the fli
 clock-to-out and setup, plus the SRAM access time S (in gate delays) on any path that starts at an
 unregistered SRAM output:
 
-| | v2 | v3 | v3 clock / v2 clock |
+| | v1 | v2 | v2 clock / v1 clock |
 |---|---|---|---:|
 | Logic only | 13 + 3 = 16 | 6 + 3 = 9 | **1.8x** |
-| With v2's program SRAM in its path (S = 10) | S + 14 + 3 = 27 | max(S + 3, 9) = 13 | 2.1x |
+| With v1's program SRAM in its path (S = 10) | S + 14 + 3 = 27 | max(S + 3, 9) = 13 | 2.1x |
 | S = 20 (a slow SRAM) | 37 | 23 | 1.6x |
 
-So about **1.8x**, in a range of 1.6x to 2.1x depending on the SRAM. (v3's SRAM stages hold
-nothing but the access; v3's banks are 256 rows, which are faster than v2's 1,024, so this is if
+So about **1.8x**, in a range of 1.6x to 2.1x depending on the SRAM. (v2's SRAM stages hold
+nothing but the access; v2's banks are 256 rows, which are faster than v1's 1,024, so this is if
 anything low.)
 
 **What that is per simulated cycle.** The extra stages cost 4 clocks of drain once per run, that
@@ -241,9 +241,9 @@ is once per simulated clock cycle of the design (every EDGE), not once per test.
 relative to the program length N: what stays is the bank copies (2 on the accumulator, 5.7% on
 random netlists).
 
-| Program | v2 clocks per cycle | v3 clocks per cycle | v3 time / v2 time at 1.8x clock |
+| Program | v1 clocks per cycle | v2 clocks per cycle | v2 time / v1 time at 1.8x clock |
 |---|---:|---:|---:|
-| accumulator, N = 36 (38 on v3) | 42 | 48 | 1.58x faster |
+| accumulator, N = 36 (38 on v2) | 42 | 48 | 1.58x faster |
 | accumulator with host I/O | 66 | 72 | 1.65x faster |
 | N = 400, 5.7% copies | 406 | 433 | 1.69x faster |
 | N = 4,000, 5.7% copies | 4,006 | 4,238 | 1.70x faster |
@@ -267,32 +267,32 @@ cost about 4,000 to 8,000 bits' worth.
 
 | Decision | Alternatives | Why this one |
 |---|---|---|
-| Bank the state memory 4 ways, source k from bank k | 4 copies (v2); 1 copy with 4 staggered reads; a 4-read-port memory | Only banking gives 1 instruction per clock from 1R1W RAMs with a quarter of the bits (section 2) |
+| Bank the state memory 4 ways, source k from bank k | 4 copies (v1); 1 copy with 4 staggered reads; a 4-read-port memory | Only banking gives 1 instruction per clock from 1R1W RAMs with a quarter of the bits (section 2) |
 | Bank = `addr[2:1]` | `addr[1:0]`; high address bits | Keeps a flip-flop pair in one bank and leaves v0's bank rule and `ff_base` unchanged, so v0 is still the reference |
 | Constraint on the program, enforced by the compiler | Hardware that serializes bank conflicts | No stalls, no conflict logic; the compiler already places every row |
 | Copies when colouring fails | Recompute the value; reorder LUTs | A copy is one instruction and never fails |
-| Forward in RD2, OP and EX, compares one stage early | Everything in EX (as v2) | Keeps EX at 2:1 + 16:1; v2's EX was 13 gates |
+| Forward in RD2, OP and EX, compares one stage early | Everything in EX (as v1) | Keeps EX at 2:1 + 16:1; v1's EX was 13 gates |
 | Tables for the `ff_base` compare | A comparator in DEC1 | 14 gates; the tables cost 96 flip-flops |
-| Keep v2 unchanged | Replace it | v2 is still the right tile when RAM is cheap and the clock is set by something else; the testbench runs both |
+| Keep v1 unchanged | Replace it | v1 is still the right tile when RAM is cheap and the clock is set by something else; the testbench runs both |
 
 ## 7. Measurements
 
 | Quantity | Value | Where it comes from |
 |---|---:|---|
-| Lockstep, v3 vs v0: row reads compared, 5 seeds x 400 programs x 4 runs | about 5.9 million, 0 mismatches | `make lockstep-v3 PROGS=400 SEED=1..5` |
-| Forwarding mutants caught (each of 5 paths off, and all off) | 6 of 6 | `make mutant-lockstep-v3` |
-| Instruction-level UVM on v3 | 9 of 9, coverage 100% in `isa_closure_test` | `make isa-regress-v3` |
-| Forwarding off, UVM: `isa_bypass_test` / `isa_hazard_test` mismatches | 204 / 4,827 | `make mutant-demo-v3` |
-| Instruction-level UVM on v2, with the bank-legal directed tests | 9 of 9, 100% | `make isa-regress` |
-| Design-level tests on v3 (accumulator compiled with `--banks 4`) | 5 of 5, 0 mismatches | `make regress TILE=v3` |
-| Planted design bug on v3 | caught in 26 lanes, 0 tile mismatches | `make bug-demo TILE=v3` |
+| Lockstep, v2 vs v0: row reads compared, 5 seeds x 400 programs x 4 runs | about 5.9 million, 0 mismatches | `make lockstep-v2 PROGS=400 SEED=1..5` |
+| Forwarding mutants caught (each of 5 paths off, and all off) | 6 of 6 | `make mutant-lockstep-v2` |
+| Instruction-level UVM on v2 | 9 of 9, coverage 100% in `isa_closure_test` | `make isa-regress-v2` |
+| Forwarding off, UVM: `isa_bypass_test` / `isa_hazard_test` mismatches | 204 / 4,827 | `make mutant-demo-v2` |
+| Instruction-level UVM on v1, with the bank-legal directed tests | 9 of 9, 100% | `make isa-regress` |
+| Design-level tests on v2 (accumulator compiled with `--banks 4`) | 5 of 5, 0 mismatches | `make regress TILE=v2` |
+| Planted design bug on v2 | caught in 26 lanes, 0 tile mismatches | `make bug-demo TILE=v2` |
 | Bank allocator fuzz: random netlists | 300, 0 failures, 5.7% copies | `make fuzz-banks` |
-| Clocks per run of N instructions | N + 10 (busy N + 9, asserted) | `tile_v3_sva`, `a_run_length` |
-| Accumulator, clocks per simulated cycle, v3 / v2 | 48 / 42 running, 72 / 66 with host I/O | `[CLOCKS]` line in the regress logs |
-| Random programs, clocks per instruction start to done, v3 / v2 / v0 | 1.26 / 1.14 / 1.03 | `make lockstep-v3`, `make lockstep` |
-| Longest path between registers, v3 / v2 (gates, unit delay) | 6 / 13 (v2 also SRAM + 14) | `make depth` |
-| v3 resources (Yosys, xc7) | 2,047 LUT, 1,554 FF, 4 RAMB36 + 5 RAMB18, 47 SRL | `make synth` |
-| v2 resources | 1,536 LUT, 753 FF, 8 RAMB36 + 5 RAMB18, 10 SRL | `make synth` |
+| Clocks per run of N instructions | N + 10 (busy N + 9, asserted) | `tile_v2_sva`, `a_run_length` |
+| Accumulator, clocks per simulated cycle, v2 / v1 | 48 / 42 running, 72 / 66 with host I/O | `[CLOCKS]` line in the regress logs |
+| Random programs, clocks per instruction start to done, v2 / v1 / v0 | 1.26 / 1.14 / 1.03 | `make lockstep-v2`, `make lockstep` |
+| Longest path between registers, v2 / v1 (gates, unit delay) | 6 / 13 (v1 also SRAM + 14) | `make depth` |
+| v2 resources (Yosys, xc7) | 2,047 LUT, 1,554 FF, 4 RAMB36 + 5 RAMB18, 47 SRL | `make synth` |
+| v1 resources | 1,536 LUT, 753 FF, 8 RAMB36 + 5 RAMB18, 10 SRL | `make synth` |
 
 ## 8. Limitations and risks
 
@@ -300,15 +300,15 @@ cost about 4,000 to 8,000 bits' worth.
 |---|---|---|
 | No place-and-route, no ASIC library | The 1.14x the clock has to gain is not shown yet | Section 9 |
 | Unit-delay depth | Ignores fan-out: the RD2 muxes and the truth-table copies drive wide buses | Timing on a real flow will say whether RD2 needs its own copies of the selects |
-| The bank rule is the compiler's job | A program written by hand can break it; the tile only flags `error` | `lsc` checks every program; `tile_v3_sva` checks the flag goes up |
+| The bank rule is the compiler's job | A program written by hand can break it; the tile only flags `error` | `lsc` checks every program; `tile_v2_sva` checks the flag goes up |
 | FPGA block RAM granularity | 4x fewer bits but only 2x fewer RAMB36 (a 256-row bank half-fills one) | On an ASIC the macros are sized to fit; on an FPGA, put two tiles' banks in one RAMB36 |
 | Twice the flip-flops | 1,554 vs 753, mostly operand registers (4 x 64 bits per stage) | Fine on an FPGA; on an ASIC compare against the SRAM area saved |
 | `cfg_ff_base` must be set a clock before start | A host that changes it with start would run with stale tables | Asserted (`a_ff_base_stable`); documented on the port |
 
 ## 9. Next steps
 
-1. **Timing, both tiles.** Place and route v2 and v3 on an Artix-7 (and, if a library is at hand, an
-   ASIC flow with SRAM macros). Is v3's clock at least 1.14x v2's? Is the SRAM access now the
+1. **Timing, both tiles.** Place and route v1 and v2 on an Artix-7 (and, if a library is at hand, an
+   ASIC flow with SRAM macros). Is v2's clock at least 1.14x v1's? Is the SRAM access now the
    critical path, as section 5 predicts?
 2. **Cut host I/O.** Still 24 of 72 clocks per simulated cycle on the accumulator.
 3. **Two tiles per RAMB36 on the FPGA**, so the 4x saving in bits shows up in blocks too.
@@ -316,13 +316,13 @@ cost about 4,000 to 8,000 bits' worth.
 ## 10. Reproduce every number
 
 ```bash
-make lockstep-v3 PROGS=400 SEED=1      # ... SEED=5
-make mutant-lockstep-v3
-make isa-regress-v3
-make mutant-demo-v3
+make lockstep-v2 PROGS=400 SEED=1      # ... SEED=5
+make mutant-lockstep-v2
+make isa-regress-v2
+make mutant-demo-v2
 make isa-regress
-make regress TILE=v3
-make bug-demo TILE=v3
+make regress TILE=v2
+make bug-demo TILE=v2
 make fuzz-banks
 make synth
 make depth

@@ -1,23 +1,23 @@
-// lanesim_tile_v3: the LaneSim tile as a 10-stage pipeline with banked state memory.
+// lanesim_tile_v2: the LaneSim tile as a 10-stage pipeline with banked state memory.
 //
-// v2 keeps 4 full copies of the state memory so that the 4 sources of a LUT can be read in the
-// same clock. v3 keeps ONE copy, split into 4 banks of 256 rows, and source k of a LUT must come
+// v1 keeps 4 full copies of the state memory so that the 4 sources of a LUT can be read in the
+// same clock. v2 keeps ONE copy, split into 4 banks of 256 rows, and source k of a LUT must come
 // from bank k. Each bank has one read port and one write port, so the 4 reads of an instruction
 // still happen in the same clock, one per bank, and the tile still issues one instruction per
-// clock. State memory: 4 x 256 x 64 bits, a quarter of v2's 4 x 1,024 x 64.
+// clock. State memory: 4 x 256 x 64 bits, a quarter of v1's 4 x 1,024 x 64.
 //
 // Why not one RAM read 4 times instead (one source per stage, RD0..RD3)? Because the pipeline
 // holds 4 instructions in those 4 stages at once: in every clock one of them reads its src0,
 // another its src1, and so on, so the RAM must still answer 4 reads per clock. Staggering the
 // reads moves them in time; it does not reduce how many happen per clock. Banking does: each read
-// goes to a different RAM. docs/reviews/003-v3-banked-pipeline/README.md has the details.
+// goes to a different RAM. docs/reviews/003-v2-banked-pipeline/README.md has the details.
 //
 // Banks. A row's physical address (after the bank rule) is split as
 //     bank   = phys[2:1]
 //     offset = {phys[9:3], phys[0]}           (8 bits, 256 rows per bank)
 // so the two rows of a flip-flop pair (2k, 2k+1, differing only in bit 0) are in the same bank,
 // and the bank rule (which only flips bit 0) never moves a row to another bank. The instruction
-// set does not change; a program is legal on v3 if every LUT's source k has addr[2:1] == k, and
+// set does not change; a program is legal on v2 if every LUT's source k has addr[2:1] == k, and
 // the compiler arranges that (lsc --banks 4). Rows 0-7 are 4 pairs of constants, 0 and 1, one
 // pair per bank, so an unused source can always read a constant from its own bank. A LUT that
 // breaks the rule sets `error` (its result is then undefined). The destination may be any bank.
@@ -66,11 +66,11 @@
 // FWD has one bit per forwarding path (bit 0: d = 1, ..., bit 4: d = 5) so the testbench can
 // remove each path on its own and check that it notices.
 //
-// EDGE. As in v2, EDGE flows down to WB; then the bank flips, done pulses and the tile goes idle.
+// EDGE. As in v1, EDGE flows down to WB; then the bank flips, done pulses and the tile goes idle.
 // N instructions keep the tile busy N + 9 clocks (start to done: N + 10).
 //
-// Host port: the same as v2 (row reads answer 2 clocks after row_re, flagged by row_rvalid).
-module lanesim_tile_v3
+// Host port: the same as v1 (row reads answer 2 clocks after row_re, flagged by row_rvalid).
+module lanesim_tile_v2
   import lanesim_pkg::*;
 #(
   parameter int LANES      = DEFAULT_LANES,
@@ -351,7 +351,7 @@ module lanesim_tile_v3
     wb2_y    <= wb1_y;
   end
 
-  // The truth table into EX as TT_COPIES registers (see v2), kept apart in synthesis.
+  // The truth table into EX as TT_COPIES registers (see v1), kept apart in synthesis.
   for (genvar c = 0; c < TT_COPIES; c++) begin : g_tt
     (* keep = "true", dont_touch = "true", equivalent_register_removal = "no" *) logic [15:0] q;
     always_ff @(posedge clk) q <= op_tt;

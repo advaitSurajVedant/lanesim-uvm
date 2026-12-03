@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Draw the pipeline timing figures: a short program going through the pipeline, clock by clock.
 
-    python3 scripts/draw_timing.py              # docs/img/v2_timing.svg
-    python3 scripts/draw_timing.py --tile v3    # docs/img/v3_timing.svg
+    python3 scripts/draw_timing.py              # docs/img/v1_timing.svg
+    python3 scripts/draw_timing.py --tile v2    # docs/img/v2_timing.svg
 
 Rows are instructions in issue order, columns are clocks after start. Each cell names the stage
 the instruction is in. Arrows show where each read of row 20 gets its value: forwarded from WB or
 the writes just behind it, or from the RAM. The stage timing is the one in
-tb/ref/lanesim_tile_v2.sv and rtl/tile.sv; tb/tile_v2_sva.sv and tb/tile_v3_sva.sv check
+tb/ref/lanesim_tile_v1.sv and rtl/tile.sv; tb/tile_v1_sva.sv and tb/tile_v2_sva.sv check
 the run length.
 """
 import argparse
@@ -17,7 +17,7 @@ FILL = {'PC': '#e9ecef', 'IF': '#e7f5ff', 'IF1': '#e7f5ff', 'IF2': '#e7f5ff', 'D
         'OP': '#ffe8cc', 'EX': '#fff4e6', 'WB': '#d3f9d8'}
 
 TILES = {
-    'v2': {
+    'v1': {
         'stages': ['PC', 'IF', 'DEC', 'RD', 'EX', 'WB'],
         # (label, what it does, distance back to the write of row 20 it reads, or None)
         'program': [
@@ -40,10 +40,10 @@ TILES = {
             'instruction 3 (3 slots later) needs it on clock 8, when it sits in the second history '
             'register (WB+2); instruction 4 reads the RAM at the end of clock 7,',
             'one clock after the write landed. Without the bypass, instructions 1 and 3 would read '
-            'the old row 20, and tile_v2_sva flags exactly that.',
+            'the old row 20, and tile_v1_sva flags exactly that.',
         ],
     },
-    'v3': {
+    'v2': {
         'stages': ['PC', 'IF1', 'IF2', 'DEC1', 'DEC2', 'RD1', 'RD2', 'OP', 'EX', 'WB'],
         'program': [
             ('0  LUT', 'writes row 20', None),
@@ -67,7 +67,7 @@ TILES = {
             'instruction 1 in EX, 2 in OP, 4 in RD2 (from WB+1). Instruction 6 latches its RAM '
             'address at the end of clock 11, after the write, so it reads the RAM.',
             'Later stages see younger writes, so a later pick-up overrides an earlier one and '
-            'the youngest write wins. tile_v3_sva flags any read a missing path would get wrong.',
+            'the youngest write wins. tile_v2_sva flags any read a missing path would get wrong.',
         ],
     },
 }
@@ -142,7 +142,7 @@ def svg(out, tile):
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser()
-    ap.add_argument('--tile', default='v2', choices=sorted(TILES))
+    ap.add_argument('--tile', default='v1', choices=sorted(TILES))
     ap.add_argument('--out')
     a = ap.parse_args()
     svg(a.out or f'docs/img/{a.tile}_timing.svg', a.tile)

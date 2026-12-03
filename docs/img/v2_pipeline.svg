@@ -1,234 +1,182 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 730" width="1280" height="730" font-family="Helvetica, Arial, sans-serif" font-size="13">
-  <title>lanesim_tile_v2: the 6-stage pipeline around block RAM</title>
-  <defs>
-    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M0,0 L10,5 L0,10 z" fill="#333"/>
-    </marker>
-    <marker id="arrO" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M0,0 L10,5 L0,10 z" fill="#d9480f"/>
-    </marker>
-    <marker id="arrG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M0,0 L10,5 L0,10 z" fill="#2b8a3e"/>
-    </marker>
-    <marker id="arrC" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M0,0 L10,5 L0,10 z" fill="#5f3dc4"/>
-    </marker>
-  </defs>
-
-  <rect x="0" y="0" width="1280" height="730" fill="#ffffff"/>
-
-  <!-- ===== stage bands ===== -->
-  <g fill="#f8f9fa" stroke="none">
-    <rect x="30"   y="56" width="170" height="440"/>
-    <rect x="390"  y="56" width="150" height="440"/>
-    <rect x="700"  y="56" width="310" height="440"/>
-  </g>
-  <g font-weight="bold" font-size="15" text-anchor="middle" fill="#212529">
-    <text x="115"  y="44">PC</text>
-    <text x="295"  y="44">IF</text>
-    <text x="465"  y="44">DEC</text>
-    <text x="620"  y="44">RD</text>
-    <text x="855"  y="44">EX</text>
-    <text x="1135" y="44">WB</text>
-  </g>
-
-  <!-- ===== pipeline register bars (clock edges between stages) ===== -->
-  <g fill="#adb5bd">
-    <rect x="196"  y="56" width="8" height="440"/>
-    <rect x="386"  y="56" width="8" height="440"/>
-    <rect x="536"  y="56" width="8" height="440"/>
-    <rect x="696"  y="56" width="8" height="440"/>
-    <rect x="1006" y="56" width="8" height="440"/>
-  </g>
-  <g font-size="11" fill="#495057" text-anchor="middle">
-    <text x="200"  y="510">prog RAM read</text>
-    <text x="390"  y="510">dec_*</text>
-    <text x="540"  y="510">RAM latch, rd_*</text>
-    <text x="700"  y="510">RAM out reg, ex_*</text>
-    <text x="1010" y="510">wb_*</text>
-  </g>
-
-  <!-- ===== PC ===== -->
-  <rect x="52" y="104" width="84" height="44" rx="4" fill="#e9ecef" stroke="#343a40"/>
-  <text x="94" y="124" text-anchor="middle" font-weight="bold">pc</text>
-  <text x="94" y="140" text-anchor="middle" font-size="11">fetching</text>
-  <circle cx="94" cy="196" r="15" fill="#fff" stroke="#343a40"/>
-  <text x="94" y="201" text-anchor="middle">+1</text>
-  <path d="M94,148 L94,181" stroke="#333" fill="none" marker-end="url(#arr)"/>
-  <path d="M79,196 L44,196 L44,126 L52,126" stroke="#333" fill="none" marker-end="url(#arr)"/>
-
-  <!-- program RAM, straddling the PC/IF edge -->
-  <rect x="150" y="92" width="100" height="74" rx="4" fill="#d0ebff" stroke="#1864ab"/>
-  <text x="200" y="114" text-anchor="middle" font-weight="bold" fill="#1864ab">program</text>
-  <text x="200" y="130" text-anchor="middle" fill="#1864ab">block RAM</text>
-  <text x="200" y="146" text-anchor="middle" font-size="11" fill="#1864ab">1024 x 75</text>
-  <path d="M136,126 L150,126" stroke="#333" fill="none" marker-end="url(#arr)"/>
-
-  <!-- ===== IF ===== -->
-  <rect x="262" y="96" width="112" height="62" rx="4" fill="#fff" stroke="#343a40"/>
-  <text x="318" y="116" text-anchor="middle" font-weight="bold">decode</text>
-  <text x="318" y="132" text-anchor="middle" font-size="11">bank rule:</text>
-  <text x="318" y="146" text-anchor="middle" font-size="11">5 row fields -&gt; rows</text>
-  <path d="M250,128 L262,128" stroke="#333" fill="none" marker-end="url(#arr)"/>
-
-  <rect x="262" y="186" width="112" height="62" rx="4" fill="#fff" stroke="#5f3dc4"/>
-  <text x="318" y="206" text-anchor="middle" font-weight="bold" fill="#5f3dc4">EDGE or last?</text>
-  <text x="318" y="222" text-anchor="middle" font-size="11" fill="#5f3dc4">stop fetching,</text>
-  <text x="318" y="236" text-anchor="middle" font-size="11" fill="#5f3dc4">squash next slot</text>
-  <path d="M318,158 L318,186" stroke="#5f3dc4" fill="none" stroke-dasharray="4 3" marker-end="url(#arrC)"/>
-  <path d="M262,232 L120,232 L120,148" stroke="#5f3dc4" fill="none" stroke-dasharray="4 3" marker-end="url(#arrC)"/>
-  <text x="190" y="248" text-anchor="middle" font-size="11" fill="#5f3dc4">kill</text>
-
-  <!-- IF -> DEC: rows and table -->
-  <path d="M374,118 L386,118" stroke="#333" fill="none" marker-end="url(#arr)"/>
-  <path d="M374,140 L386,140" stroke="#333" fill="none" marker-end="url(#arr)"/>
-
-  <!-- ===== DEC: physical source rows go to the RAM read ports ===== -->
-  <text x="465" y="86" text-anchor="middle" font-size="11" fill="#495057">src rows 0..3</text>
-  <path d="M394,128 L430,128 L430,152 L566,152" stroke="#333" fill="none" marker-end="url(#arr)"/>
-  <path d="M430,152 L430,212 L566,212" stroke="#333" fill="none" marker-end="url(#arr)"/>
-  <path d="M430,212 L430,272 L566,272" stroke="#333" fill="none" marker-end="url(#arr)"/>
-  <path d="M430,272 L430,332 L566,332" stroke="#333" fill="none" marker-end="url(#arr)"/>
-  <g font-size="11" fill="#495057">
-    <text x="440" y="147">src0</text><text x="440" y="207">src1</text>
-    <text x="440" y="267">src2</text><text x="440" y="327">src3</text>
-  </g>
-
-  <!-- ===== the 4 state RAM copies, through RD and into EX ===== -->
-  <g>
-    <rect x="566" y="130" width="146" height="44" rx="4" fill="#d0ebff" stroke="#1864ab"/>
-    <rect x="566" y="190" width="146" height="44" rx="4" fill="#d0ebff" stroke="#1864ab"/>
-    <rect x="566" y="250" width="146" height="44" rx="4" fill="#d0ebff" stroke="#1864ab"/>
-    <rect x="566" y="310" width="146" height="44" rx="4" fill="#d0ebff" stroke="#1864ab"/>
-  </g>
-  <g fill="#1864ab" text-anchor="middle">
-    <text x="626" y="149" font-weight="bold">state copy 0</text><text x="626" y="165" font-size="11">1024 x 64</text>
-    <text x="626" y="209" font-weight="bold">state copy 1</text><text x="626" y="225" font-size="11">1024 x 64</text>
-    <text x="626" y="269" font-weight="bold">state copy 2</text><text x="626" y="285" font-size="11">1024 x 64</text>
-    <text x="626" y="329" font-weight="bold">state copy 3</text><text x="626" y="345" font-size="11">1024 x 64</text>
-  </g>
-
-  <!-- RAM outputs into the bypass muxes -->
-  <path d="M712,152 L742,152" stroke="#333" fill="none" marker-end="url(#arr)"/>
-  <path d="M712,212 L742,212" stroke="#333" fill="none" marker-end="url(#arr)"/>
-  <path d="M712,272 L742,272" stroke="#333" fill="none" marker-end="url(#arr)"/>
-  <path d="M712,332 L742,332" stroke="#333" fill="none" marker-end="url(#arr)"/>
-
-  <!-- ===== EX: bypass muxes ===== -->
-  <g fill="#fff4e6" stroke="#d9480f">
-    <path d="M742,134 L770,142 L770,162 L742,170 z"/>
-    <path d="M742,194 L770,202 L770,222 L742,230 z"/>
-    <path d="M742,254 L770,262 L770,282 L742,290 z"/>
-    <path d="M742,314 L770,322 L770,342 L742,350 z"/>
-  </g>
-  <text x="756" y="118" text-anchor="middle" font-size="11" fill="#d9480f">bypass</text>
-  <path d="M770,152 L820,152" stroke="#333" fill="none" marker-end="url(#arr)"/>
-  <path d="M770,212 L820,212" stroke="#333" fill="none" marker-end="url(#arr)"/>
-  <path d="M770,272 L820,272" stroke="#333" fill="none" marker-end="url(#arr)"/>
-  <path d="M770,332 L820,332" stroke="#333" fill="none" marker-end="url(#arr)"/>
-  <g font-size="11" fill="#495057"><text x="776" y="146">a0</text><text x="776" y="206">a1</text><text x="776" y="266">a2</text><text x="776" y="326">a3</text></g>
-
-  <!-- lane bank -->
-  <rect x="820" y="110" width="170" height="262" rx="4" fill="#fff" stroke="#343a40"/>
-  <text x="905" y="132" text-anchor="middle" font-weight="bold">lane bank</text>
-  <text x="905" y="148" text-anchor="middle" font-size="11">64 x (16-to-1 mux)</text>
-  <text x="905" y="162" text-anchor="middle" font-size="11">y[i] = tt[a3 a2 a1 a0 of lane i]</text>
-  <g fill="#f1f3f5" stroke="#868e96">
-    <rect x="834" y="178" width="142" height="36" rx="3"/>
-    <rect x="834" y="222" width="142" height="36" rx="3"/>
-    <rect x="834" y="266" width="142" height="36" rx="3"/>
-    <rect x="834" y="310" width="142" height="36" rx="3"/>
-  </g>
-  <g font-size="11" text-anchor="middle" fill="#343a40">
-    <text x="905" y="200">lanes 0-15</text><text x="905" y="244">lanes 16-31</text>
-    <text x="905" y="288">lanes 32-47</text><text x="905" y="332">lanes 48-63</text>
-  </g>
-
-  <!-- truth table copies -->
-  <rect x="820" y="400" width="170" height="44" rx="4" fill="#e9ecef" stroke="#343a40"/>
-  <text x="905" y="418" text-anchor="middle" font-weight="bold">truth table x 4</text>
-  <text x="905" y="434" text-anchor="middle" font-size="11">one register per 16 lanes</text>
-  <path d="M905,400 L905,372" stroke="#333" fill="none" marker-end="url(#arr)"/>
-  <path d="M544,422 L820,422" stroke="#333" fill="none" marker-end="url(#arr)"/>
-  <text x="600" y="416" font-size="11" fill="#495057">rd_tt</text>
-
-  <!-- EX -> WB -->
-  <path d="M990,240 L1030,240" stroke="#333" fill="none" marker-end="url(#arr)"/>
-  <text x="996" y="232" font-size="11" fill="#495057">y</text>
-
-  <!-- ===== WB ===== -->
-  <rect x="1030" y="212" width="84" height="56" rx="4" fill="#e9ecef" stroke="#343a40"/>
-  <text x="1072" y="236" text-anchor="middle" font-weight="bold">wb</text>
-  <text x="1072" y="252" text-anchor="middle" font-size="11">y, dst row</text>
-  <rect x="1140" y="212" width="50" height="56" rx="4" fill="#e9ecef" stroke="#343a40"/>
-  <text x="1165" y="236" text-anchor="middle" font-weight="bold">wb1</text>
-  <text x="1165" y="252" text-anchor="middle" font-size="10">-1 clk</text>
-  <rect x="1206" y="212" width="50" height="56" rx="4" fill="#e9ecef" stroke="#343a40"/>
-  <text x="1231" y="236" text-anchor="middle" font-weight="bold">wb2</text>
-  <text x="1231" y="252" text-anchor="middle" font-size="10">-2 clk</text>
-  <path d="M1114,240 L1140,240" stroke="#333" fill="none" marker-end="url(#arr)"/>
-  <path d="M1190,240 L1206,240" stroke="#333" fill="none" marker-end="url(#arr)"/>
-
-  <!-- bypass bus: results 1, 2, 3 slots old back to the bypass muxes -->
-  <g stroke="#d9480f" fill="none" stroke-width="2">
-    <path d="M1072,268 L1072,470"/>
-    <path d="M1165,268 L1165,470"/>
-    <path d="M1231,268 L1231,470"/>
-    <path d="M1231,470 L756,470"/>
-    <path d="M756,470 L756,350" marker-end="url(#arrO)"/>
-    <path d="M756,470 L732,470 L732,290 L742,290" marker-end="url(#arrO)"/>
-    <path d="M732,290 L732,230 L742,230" marker-end="url(#arrO)"/>
-    <path d="M732,230 L732,170 L742,170" marker-end="url(#arrO)"/>
-  </g>
-  <g fill="#d9480f" font-size="11">
-    <circle cx="1072" cy="470" r="3"/><circle cx="1165" cy="470" r="3"/><circle cx="756" cy="470" r="3"/>
-    <text x="1076" y="300">d=1</text><text x="1169" y="300">d=2</text><text x="1235" y="300">d=3</text>
-    <text x="760" y="488">bypass: results d = 1, 2, 3 slots old; the youngest matching row wins</text>
-  </g>
-
-  <!-- write-back: to all 4 state copies -->
-  <g stroke="#2b8a3e" fill="none" stroke-width="2">
-    <path d="M1100,268 L1100,590 L640,590"/>
-    <path d="M640,590 L640,562" marker-end="url(#arrG)"/>
-    <path d="M640,530 L640,356" marker-end="url(#arrG)"/>
-  </g>
-  <rect x="566" y="530" width="148" height="32" rx="4" fill="#ebfbee" stroke="#2b8a3e"/>
-  <text x="640" y="550" text-anchor="middle" font-size="12" fill="#2b8a3e">write port mux</text>
-  <text x="1108" y="584" font-size="11" fill="#2b8a3e">busy: write y into all 4 copies</text>
-  <text x="634" y="402" font-size="11" fill="#2b8a3e" text-anchor="end">one write, 4 copies</text>
-
-  <!-- bank -->
-  <rect x="1040" y="118" width="200" height="56" rx="4" fill="#fff" stroke="#5f3dc4"/>
-  <text x="1140" y="140" text-anchor="middle" font-weight="bold" fill="#5f3dc4">bank, busy, done</text>
-  <text x="1140" y="158" text-anchor="middle" font-size="11" fill="#5f3dc4">EDGE leaves WB: flip bank, done</text>
-  <path d="M1072,212 L1072,174" stroke="#5f3dc4" fill="none" stroke-dasharray="4 3" marker-end="url(#arrC)"/>
-  <path d="M1240,146 L1262,146 L1262,76 L318,76 L318,96" stroke="#5f3dc4" fill="none" stroke-dasharray="4 3" marker-end="url(#arrC)"/>
-  <text x="790" y="70" font-size="11" fill="#5f3dc4">bank, to the bank rule</text>
-
-  <!-- ===== host port ===== -->
-  <rect x="40" y="580" width="300" height="76" rx="4" fill="#fff" stroke="#343a40"/>
-  <text x="190" y="602" text-anchor="middle" font-weight="bold">host port (only while idle)</text>
-  <text x="190" y="620" text-anchor="middle" font-size="11">prog_we, row_we: write the program and rows</text>
-  <text x="190" y="636" text-anchor="middle" font-size="11">row_re: read a row; row_rdata 2 clocks later</text>
-  <text x="190" y="650" text-anchor="middle" font-size="11">from copy 0's read port; start -&gt; done</text>
-  <path d="M170,580 L170,166" stroke="#333" fill="none" stroke-dasharray="2 3" marker-end="url(#arr)"/>
-  <path d="M340,612 L520,612 L520,546 L566,546" stroke="#333" fill="none" stroke-dasharray="2 3" marker-end="url(#arr)"/>
-
-  <!-- ===== legend ===== -->
-  <g font-size="12">
-    <rect x="420" y="620" width="22" height="14" fill="#d0ebff" stroke="#1864ab"/>
-    <text x="450" y="632">block RAM (synchronous read)</text>
-    <rect x="420" y="644" width="22" height="14" fill="#adb5bd"/>
-    <text x="450" y="656">pipeline register: one clock edge</text>
-    <line x1="690" y1="627" x2="716" y2="627" stroke="#d9480f" stroke-width="2"/>
-    <text x="724" y="632">bypass</text>
-    <line x1="690" y1="651" x2="716" y2="651" stroke="#2b8a3e" stroke-width="2"/>
-    <text x="724" y="656">write-back</text>
-    <line x1="820" y1="627" x2="846" y2="627" stroke="#5f3dc4" stroke-dasharray="4 3"/>
-    <text x="854" y="632">control</text>
-    <line x1="820" y1="651" x2="846" y2="651" stroke="#333" stroke-dasharray="2 3"/>
-    <text x="854" y="656">host access</text>
-  </g>
-  <text x="420" y="696" font-size="12" fill="#343a40">One instruction issues per clock. A LUT writes its row 5 clocks after it issues; a reader issued d slots later reads the RAM</text>
-  <text x="420" y="712" font-size="12" fill="#343a40">d + 2 clocks after the writer issued, so the RAM has the value only for d &gt;= 4. The bypass covers d = 1, 2, 3.</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1480 760" width="1480" height="760" font-family="Helvetica, Arial, sans-serif" font-size="12">
+<title>lanesim_tile_v2: 10 stages, 4 state banks, forwarding in RD2, OP and EX</title>
+<defs>
+<marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker>
+<marker id="arrO" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d9480f"/></marker>
+<marker id="arrG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b8a3e"/></marker>
+</defs>
+<rect width="1480" height="760" fill="#fff"/>
+<rect x="30" y="70" width="142" height="490" fill="#f8f9fa"/>
+<text x="101.0" y="56" text-anchor="middle" font-weight="bold" font-size="15">PC</text>
+<text x="243.0" y="56" text-anchor="middle" font-weight="bold" font-size="15">IF1</text>
+<rect x="314" y="70" width="142" height="490" fill="#f8f9fa"/>
+<text x="385.0" y="56" text-anchor="middle" font-weight="bold" font-size="15">IF2</text>
+<text x="527.0" y="56" text-anchor="middle" font-weight="bold" font-size="15">DEC1</text>
+<rect x="598" y="70" width="142" height="490" fill="#f8f9fa"/>
+<text x="669.0" y="56" text-anchor="middle" font-weight="bold" font-size="15">DEC2</text>
+<text x="811.0" y="56" text-anchor="middle" font-weight="bold" font-size="15">RD1</text>
+<rect x="882" y="70" width="142" height="490" fill="#f8f9fa"/>
+<text x="953.0" y="56" text-anchor="middle" font-weight="bold" font-size="15">RD2</text>
+<text x="1095.0" y="56" text-anchor="middle" font-weight="bold" font-size="15">OP</text>
+<rect x="1166" y="70" width="142" height="490" fill="#f8f9fa"/>
+<text x="1237.0" y="56" text-anchor="middle" font-weight="bold" font-size="15">EX</text>
+<text x="1379.0" y="56" text-anchor="middle" font-weight="bold" font-size="15">WB</text>
+<rect x="168" y="70" width="8" height="490" fill="#adb5bd"/>
+<text x="172" y="576" text-anchor="middle" font-size="10" fill="#495057">pc</text>
+<rect x="310" y="70" width="8" height="490" fill="#adb5bd"/>
+<text x="314" y="576" text-anchor="middle" font-size="10" fill="#495057">prog SRAM</text>
+<text x="314" y="589" text-anchor="middle" font-size="10" fill="#495057">array</text>
+<rect x="452" y="70" width="8" height="490" fill="#adb5bd"/>
+<text x="456" y="576" text-anchor="middle" font-size="10" fill="#495057">prog SRAM</text>
+<text x="456" y="589" text-anchor="middle" font-size="10" fill="#495057">out reg</text>
+<rect x="594" y="70" width="8" height="490" fill="#adb5bd"/>
+<text x="598" y="576" text-anchor="middle" font-size="10" fill="#495057">dec1_*</text>
+<rect x="736" y="70" width="8" height="490" fill="#adb5bd"/>
+<text x="740" y="576" text-anchor="middle" font-size="10" fill="#495057">dec2_*</text>
+<rect x="878" y="70" width="8" height="490" fill="#adb5bd"/>
+<text x="882" y="576" text-anchor="middle" font-size="10" fill="#495057">bank SRAM</text>
+<text x="882" y="589" text-anchor="middle" font-size="10" fill="#495057">arrays</text>
+<rect x="1020" y="70" width="8" height="490" fill="#adb5bd"/>
+<text x="1024" y="576" text-anchor="middle" font-size="10" fill="#495057">bank SRAM</text>
+<text x="1024" y="589" text-anchor="middle" font-size="10" fill="#495057">out regs</text>
+<rect x="1162" y="70" width="8" height="490" fill="#adb5bd"/>
+<text x="1166" y="576" text-anchor="middle" font-size="10" fill="#495057">op_*</text>
+<rect x="1304" y="70" width="8" height="490" fill="#adb5bd"/>
+<text x="1308" y="576" text-anchor="middle" font-size="10" fill="#495057">wb_*</text>
+<text x="30" y="24" font-size="16" font-weight="bold">lanesim_tile_v2</text>
+<text x="180" y="24" font-size="12" fill="#495057">one instruction per clock; every SRAM access has a stage, and so does its output register; the only loop from one result to the next is WB to EX</text>
+<rect x="44" y="110" width="76" height="50" rx="4" fill="#e9ecef" stroke="#343a40"/>
+<text x="82.0" y="126" text-anchor="middle" font-weight="bold" font-size="12">pc</text>
+<text x="82.0" y="141" text-anchor="middle" font-size="11">pc_last</text>
+<circle cx="82" cy="205" r="14" fill="#fff" stroke="#343a40"/>
+<text x="82" y="209" text-anchor="middle">+1</text>
+<path d="M82,160 L82,191" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M68,205 L36,205 L36,135 L44,135" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<rect x="132" y="96" width="104" height="82" rx="4" fill="#d0ebff" stroke="#1864ab"/>
+<text x="184.0" y="112" text-anchor="middle" font-weight="bold" font-size="12">program SRAM</text>
+<text x="184.0" y="127" text-anchor="middle" font-size="11">1024 x 75</text>
+<text x="184.0" y="140" text-anchor="middle" font-size="11">access: IF1</text>
+<path d="M120,135 L132,135" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M236,135 L310,135" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<rect x="326" y="100" width="118" height="76" rx="4" fill="#e7f5ff" stroke="#343a40"/>
+<text x="385.0" y="116" text-anchor="middle" font-weight="bold" font-size="12">decode</text>
+<text x="385.0" y="131" text-anchor="middle" font-size="11">opcode; EDGE or</text>
+<text x="385.0" y="144" text-anchor="middle" font-size="11">last word: stop</text>
+<text x="385.0" y="157" text-anchor="middle" font-size="11">fetch, squash</text>
+<path d="M318,135 L326,135" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M384,100 L384,84 L100,84 L100,110" stroke="#333" stroke-width="1.4" fill="none" stroke-dasharray="5 3" marker-end="url(#arr)"/>
+<text x="222" y="80" text-anchor="middle" font-size="10" fill="#495057">kill: stop fetching</text>
+<path d="M444,135 L452,135" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<rect x="466" y="96" width="122" height="98" rx="4" fill="#d0ebff" stroke="#343a40"/>
+<text x="527.0" y="112" text-anchor="middle" font-weight="bold" font-size="12">bank rule, part 1</text>
+<text x="527.0" y="127" text-anchor="middle" font-size="11">ff_base tables</text>
+<text x="527.0" y="140" text-anchor="middle" font-size="11">3 x 32 bits,</text>
+<text x="527.0" y="153" text-anchor="middle" font-size="11">32-to-1 lookups</text>
+<text x="527.0" y="166" text-anchor="middle" font-size="11">for 5 row fields</text>
+<rect x="466" y="214" width="122" height="56" rx="4" fill="#fff0f6" stroke="#a61e4d"/>
+<text x="527.0" y="230" text-anchor="middle" font-weight="bold" font-size="12">bank check</text>
+<text x="527.0" y="245" text-anchor="middle" font-size="11">src k in bank k?</text>
+<text x="527.0" y="258" text-anchor="middle" font-size="11">no: error</text>
+<path d="M588,135 L594,135" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<rect x="602" y="96" width="90" height="98" rx="4" fill="#d0ebff" stroke="#343a40"/>
+<text x="647.0" y="112" text-anchor="middle" font-weight="bold" font-size="12">bank rule 2</text>
+<text x="647.0" y="127" text-anchor="middle" font-size="11">flip addr[0]</text>
+<text x="647.0" y="140" text-anchor="middle" font-size="11">of flip-flop</text>
+<text x="647.0" y="153" text-anchor="middle" font-size="11">rows; bank =</text>
+<text x="647.0" y="166" text-anchor="middle" font-size="11">addr[2:1]</text>
+<path d="M692,145 L704,145 L704,392" stroke="#333" fill="none"/>
+<rect x="714" y="92" width="92" height="72" rx="4" fill="#a5d8ff" stroke="#1864ab"/>
+<text x="760.0" y="108" text-anchor="middle" font-weight="bold" font-size="12">bank 0</text>
+<text x="760.0" y="123" text-anchor="middle" font-size="11">256 x 64</text>
+<text x="760.0" y="136" text-anchor="middle" font-size="11">source 0</text>
+<path d="M704,128 L714,128" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M806,128 L878,128" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<rect x="714" y="180" width="92" height="72" rx="4" fill="#a5d8ff" stroke="#1864ab"/>
+<text x="760.0" y="196" text-anchor="middle" font-weight="bold" font-size="12">bank 1</text>
+<text x="760.0" y="211" text-anchor="middle" font-size="11">256 x 64</text>
+<text x="760.0" y="224" text-anchor="middle" font-size="11">source 1</text>
+<path d="M704,216 L714,216" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M806,216 L878,216" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<rect x="714" y="268" width="92" height="72" rx="4" fill="#a5d8ff" stroke="#1864ab"/>
+<text x="760.0" y="284" text-anchor="middle" font-weight="bold" font-size="12">bank 2</text>
+<text x="760.0" y="299" text-anchor="middle" font-size="11">256 x 64</text>
+<text x="760.0" y="312" text-anchor="middle" font-size="11">source 2</text>
+<path d="M704,304 L714,304" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M806,304 L878,304" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<rect x="714" y="356" width="92" height="72" rx="4" fill="#a5d8ff" stroke="#1864ab"/>
+<text x="760.0" y="372" text-anchor="middle" font-weight="bold" font-size="12">bank 3</text>
+<text x="760.0" y="387" text-anchor="middle" font-size="11">256 x 64</text>
+<text x="760.0" y="400" text-anchor="middle" font-size="11">source 3</text>
+<path d="M704,392 L714,392" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M806,392 L878,392" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M904,98 L934,110 L934,146 L904,158 z" fill="#ffe8cc" stroke="#d9480f"/>
+<text x="919" y="132" text-anchor="middle" font-size="10">4:1</text>
+<path d="M886,128 L904,128" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M934,128 L1020,128" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M1054,106 L1076,114 L1076,142 L1054,150 z" fill="#ffe8cc" stroke="#d9480f"/>
+<path d="M1028,128 L1054,128" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M1076,128 L1162,128" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M1178,106 L1200,114 L1200,142 L1178,150 z" fill="#ffe8cc" stroke="#d9480f"/>
+<path d="M1170,128 L1178,128" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M1200,128 L1222,128" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M904,186 L934,198 L934,234 L904,246 z" fill="#ffe8cc" stroke="#d9480f"/>
+<text x="919" y="220" text-anchor="middle" font-size="10">4:1</text>
+<path d="M886,216 L904,216" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M934,216 L1020,216" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M1054,194 L1076,202 L1076,230 L1054,238 z" fill="#ffe8cc" stroke="#d9480f"/>
+<path d="M1028,216 L1054,216" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M1076,216 L1162,216" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M1178,194 L1200,202 L1200,230 L1178,238 z" fill="#ffe8cc" stroke="#d9480f"/>
+<path d="M1170,216 L1178,216" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M1200,216 L1222,216" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M904,274 L934,286 L934,322 L904,334 z" fill="#ffe8cc" stroke="#d9480f"/>
+<text x="919" y="308" text-anchor="middle" font-size="10">4:1</text>
+<path d="M886,304 L904,304" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M934,304 L1020,304" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M1054,282 L1076,290 L1076,318 L1054,326 z" fill="#ffe8cc" stroke="#d9480f"/>
+<path d="M1028,304 L1054,304" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M1076,304 L1162,304" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M1178,282 L1200,290 L1200,318 L1178,326 z" fill="#ffe8cc" stroke="#d9480f"/>
+<path d="M1170,304 L1178,304" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M1200,304 L1222,304" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M904,362 L934,374 L934,410 L904,422 z" fill="#ffe8cc" stroke="#d9480f"/>
+<text x="919" y="396" text-anchor="middle" font-size="10">4:1</text>
+<path d="M886,392 L904,392" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M934,392 L1020,392" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M1054,370 L1076,378 L1076,406 L1054,414 z" fill="#ffe8cc" stroke="#d9480f"/>
+<path d="M1028,392 L1054,392" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M1076,392 L1162,392" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M1178,370 L1200,378 L1200,406 L1178,414 z" fill="#ffe8cc" stroke="#d9480f"/>
+<path d="M1170,392 L1178,392" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M1200,392 L1222,392" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<text x="977" y="88" text-anchor="middle" font-size="10" fill="#d9480f">d = 3, 4, 5</text>
+<text x="1094" y="88" text-anchor="middle" font-size="10" fill="#d9480f">d = 2</text>
+<text x="1190" y="88" text-anchor="middle" font-size="10" fill="#d9480f">d = 1</text>
+<rect x="1222" y="110" width="80" height="300" rx="4" fill="#fff4e6" stroke="#e67700"/>
+<text x="1262.0" y="126" text-anchor="middle" font-weight="bold" font-size="12">lanes</text>
+<text x="1262.0" y="141" text-anchor="middle" font-size="11">64 x</text>
+<text x="1262.0" y="154" text-anchor="middle" font-size="11">16-to-1</text>
+<text x="1262.0" y="167" text-anchor="middle" font-size="11">mux</text>
+<text x="1262.0" y="180" text-anchor="middle" font-size="11"></text>
+<text x="1262.0" y="193" text-anchor="middle" font-size="11">truth table</text>
+<text x="1262.0" y="206" text-anchor="middle" font-size="11">in 4 copies,</text>
+<text x="1262.0" y="219" text-anchor="middle" font-size="11">16 lanes</text>
+<text x="1262.0" y="232" text-anchor="middle" font-size="11">each</text>
+<path d="M1302,260 L1322,260" stroke="#333" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<rect x="1322" y="220" width="112" height="80" rx="4" fill="#d3f9d8" stroke="#2b8a3e"/>
+<text x="1378.0" y="236" text-anchor="middle" font-weight="bold" font-size="12">wb_y</text>
+<text x="1378.0" y="251" text-anchor="middle" font-size="11">the result</text>
+<text x="1378.0" y="264" text-anchor="middle" font-size="11">wb1_y, wb2_y:</text>
+<text x="1378.0" y="277" text-anchor="middle" font-size="11">the 2 before it</text>
+<path d="M1378,300 L1378,470" stroke="#d9480f" stroke-width="2" fill="none" marker-end="url(#arrO)"/>
+<path d="M1378,470 L919,470" stroke="#d9480f" stroke-width="2" fill="none"/>
+<path d="M1189,470 L1189,416" stroke="#d9480f" stroke-width="2" fill="none" marker-end="url(#arrO)"/>
+<path d="M1065,470 L1065,414" stroke="#d9480f" stroke-width="2" fill="none" marker-end="url(#arrO)"/>
+<path d="M919,470 L919,424" stroke="#d9480f" stroke-width="2" fill="none" marker-end="url(#arrO)"/>
+<text x="1094" y="486" text-anchor="middle" font-size="11" fill="#d9480f">forwarding: wb_y to EX, OP and RD2; wb1_y, wb2_y to RD2</text>
+<path d="M1418,300 L1418,520 L750,520 L750,430" stroke="#2b8a3e" stroke-width="2" fill="none" marker-end="url(#arrG)"/>
+<text x="1064" y="514" text-anchor="middle" font-size="11" fill="#2b8a3e">write y into bank dst[2:1] (one write port per bank)</text>
+<text x="30" y="694" font-size="12" fill="#343a40">Every forwarding mux has a registered select: the row compares (source vs WB, WB+1, WB+2) are made one stage earlier, in RD1, RD2 and OP.</text>
+<text x="30" y="714" font-size="12" fill="#343a40">State memory: 4 banks x 256 rows x 64 lanes = 64 Kbit, one copy (v1: 4 copies x 1,024 x 64 = 256 Kbit). Rows 0-7 are a 0 and a 1 for each bank.</text>
+<text x="30" y="734" font-size="12" fill="#343a40">Host port (not drawn): while idle, every bank reads the host row and the answer is picked by bank, 2 clocks after row_re; writes go to the row's bank.</text>
 </svg>

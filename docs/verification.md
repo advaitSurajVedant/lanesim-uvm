@@ -1,15 +1,15 @@
-# Verifying v2 and v3
+# Verifying v1 and v2
 
-v2 is checked at three levels. Each catches different bugs and takes a different amount of time,
+v1 is checked at three levels. Each catches different bugs and takes a different amount of time,
 so each has its own target.
 
 | Level | What runs | Compared against | Build | Catches | Target |
 |---|---|---|---|---|---|
-| Lockstep | random programs on v0 and v2, same host signals | v0, row by row | seconds | any difference at all, fast | `make lockstep` |
-| Instruction-level UVM | directed and random programs on v0 and v2 | an instruction-set model, per tile | ~4 min | which tile is wrong, and where; coverage | `make isa-regress` |
+| Lockstep | random programs on v0 and v1, same host signals | v0, row by row | seconds | any difference at all, fast | `make lockstep` |
+| Instruction-level UVM | directed and random programs on v0 and v1 | an instruction-set model, per tile | ~4 min | which tile is wrong, and where; coverage | `make isa-regress` |
 | Design-level UVM | a compiled design, 64 lane tests | 64 copies of the RTL in Verilator | ~4 min | end-to-end: compiler + tile + host port | `make regress` |
 
-Underneath all three, `tb/tile_v2_sva.sv` is bound into every v2 instance and checks how the pipeline
+Underneath all three, `tb/tile_v1_sva.sv` is bound into every v1 instance and checks how the pipeline
 behaves, not just what it computes.
 
 ## The instruction-level environment
@@ -20,17 +20,17 @@ flowchart LR
     vseq["virtual sequence<br/>(isa_vseq_base)"]
   end
   vseq -->|"same host_item"| s0["sequencer v0"]
-  vseq -->|"same host_item"| s2["sequencer v2"]
+  vseq -->|"same host_item"| s2["sequencer v1"]
   subgraph ag0["tile_agent v0"]
     s0 --> d0["driver"]
     m0["monitor"]
   end
-  subgraph ag2["tile_agent v2"]
+  subgraph ag2["tile_agent v1"]
     s2 --> d2["driver"]
     m2["monitor"]
   end
   d0 --> t0["lanesim_tile_v0_sync"]
-  d2 --> t2["lanesim_tile_v2<br/>+ tile_v2_sva"]
+  d2 --> t2["lanesim_tile_v1<br/>+ tile_v1_sva"]
   t0 --> m0
   t2 --> m2
   m0 -->|"host_obs"| sb["isa_scoreboard<br/>model per tile"]
@@ -45,12 +45,12 @@ flowchart LR
 | `tile_monitor` | | passive: reports every program write, row write, run (with clocks, `error`, `cycles`) and row read |
 | `isa_model` | | the instruction set in ~40 lines: rows, bank rule, LUT, EDGE, errors |
 | `isa_scoreboard` | | replays each tile's observations on its own model; checks every row read, the error flag and the cycle counter |
-| `isa_coverage` | | covergroups on what v2 actually ran |
+| `isa_coverage` | | covergroups on what v1 actually ran |
 | `isa_vseq_base` | | sends each operation to both tiles at once; `run_prog()` loads, runs and reads back a program |
 | `isa_prog` | `tb/isa_gen_pkg.sv` | a program and its row map; `randomize()` picks the knobs, `build()` the instructions |
 
-Why a model as well as v0: if v2 alone disagrees with the model, the pipeline is wrong. If v0 and
-v2 agree with each other but not with the model, the model (the reading of the spec) is wrong. The
+Why a model as well as v0: if v1 alone disagrees with the model, the pipeline is wrong. If v0 and
+v1 agree with each other but not with the model, the model (the reading of the spec) is wrong. The
 scoreboard reports each tile separately, so the log says which case it is.
 
 ## Random programs
@@ -98,7 +98,7 @@ Each test reports its own coverage, so single tests stay below 100% by design (o
 `isa_error_test` can reach "ran off the end"). `isa_closure_test` runs everything and must reach
 100% on all three groups.
 
-## Assertions (`tb/tile_v2_sva.sv`)
+## Assertions (`tb/tile_v1_sva.sv`)
 
 | Assertion | Checks |
 |---|---|
@@ -125,7 +125,7 @@ A testbench that passes is only worth something if it fails on a broken design. 
 | no bypass (`000`) | caught | `isa_bypass_test`: 148 mismatches; `isa_hazard_test`: 4,280 |
 
 On the design side, `make bug-demo` (a wrong accumulator, caught by its own checks in 26 lanes) and
-`make fault-demo` (one flipped bit in the compiled program, 2,151 mismatches) both run on v2.
+`make fault-demo` (one flipped bit in the compiled program, 2,151 mismatches) both run on v1.
 
 ## Running it
 
@@ -133,31 +133,31 @@ On the design side, `make bug-demo` (a wrong accumulator, caught by its own chec
 make lockstep                          # seconds; PROGS=400 SEED=3 for more
 make isa-regress                       # all instruction-level tests
 make isa-sim ISA_TEST=isa_hazard_test SEED=7
-make regress                           # 64-lane design tests on v2
+make regress                           # 64-lane design tests on v1
 make regress TILE=v0                   # the same on v0
 ```
 
-Logs go to `build/isa/logs/` and `build/acc/logs_uvm_v2/`. The UVM binaries need `z3` on PATH at
+Logs go to `build/isa/logs/` and `build/acc/logs_uvm_v1/`. The UVM binaries need `z3` on PATH at
 run time (Verilator's constraint solver); `make` adds OSS CAD Suite's `bin` to PATH, so run them
 through `make` or add it yourself.
 
-## v3
+## v2
 
-Everything above also runs on v3 (`rtl/tile.sv`), with the programs keeping v3's bank
+Everything above also runs on v2 (`rtl/tile.sv`), with the programs keeping v2's bank
 rule (source *k* of a LUT in bank *k*, `addr[2:1] == k`):
 
-| Level | v3 target | Result |
+| Level | v2 target | Result |
 |---|---|---|
-| Lockstep vs v0 | `make lockstep-v3` | ~5.9 million row reads over 5 seeds, 0 mismatches |
-| Forwarding mutants (each of 5 paths off, all off) | `make mutant-lockstep-v3` | 6 of 6 caught |
-| Instruction-level UVM | `make isa-regress-v3` | 9 of 9, closure 100% |
-| UVM with no forwarding | `make mutant-demo-v3` | 204 / 4,827 mismatches |
-| Design-level UVM | `make regress TILE=v3` (compiled with `lsc --banks 4`) | 5 of 5 |
+| Lockstep vs v0 | `make lockstep-v2` | ~5.9 million row reads over 5 seeds, 0 mismatches |
+| Forwarding mutants (each of 5 paths off, all off) | `make mutant-lockstep-v2` | 6 of 6 caught |
+| Instruction-level UVM | `make isa-regress-v2` | 9 of 9, closure 100% |
+| UVM with no forwarding | `make mutant-demo-v2` | 204 / 4,827 mismatches |
+| Design-level UVM | `make regress TILE=v2` (compiled with `lsc --banks 4`) | 5 of 5 |
 | Bank allocator | `make fuzz-banks` | 300 random netlists, 0 failures |
 
-The hand-written programs in `tb/isa_tests_pkg.sv` are bank-legal, so they run unchanged on v2 and
-v3; the read-after-write distances go to 7 (v3 forwards 1-5 and reads the RAM from 6), and
-`isa_error_test` starts with a LUT outside its bank, which v3 must flag. `tb/tile_v3_sva.sv` checks
+The hand-written programs in `tb/isa_tests_pkg.sv` are bank-legal, so they run unchanged on v1 and
+v2; the read-after-write distances go to 7 (v2 forwards 1-5 and reads the RAM from 6), and
+`isa_error_test` starts with a LUT outside its bank, which v2 must flag. `tb/tile_v2_sva.sv` checks
 the run length (N + 9 busy clocks), that a bank violation raises `error`, that `cfg_ff_base` holds
 still during a run, that the precomputed cycle count is ready at EDGE, and, from its own history of
 the last 5 writes, that no source ever needs a forwarding path that is switched off.

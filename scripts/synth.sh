@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Synthesize the tiles for an AMD 7-series FPGA with Yosys (synth_xilinx) and print what each uses.
 #
-#   scripts/synth.sh            # v0, v2, v2 with one truth-table register instead of four, v3
+#   scripts/synth.sh            # v0, v1, v1 with one truth-table register instead of four, v2
 #
 # Yosys reads the SystemVerilog through its slang plugin (part of OSS CAD Suite). These are
 # resource counts after technology mapping, not a placed-and-routed result: there is no timing
@@ -27,9 +27,9 @@ run() {   # run <name> <top> <files...> [-- <read_slang options>]
 }
 
 run v0     lanesim_tile_v0 rtl/lanesim_pkg.sv tb/ref/lanesim_tile_v0.sv &
-run v2     lanesim_tile_v2 rtl/lanesim_pkg.sv rtl/lanesim_sdp_ram.sv tb/ref/lanesim_tile_v2.sv &
-run v2_tt1 lanesim_tile_v2 rtl/lanesim_pkg.sv rtl/lanesim_sdp_ram.sv tb/ref/lanesim_tile_v2.sv -- -G TT_COPIES=1 &
-run v3     lanesim_tile_v3 rtl/lanesim_pkg.sv rtl/lanesim_sdp_ram.sv rtl/tile.sv &
+run v1     lanesim_tile_v1 rtl/lanesim_pkg.sv rtl/lanesim_sdp_ram.sv tb/ref/lanesim_tile_v1.sv &
+run v1_tt1 lanesim_tile_v1 rtl/lanesim_pkg.sv rtl/lanesim_sdp_ram.sv tb/ref/lanesim_tile_v1.sv -- -G TT_COPIES=1 &
+run v2     lanesim_tile_v2 rtl/lanesim_pkg.sv rtl/lanesim_sdp_ram.sv rtl/tile.sv &
 wait
 
 count() {   # count <stat file> <cell regex>: sum of matching cell counts
@@ -37,7 +37,7 @@ count() {   # count <stat file> <cell regex>: sum of matching cell counts
 }
 
 printf '%-8s %7s %7s %7s %9s %9s %9s\n' tile LUTs FFs LUTRAM RAMB36 RAMB18 SRL
-for name in v0 v2 v2_tt1 v3; do
+for name in v0 v1 v1_tt1 v2; do
   f="build/synth/${name}_stat.txt"
   printf '%-8s %7s %7s %7s %9s %9s %9s\n' "$name" \
     "$(count "$f" '^LUT[1-6]$')" "$(count "$f" '^FD')" "$(count "$f" '^RAM(32|64|128|256)')" \

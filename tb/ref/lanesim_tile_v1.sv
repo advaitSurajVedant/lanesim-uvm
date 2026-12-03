@@ -1,7 +1,7 @@
-// lanesim_tile_v2: the LaneSim tile as a 6-stage pipeline around block RAM.
+// lanesim_tile_v1: the LaneSim tile as a 6-stage pipeline around block RAM.
 //
 // Same instruction set as v0 (LUT, EDGE, NOP), same program format, same bank rule, so the same
-// compiled program runs on both and v0 is the reference v2 is checked against. What changed is
+// compiled program runs on both and v0 is the reference v1 is checked against. What changed is
 // the inside: every memory is a synchronous block RAM, so the work of one instruction is spread
 // over six clocks and a new instruction starts every clock.
 //
@@ -34,7 +34,7 @@
 // Host port: as v0, except that row reads are synchronous like the RAM: raise row_re with
 // row_addr, and row_rdata is valid 2 clocks later, flagged by row_rvalid. Reads and writes only
 // while idle.
-module lanesim_tile_v2
+module lanesim_tile_v1
   import lanesim_pkg::*;
 #(
   parameter int LANES      = DEFAULT_LANES,

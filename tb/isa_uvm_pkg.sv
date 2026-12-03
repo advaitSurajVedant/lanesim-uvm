@@ -1,10 +1,10 @@
 // isa_uvm_pkg: a UVM environment that checks a pipelined tile instruction by instruction.
 //
-// The tile under test is v2, or v3 in a build with +define+ISA_V3 (`make isa-regress-v3`); the
-// diagram says v2 for either. g_dut and g_banks (isa_gen_pkg) say which.
+// The tile under test is v1, or v2 in a build with +define+ISA_V2 (`make isa-regress-v2`); the
+// diagram says v1 for either. g_dut and g_banks (isa_gen_pkg) say which.
 //
 // Two tiles sit side by side, each behind its own agent: v0 (the single-cycle reference, wrapped to
-// the same host port) and v2 (the pipeline under test). A virtual sequence sends every host
+// the same host port) and v1 (the pipeline under test). A virtual sequence sends every host
 // operation to both: load a program, write rows, run, read rows back. Each agent's monitor watches
 // its tile's host port and reports what happened; the scoreboard replays those observations on an
 // instruction-set model (isa_model) and checks every row read, every error flag and every cycle
@@ -16,17 +16,17 @@
 //    |                    |   | agent v0    |--sequencer--->| driver    |--> v0 tile |
 //    v                    |   |             |               | monitor   |<--         |
 //  isa_vseq ---> isa_vsqr-|-->+-------------+               +-----------+            |
-//  (same items            |   | agent v2    |--sequencer--->| driver    |--> v2 tile |
+//  (same items            |   | agent v1    |--sequencer--->| driver    |--> v1 tile |
 //   to both)              |   |             |               | monitor   |<--         |
 //                         |   +-------------+               +-----+-----+            |
 //                         |                       host_obs        |                  |
 //                         |              +------------------------+--------+         |
 //                         |              v                                 v         |
-//                         |   isa_scoreboard (a model per tile)    isa_coverage (v2) |
+//                         |   isa_scoreboard (a model per tile)    isa_coverage (v1) |
 //                         +----------------------------------------------------------+
 //
-// Why a model and not just v0 == v2: if the model, v0 and v2 all agree, the instruction set, the
-// reference and the pipeline are right; if only v2 disagrees, the pipeline is wrong; if v0 and v2
+// Why a model and not just v0 == v1: if the model, v0 and v1 all agree, the instruction set, the
+// reference and the pipeline are right; if only v1 disagrees, the pipeline is wrong; if v0 and v1
 // agree but not with the model, the reading of the spec is wrong, and the log says which.
 package isa_uvm_pkg;
   import uvm_pkg::*;
@@ -81,7 +81,7 @@ package isa_uvm_pkg;
   class host_obs extends uvm_object;
     `uvm_object_utils(host_obs)
     obs_kind_e     kind;
-    string         tile;               // "v0" or "v2"
+    string         tile;               // "v0" or "v1"
     logic [AW-1:0] ff_base;
     int unsigned   addr;               // O_PROG_WRITE
     instr_t        word;               // O_PROG_WRITE
@@ -105,7 +105,7 @@ package isa_uvm_pkg;
     bit          bank   = 1'b0;
     bit          error  = 1'b0;
     int unsigned cycles = 0;
-    int unsigned banks  = 1;           // 4: v3's bank rule (source k in bank k), else error
+    int unsigned banks  = 1;           // 4: v2's bank rule (source k in bank k), else error
 
     function new();
       foreach (prog[i]) prog[i] = mk_op(OP_NOP);
@@ -338,7 +338,7 @@ package isa_uvm_pkg;
   class isa_scoreboard extends uvm_component;
     `uvm_component_utils(isa_scoreboard)
     uvm_tlm_analysis_fifo #(host_obs) fifo_v0;
-    uvm_tlm_analysis_fifo #(host_obs) fifo_v2;
+    uvm_tlm_analysis_fifo #(host_obs) fifo_v1;
 
     isa_model    model [string];
     int unsigned runs [string], reads [string], mismatches [string], status_bad [string];
@@ -350,7 +350,7 @@ package isa_uvm_pkg;
     function new(string name, uvm_component parent);
       super.new(name, parent);
       fifo_v0 = new("fifo_v0", this);
-      fifo_v2 = new("fifo_v2", this);
+      fifo_v1 = new("fifo_v1", this);
       foreach (bad_lane[i]) bad_lane[i] = 1'b0;
     endfunction
 
@@ -371,7 +371,7 @@ package isa_uvm_pkg;
     task run_phase(uvm_phase phase);
       fork
         forever begin host_obs o; fifo_v0.get(o); check(o); end
-        forever begin host_obs o; fifo_v2.get(o); check(o); end
+        forever begin host_obs o; fifo_v1.get(o); check(o); end
       join
     endtask
 
@@ -435,7 +435,7 @@ package isa_uvm_pkg;
   endclass
 
   // ==========================================================================================
-  // Coverage: what the programs on v2 exercised
+  // Coverage: what the programs on v1 exercised
   // ==========================================================================================
   typedef enum {SK_CONST, SK_ROW, SK_FF_CUR, SK_FF_NEXT} src_kind_e;
   typedef enum {TT_ZERO, TT_ONE, TT_COPY, TT_OTHER} tt_kind_e;
@@ -451,12 +451,12 @@ package isa_uvm_pkg;
       option.per_instance = 1;
       cp_dist: coverpoint d {
         bins none    = {0};
-        bins d1      = {1};       // v2: bypass from WB              v3: forwarded in EX
-        bins d2      = {2};       // v2: from the write before       v3: in OP
-        bins d3      = {3};       // v2: from the one before that    v3: in RD2, from WB
-        bins d4      = {4};       // v2: the first from the RAM      v3: in RD2, from WB+1
-        bins d5      = {5};       //                                 v3: in RD2, from WB+2
-        bins far     = {[6:$]};   // v3: the first from the RAM
+        bins d1      = {1};       // v1: bypass from WB              v2: forwarded in EX
+        bins d2      = {2};       // v1: from the write before       v2: in OP
+        bins d3      = {3};       // v1: from the one before that    v2: in RD2, from WB
+        bins d4      = {4};       // v1: the first from the RAM      v2: in RD2, from WB+1
+        bins d5      = {5};       //                                 v2: in RD2, from WB+2
+        bins far     = {[6:$]};   // v2: the first from the RAM
       }
       cp_slot: coverpoint slot { bins s[] = {[0:3]}; }
       cp_prio: coverpoint prio { bins single = {0}; bins youngest_wins = {1}; }
@@ -546,7 +546,7 @@ package isa_uvm_pkg;
     endfunction
 
     // The source's latest writer is d slots back and another write to the same row is also
-    // within forwarding reach (3 slots on v2, 5 on v3): the tile must pick the younger one.
+    // within forwarding reach (3 slots on v1, 5 on v2): the tile must pick the younger one.
     function bit older_writer_in_flight(const ref instr_t words[$], int j, int d, row_t s);
       int window = (g_banks == 4) ? 5 : 3;     // how far back forwarding reaches
       if (d == 0 || d >= window) return 1'b0;
@@ -571,7 +571,7 @@ package isa_uvm_pkg;
   // ==========================================================================================
   class isa_vsqr extends uvm_sequencer;
     `uvm_component_utils(isa_vsqr)
-    tile_sequencer sqr_v0, sqr_v2;
+    tile_sequencer sqr_v0, sqr_v1;
     isa_scoreboard sb;
     function new(string name, uvm_component parent);
       super.new(name, parent);
@@ -580,7 +580,7 @@ package isa_uvm_pkg;
 
   class isa_env extends uvm_env;
     `uvm_component_utils(isa_env)
-    tile_agent     ag_v0, ag_v2;
+    tile_agent     ag_v0, ag_v1;
     isa_scoreboard sb;
     isa_coverage   cov;
     isa_vsqr       vsqr;
@@ -591,7 +591,7 @@ package isa_uvm_pkg;
 
     function void build_phase(uvm_phase phase);
       ag_v0 = tile_agent::type_id::create("ag_v0", this);
-      ag_v2 = tile_agent::type_id::create("ag_v2", this);
+      ag_v1 = tile_agent::type_id::create("ag_v1", this);
       sb    = isa_scoreboard::type_id::create("sb", this);
       cov   = isa_coverage::type_id::create("cov", this);
       vsqr  = isa_vsqr::type_id::create("vsqr", this);
@@ -599,10 +599,10 @@ package isa_uvm_pkg;
 
     function void connect_phase(uvm_phase phase);
       ag_v0.mon.ap.connect(sb.fifo_v0.analysis_export);
-      ag_v2.mon.ap.connect(sb.fifo_v2.analysis_export);
-      ag_v2.mon.ap.connect(cov.analysis_export);
+      ag_v1.mon.ap.connect(sb.fifo_v1.analysis_export);
+      ag_v1.mon.ap.connect(cov.analysis_export);
       vsqr.sqr_v0 = ag_v0.sqr;
-      vsqr.sqr_v2 = ag_v2.sqr;
+      vsqr.sqr_v1 = ag_v1.sqr;
       vsqr.sb     = sb;
     endfunction
   endclass
@@ -641,7 +641,7 @@ package isa_uvm_pkg;
       s2.it = it;
       fork
         s0.start(p_sequencer.sqr_v0);
-        s2.start(p_sequencer.sqr_v2);
+        s2.start(p_sequencer.sqr_v1);
       join
     endtask
 
