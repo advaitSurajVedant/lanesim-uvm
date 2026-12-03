@@ -50,7 +50,7 @@ smoke: $(BUILD)/prog.hex ## run the accumulator on the tile for 20 cycles x 64 l
 # ---- v2 against v0, no UVM: random programs, every row compared after every run ---------------
 V2_RTL    := rtl/lanesim_pkg.sv rtl/lanesim_sdp_ram.sv tb/ref/lanesim_tile_v0.sv rtl/tile.sv \
              tb/lanesim_tile_v0_sync.sv
-LOCK_SRCS := $(V2_RTL) tb/isa_gen_pkg.sv tb/v2_lockstep_tb.sv
+LOCK_SRCS := $(V2_RTL) tb/tile_v2_sva.sv tb/isa_gen_pkg.sv tb/v2_lockstep_tb.sv
 PROGS     ?= 200
 
 .PHONY: lockstep mutant-lockstep
