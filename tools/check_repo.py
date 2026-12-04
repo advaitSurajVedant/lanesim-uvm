@@ -87,7 +87,8 @@ def main():
         if md.name == 'TEMPLATE.md' or 'templates' in md.parts:
             continue                                  # a template's links are filled in later
         text = md.read_text()
-        for target in LINK.findall(text):
+        prose = re.sub(r'```.*?```|`[^`\n]*`', '', text, flags=re.S)   # examples in code are not links
+        for target in LINK.findall(prose):
             if re.match(r'[a-z]+:', target) or target.startswith('#'):
                 continue
             is_image = target.lower().endswith(('.svg', '.png', '.jpg'))

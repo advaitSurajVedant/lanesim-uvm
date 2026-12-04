@@ -1,0 +1,32 @@
+# What goes into PART and what comes out. Drawn by tools/draw.py.
+grid = [186, 100]
+pad  = [16, 16]
+
+[[block]]
+id    = "from"
+at    = [0, 0]
+kind  = "external"
+title = "source"
+
+[[block]]
+id    = "part"
+at    = [1.6, 0]
+kind  = "logic"
+title = "PART"
+state = "planned"
+
+[[block]]
+id    = "to"
+at    = [3.2, 0]
+kind  = "external"
+title = "destination"
+
+[[arrow]]
+from  = "from"
+to    = "part"
+label = "input"
+
+[[arrow]]
+from  = "part"
+to    = "to"
+label = "output"

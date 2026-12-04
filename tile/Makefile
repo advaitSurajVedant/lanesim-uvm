@@ -132,6 +132,13 @@ fault-demo: $(UVM_BIN) ## flip one truth-table bit in the program and show the s
 	@$(PYTHON) ../tools/regress.py --expect-mismatch --bin $(UVM_BIN) --prog $(BUILD)/prog_fault.hex \
 	  --logs $(BUILD)/logs_fault acc_mixed_test
 
+# ---- Static checks: no simulation --------------------------------------------------------------
+# Signals only tile_sva reads, and package constants only the testbench uses, are not reported.
+.PHONY: lint
+lint: ## Verilator lint of the RTL
+	@$(VERILATOR) --lint-only -Wall -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM --top-module tile $(RTL) \
+	  && echo "lint: clean"
+
 # ---- Synthesis: resource counts for an AMD 7-series FPGA ---------------------------------------
 .PHONY: synth depth
 synth: ## synthesize the tile with Yosys (synth_xilinx) and print what it uses

@@ -9,6 +9,8 @@ binary as an argument). A script that knows one part's details stays in that par
 | `regress.py` | Runs UVM tests on a built testbench and prints one line per test: pass or fail, mismatches, assertion errors, coverage. | simulator binary, test names | table on stdout, one log per test |
 | `synth.sh` | Synthesizes one module for an AMD 7-series FPGA with Yosys and counts LUTs, flip-flops and block RAMs. No timing. | top module, `.f` file list | one line on stdout, `<top>_stat.txt` |
 | `draw.py` | Draws a block diagram from a short text description, always in the same colors. `--all` redraws every figure in the repository. | `docs/img/<name>.toml` | `docs/img/<name>.svg` |
+| `new_part.py` | Creates the folder of a new part from `templates/`: specification, test plan, interface diagram, RTL file list. | part name | `<part>/` |
+| `check_repo.py` | Checks the layout rules: every part has a specification and a test plan, file lists match the files, every figure has its source, links resolve, no old names. Reads files only. | nothing | list of problems |
 | `depth.py` | Counts gates on the longest path into every register (unit delay). Shows where the critical paths of a pipeline are. Not timing. | top module, `.f` file list, optional RAM stub | table on stdout, `depth.json` |
 
 Each part's `Makefile` calls these, so the usual way to run them is `make regress`, `make synth`
