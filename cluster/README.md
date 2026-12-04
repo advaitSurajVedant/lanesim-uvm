@@ -2,8 +2,10 @@
 
 **Several [tiles](../tile/README.md) that run one design together, and the exchange that copies rows between them.**
 
-**State: RTL and row-level UVM. The 8 row-level tests pass with 2 and with 3 tiles.** The test
-plan is in [uvm/README.md](uvm/README.md).
+**State: RTL and UVM testbench. 8 of 8 row-level tests pass with 2 and with 3 tiles, coverage
+100%. The accumulator split over 2 and over 3 tiles passes 5 of 5 design-level tests. Synthesized
+without the tiles, not placed and routed.** The test plan and results are in
+[uvm/README.md](uvm/README.md).
 
 ## Why
 
@@ -143,12 +145,51 @@ So reads run 3 clocks ahead of writes. A read slot waits while the write in that
 its tile. After the last entry an end marker takes one read slot and passes the same 3 stages;
 when it leaves, every write is done and `done` pulses.
 
+## Numbers
+
+All on 2026-12-04. The design is the tile's accumulator test design, `acc_checked` (38
+instructions on one tile).
+
+| | Value | From |
+|---|---|---|
+| Clocks per simulated cycle, one tile | 48 running + 24 host I/O = 72 | `make perf` in `../tile` (counted by the UVM driver) |
+| Clocks per simulated cycle, split over 2 tiles (`acc2`) | 51 running + 37 host I/O = 88 | `make perf SPLIT=2` |
+| Clocks per simulated cycle, split over 3 tiles (`acc3`) | 59 running + 37 host I/O = 96 | `make perf SPLIT=3` |
+| LUTs, cluster without its tiles, 2 tiles | 286 (+ 15 SRL) | `make synth` (Yosys `synth_xilinx`, AMD 7 series; each tile a black box with its ports) |
+| Flip-flops, same | 234 | `make synth` |
+| Block RAM, same | 1 RAMB36 (the exchange table) | `make synth` |
+| Longest path between registers, 2 tiles included | 20 gates | `make depth` (unit delay per gate, not timing) |
+
+The running clocks follow L + 9 + X + S + 5, plus 1 clock for the driver to see `done`:
+20 + 9 + 15 + 1 + 5 + 1 = 51, and 16 + 9 + 26 + 2 + 5 + 1 = 59. A design this small is slower
+split than on one tile: the exchange adds X + S + 5 clocks and the host writes every input to
+each tile that reads it (12 row writes instead of 6). A split pays off only for a design that
+does not fit one tile.
+
+The 20-gate path runs from the exchange's pipeline registers through the row port mux into the
+tile's host row address (16 gates inside the tile itself). The tile alone has 6 gates between
+registers, from its own host port 16. The table read is 18 gates (`u_xchg.u_table`).
+
+## Run it
+
+```bash
+make lint                 # Verilator lint with 1, 2, 3 and 16 tiles
+make regress              # UVM: row-level tests (TILES=3), then acc split over 2 and 3 tiles
+make mutants              # planted RTL bugs and a changed exchange entry; every one must be caught
+make split SPLIT=2        # only the compiler's split, into build/acc2/
+make perf SPLIT=3         # clocks per simulated cycle
+make synth                # LUTs, flip-flops, block RAM without the tiles
+make depth                # gates on the longest path into every register
+make help                 # every target
+```
+
 ## Limits
 
 - **Flip-flops only.** A signal that is not a flip-flop cannot cross. The compiler computes it
   on every tile that needs it.
 - **One row per clock.** The exchange copies one row per clock for the whole cluster.
 - **The table rules are not checked in hardware.**
+- **Not placed and routed.** No clock frequency yet.
 
 ## Decisions
 
@@ -165,8 +206,8 @@ when it leaves, every write is done and `done` pulses.
 
 - [x] 0. Decisions and specification
 - [x] 1. RTL and a smoke test with 2 tiles
-- [ ] 2. The compiler splits a design over tiles
+- [x] 2. The compiler splits a design over tiles
 - [x] 3. UVM: random programs and exchange tables against a model
-- [ ] 4. UVM: a split design against its own RTL
-- [ ] 5. Coverage closure, planted bugs caught
-- [ ] 6. Measurements written into this page
+- [x] 4. UVM: a split design against its own RTL
+- [x] 5. Coverage closure, planted bugs caught
+- [x] 6. Measurements written into this page
