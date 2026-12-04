@@ -2,7 +2,7 @@
 class lanes_driver extends uvm_driver #(cycle_item);
   `uvm_component_utils(lanes_driver)
   lanes_cfg            cfg;
-  virtual lanesim_if   t;
+  virtual tile_if   t;
   virtual ref_lanes_if r;
 
   // Tile clocks spent per simulated cycle: running the program, and in total with host I/O.

@@ -2,7 +2,7 @@ class tile_monitor extends uvm_monitor;
   `uvm_component_utils(tile_monitor)
   uvm_analysis_port #(host_obs) ap;
   tile_agent_cfg     cfg;
-  virtual lanesim_if t;
+  virtual tile_if t;
 
   function new(string name, uvm_component parent);
     super.new(name, parent);
@@ -18,7 +18,6 @@ class tile_monitor extends uvm_monitor;
   function host_obs make(obs_kind_e kind);
     host_obs o = host_obs::type_id::create("obs");
     o.kind    = kind;
-    o.tile    = cfg.tile;
     o.ff_base = t.ff_base;
     return o;
   endfunction
@@ -44,7 +43,7 @@ class tile_monitor extends uvm_monitor;
       end
       if (t.row_rvalid === 1'b1) begin
         host_obs o = make(O_ROW_READ);
-        if (pending.size() == 0) `uvm_error("MON", {cfg.tile, ": row_rvalid with no read outstanding"})
+        if (pending.size() == 0) `uvm_error("MON", "row_rvalid with no read outstanding")
         else begin
           o.field = pending.pop_front();
           o.value = t.row_rdata;

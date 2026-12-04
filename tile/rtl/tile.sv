@@ -1,10 +1,9 @@
-// lanesim_tile_v2: the LaneSim tile as a 10-stage pipeline with banked state memory.
+// tile: the LaneSim tile, a 10-stage pipeline with banked state memory.
 //
-// v1 keeps 4 full copies of the state memory so that the 4 sources of a LUT can be read in the
-// same clock. v2 keeps ONE copy, split into 4 banks of 256 rows, and source k of a LUT must come
-// from bank k. Each bank has one read port and one write port, so the 4 reads of an instruction
-// still happen in the same clock, one per bank, and the tile still issues one instruction per
-// clock. State memory: 4 x 256 x 64 bits, a quarter of v1's 4 x 1,024 x 64.
+// The state memory is one copy of the rows, split into 4 banks of 256 rows, and source k of a
+// LUT must come from bank k. Each bank has one read port and one write port, so the 4 reads of
+// an instruction happen in the same clock, one per bank, and the tile issues one instruction per
+// clock. State memory: 4 x 256 x 64 bits.
 //
 // Why not one RAM read 4 times instead (one source per stage, RD0..RD3)? Because the pipeline
 // holds 4 instructions in those 4 stages at once: in every clock one of them reads its src0,
@@ -17,7 +16,7 @@
 //     offset = {phys[9:3], phys[0]}           (8 bits, 256 rows per bank)
 // so the two rows of a flip-flop pair (2k, 2k+1, differing only in bit 0) are in the same bank,
 // and the bank rule (which only flips bit 0) never moves a row to another bank. The instruction
-// set does not change; a program is legal on v2 if every LUT's source k has addr[2:1] == k, and
+// set does not change; a program is legal if every LUT's source k has addr[2:1] == k, and
 // the compiler arranges that (lsc --banks 4). Rows 0-7 are 4 pairs of constants, 0 and 1, one
 // pair per bank, so an unused source can always read a constant from its own bank. A LUT that
 // breaks the rule sets `error` (its result is then undefined). The destination may be any bank.
@@ -66,12 +65,12 @@
 // FWD has one bit per forwarding path (bit 0: d = 1, ..., bit 4: d = 5) so the testbench can
 // remove each path on its own and check that it notices.
 //
-// EDGE. As in v1, EDGE flows down to WB; then the bank flips, done pulses and the tile goes idle.
+// EDGE. EDGE flows down to WB; then the bank flips, done pulses and the tile goes idle.
 // N instructions keep the tile busy N + 9 clocks (start to done: N + 10).
 //
-// Host port: the same as v1 (row reads answer 2 clocks after row_re, flagged by row_rvalid).
-module lanesim_tile_v2
-  import lanesim_pkg::*;
+// Host port: row reads answer 2 clocks after row_re, flagged by row_rvalid.
+module tile
+  import tile_pkg::*;
 #(
   parameter int LANES      = DEFAULT_LANES,
   parameter int PROG_DEPTH = 1024,
@@ -117,7 +116,7 @@ module lanesim_tile_v2
     return {p[AW-1:3], p[0]};
   endfunction
 
-  // The bank rule (lanesim_pkg::phys_row) in two halves, one per stage. Part 1 compares a row's
+  // The bank rule (tile_pkg::phys_row) in two halves, one per stage. Part 1 compares a row's
   // address with ff_base, the upper and lower 5 bits separately; part 2 combines the halves into
   // "this is a flip-flop row" and flips addr[0] if the bank says so. ff_base does not change
   // during a run, so part 1 is a table lookup: for each value v of a 5-bit half, the tables hold
@@ -153,7 +152,7 @@ module lanesim_tile_v2
   instr_t         if2_ir;                        // program SRAM output register
   logic           if2_lut, if2_edge, if2_known, kill;
 
-  lanesim_sdp_ram #(.WIDTH(IW), .DEPTH(PROG_DEPTH), .OUT_REG(1'b1)) u_prog (
+  tile_sdp_ram #(.WIDTH(IW), .DEPTH(PROG_DEPTH), .OUT_REG(1'b1)) u_prog (
     .clk  (clk),
     .we   (prog_we && !busy),
     .waddr(prog_addr),
@@ -265,7 +264,7 @@ module lanesim_tile_v2
       end
     end
 
-    lanesim_sdp_ram #(.WIDTH(LANES), .DEPTH(1 << BAW), .OUT_REG(1'b1)) u_bank (
+    tile_sdp_ram #(.WIDTH(LANES), .DEPTH(1 << BAW), .OUT_REG(1'b1)) u_bank (
       .clk  (clk),
       .we   (we),
       .waddr(waddr),
@@ -351,7 +350,8 @@ module lanesim_tile_v2
     wb2_y    <= wb1_y;
   end
 
-  // The truth table into EX as TT_COPIES registers (see v1), kept apart in synthesis.
+  // The truth table into EX as TT_COPIES registers, kept apart in synthesis: each copy drives
+  // LANES / TT_COPIES lanes, so no one register fans out to all the 16-to-1 muxes.
   for (genvar c = 0; c < TT_COPIES; c++) begin : g_tt
     (* keep = "true", dont_touch = "true", equivalent_register_removal = "no" *) logic [15:0] q;
     always_ff @(posedge clk) q <= op_tt;

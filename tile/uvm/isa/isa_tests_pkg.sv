@@ -1,22 +1,21 @@
-// isa_tests_pkg: the instruction-level UVM tests for the v1 and v2 tiles.
+// isa_tests_pkg: the instruction-level UVM tests for the tile. uvm/README.md is the test plan.
 //
-// Every hand-written program keeps v2's bank rule (source k of a LUT reads a row in bank k,
-// addr[2:1] == k), so the same tests run on both; v1 simply has no such rule. The random tests
-// keep it when g_banks = 4.
+// Every program keeps the tile's bank rule (source k of a LUT reads a row in bank k,
+// addr[2:1] == k), except the one in isa_error_test that breaks it on purpose.
 //
 //   test               what it runs                                        what it is for
 //   -----------------  --------------------------------------------------  ------------------------------
 //   isa_smoke_test     one short hand-written program, 3 runs              the environment works
-//   isa_bypass_test    every read-after-write distance 1..7 on every        each bypass path, by itself,
+//   isa_bypass_test    every read-after-write distance 1..7 on every        each forwarding path, by itself,
 //                      source slot, NOP and LUT gaps, priority, chains,     and the corner cases around it
 //                      flip-flop banks, EDGE right behind a write
 //   isa_short_test     programs shorter than the pipeline: EDGE only,       fetch stop, squash, drain
 //                      NOP + EDGE, 2..6 instructions
 //   isa_random_test    random programs, mixed knobs                        everything, a little
-//   isa_hazard_test    random, most sources read a result 1..5 slots old   the bypass under load
+//   isa_hazard_test    random, most sources read a result 1..7 slots old   forwarding under load
 //   isa_ff_test        random, many flip-flop writes, 12 runs each         bank flips across runs
 //   isa_host_test      every row written and read back, both banks          the host port and bank rule
-//   isa_error_test     a LUT that breaks the bank rule (v2); unknown        error flag, stopping at the end
+//   isa_error_test     a LUT that breaks the bank rule; unknown             error flag, stopping at the end
 //                      opcode; a program with no EDGE
 //   isa_closure_test   all of the above in one simulation                  coverage in one place: must
 //                                                                          reach 100% of every covergroup
@@ -25,13 +24,13 @@
 package isa_tests_pkg;
   import uvm_pkg::*;
   `include "uvm_macros.svh"
-  import lanesim_pkg::*;
+  import tile_pkg::*;
   import isa_gen_pkg::*;
   import isa_uvm_pkg::*;
 
   `include "uvm/isa/tests/isa_base_test.sv"
 
-  // A program with a small fixed row map, the same on v1 and v2:
+  // A program with a small fixed row map:
   //   rows 0-7     constants: row 2b is 0, row 2b+1 is 1, in bank b
   //   rows 8-15    8 inputs, 2 per bank: in_row(b, i) is input i of bank b
   //   rows 16-47   comb rows, 8 per bank: comb(b, i)
@@ -40,7 +39,6 @@ package isa_tests_pkg;
   function automatic isa_prog small_prog(string name);
     isa_prog p = new();
     p.name    = name;
-    p.banks   = 4;
     p.ff_base = 48;
     p.n_ff    = 4;
     p.n_in    = 8;

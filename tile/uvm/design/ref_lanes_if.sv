@@ -1,6 +1,6 @@
 // ref_lanes_if: LANES copies of the original RTL running in this simulator, one per lane.
 interface ref_lanes_if (input logic clk);
-  import lanesim_pkg::*;
+  import tile_pkg::*;
   import design_map_pkg::*;
 
   localparam int LANES = DEFAULT_LANES;

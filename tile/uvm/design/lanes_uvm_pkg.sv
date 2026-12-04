@@ -1,4 +1,4 @@
-// lanes_uvm_pkg: a UVM environment that runs 64 tests at once on a LaneSim tile.
+// lanes_uvm_pkg: a UVM environment that runs 64 tests at once on the tile.
 //
 // Each lane of the tile runs its own test: a lane_stim object picks that lane's inputs every
 // simulated cycle. The same inputs also drive 64 copies of the original RTL in this simulator
@@ -7,7 +7,7 @@
 //   2. every output named fail* is 0                          -> the design's own checks hold
 //
 //            +-----------+   cycle_item   +--------------+   host port   +-----------------+
-//   test --> | batch_seq | -------------> | lanes_driver | ------------> | tile (v1 or v0) |
+//   test --> | batch_seq | -------------> | lanes_driver | ------------> |      tile       |
 //            +-----------+   (64 lanes)   +--------------+               +-----------------+
 //                                                |  same inputs                  | tile_monitor
 //                                                v                               v
@@ -21,7 +21,7 @@
 package lanes_uvm_pkg;
   import uvm_pkg::*;
   `include "uvm_macros.svh"
-  import lanesim_pkg::*;
+  import tile_pkg::*;
   import design_map_pkg::*;
 
   localparam int LANES = DEFAULT_LANES;

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Count logic levels between registers in v1 and v2, as a first look at clock speed on an ASIC.
+"""Count logic levels between registers in the tile, as a first look at clock speed on an ASIC.
 
     python3 scripts/depth.py            (or: make depth)
 
-Yosys maps each tile to simple 2-input gates and 2:1 muxes (its own techmap, which builds adders
+Yosys maps the tile to simple 2-input gates and 2:1 muxes (its own techmap, which builds adders
 and comparators as log-depth trees; abc would turn them back into ripple chains), with the RAMs
 replaced by scripts/depth/sram_stub.sv. Then, for every flip-flop, this script finds the most gates
 on any path into it (unit delay: every gate counts 1, an inverter 0, wires 0) and reports the worst
@@ -13,7 +13,7 @@ registered too.
 
 This is NOT timing. Real gates differ in delay, wires and fan-out add delay, and the SRAM's access
 time is not a number of gates; a path that starts at an SRAM array output with no output register
-is reported as "SRAM + n". It does show where each pipeline's critical paths are and how long they
+is reported as "SRAM + n". It does show where the pipeline's critical paths are and how long they
 are relative to each other, which is the question the stage split is meant to answer.
 """
 import json
@@ -26,15 +26,14 @@ from collections import defaultdict
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'build', 'depth')
 TILES = {
-    'v1': ('lanesim_tile_v1', 'uvm/ref/lanesim_tile_v1.sv'),
-    'v2': ('lanesim_tile_v2', 'rtl/tile.sv'),
+    'tile': ('tile', 'rtl/tile.sv'),
 }
 
 
 def synth(name, top, rtl):
     os.makedirs(OUT, exist_ok=True)
     js = os.path.join(OUT, f'{name}.json')
-    files = f'rtl/lanesim_pkg.sv scripts/depth/sram_stub.sv {rtl}'
+    files = f'rtl/tile_pkg.sv scripts/depth/sram_stub.sv {rtl}'
     script = (f'read_slang {files} --top {top}; hierarchy -top {top}; proc; flatten; '
               f'synth -top {top} -noabc; opt_clean; write_json {js}')
     r = subprocess.run(['yosys', '-q', '-m', 'slang', '-p', script], cwd=ROOT,

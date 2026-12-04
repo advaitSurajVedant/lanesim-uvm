@@ -9,12 +9,12 @@ class isa_coverage extends uvm_subscriber #(host_obs);
     option.per_instance = 1;
     cp_dist: coverpoint d {
       bins none    = {0};
-      bins d1      = {1};       // v1: bypass from WB              v2: forwarded in EX
-      bins d2      = {2};       // v1: from the write before       v2: in OP
-      bins d3      = {3};       // v1: from the one before that    v2: in RD2, from WB
-      bins d4      = {4};       // v1: the first from the RAM      v2: in RD2, from WB+1
-      bins d5      = {5};       //                                 v2: in RD2, from WB+2
-      bins far     = {[6:$]};   // v2: the first from the RAM
+      bins d1      = {1};       // forwarded in EX
+      bins d2      = {2};       // forwarded in OP
+      bins d3      = {3};       // forwarded in RD2, from WB
+      bins d4      = {4};       // forwarded in RD2, from the write before WB
+      bins d5      = {5};       // forwarded in RD2, from the write before that
+      bins far     = {[6:$]};   // read from the state memory
     }
     cp_slot: coverpoint slot { bins s[] = {[0:3]}; }
     cp_prio: coverpoint prio { bins single = {0}; bins youngest_wins = {1}; }
@@ -104,9 +104,9 @@ class isa_coverage extends uvm_subscriber #(host_obs);
   endfunction
 
   // The source's latest writer is d slots back and another write to the same row is also
-  // within forwarding reach (3 slots on v1, 5 on v2): the tile must pick the younger one.
+  // within forwarding reach (5 slots): the tile must pick the younger one.
   function bit older_writer_in_flight(const ref instr_t words[$], int j, int d, row_t s);
-    int window = (g_banks == 4) ? 5 : 3;     // how far back forwarding reaches
+    int window = 5;                          // how far back forwarding reaches
     if (d == 0 || d >= window) return 1'b0;
     for (int i = j - d - 1; i >= 0 && i >= j - window; i--)
       if (words[i].op == OP_LUT && words[i].dst == s) return 1'b1;
@@ -115,7 +115,7 @@ class isa_coverage extends uvm_subscriber #(host_obs);
 
   function void report_phase(uvm_phase phase);
     `uvm_info("COVERAGE", $sformatf({"\n",
-      "  read-after-write (distance x source slot, bypass priority)  %5.1f%%\n",
+      "  read-after-write (distance x source slot, forwarding priority)  %5.1f%%\n",
       "  instructions (opcode, source kind, destination, table)      %5.1f%%\n",
       "  runs (bank x length, how the run ended, error)              %5.1f%%\n",
       "  coverage          %0.1f%%   over %0d runs"},

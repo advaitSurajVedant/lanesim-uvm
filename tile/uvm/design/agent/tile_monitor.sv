@@ -2,7 +2,7 @@
 class tile_monitor extends uvm_monitor;
   `uvm_component_utils(tile_monitor)
   uvm_analysis_port #(cycle_result) ap;
-  virtual lanesim_if t;
+  virtual tile_if t;
 
   function new(string name, uvm_component parent);
     super.new(name, parent);

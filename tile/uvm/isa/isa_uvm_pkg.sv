@@ -1,37 +1,29 @@
-// isa_uvm_pkg: a UVM environment that checks a pipelined tile instruction by instruction.
+// isa_uvm_pkg: a UVM environment that checks the tile instruction by instruction.
 //
-// The tile under test is v1, or v2 in a build with +define+ISA_V2 (`make isa-regress-v2`); the
-// diagram says v1 for either. g_dut and g_banks (isa_gen_pkg) say which.
+// A virtual sequence sends host operations to the tile through one agent: load a program, write
+// rows, run, read rows back. The agent's monitor watches the host port and reports what happened;
+// the scoreboard replays those observations on an instruction-set model (isa_model) and checks
+// every row read, every error flag and every cycle count.
 //
-// Two tiles sit side by side, each behind its own agent: v0 (the single-cycle reference, wrapped to
-// the same host port) and v1 (the pipeline under test). A virtual sequence sends every host
-// operation to both: load a program, write rows, run, read rows back. Each agent's monitor watches
-// its tile's host port and reports what happened; the scoreboard replays those observations on an
-// instruction-set model (isa_model) and checks every row read, every error flag and every cycle
-// count, separately for each tile.
+//                         +-----------------------------------------------------------+
+//                         | isa_env                                                   |
+//   test                  |   +-------------+   host_item   +-----------+             |
+//    |                    |   | tile_agent  |--sequencer--->| driver    |--> tile     |
+//    v                    |   |             |               | monitor   |<-- (tile_if)|
+//  isa_vseq ---> isa_vsqr-|-->+-------------+               +-----+-----+             |
+//                         |                       host_obs        |                   |
+//                         |              +------------------------+--------+          |
+//                         |              v                                 v          |
+//                         |   isa_scoreboard (isa_model)             isa_coverage     |
+//                         +-----------------------------------------------------------+
 //
-//                         +----------------------------------------------------------+
-//                         | isa_env                                                  |
-//   test                  |   +-------------+   host_item   +-----------+            |
-//    |                    |   | agent v0    |--sequencer--->| driver    |--> v0 tile |
-//    v                    |   |             |               | monitor   |<--         |
-//  isa_vseq ---> isa_vsqr-|-->+-------------+               +-----------+            |
-//  (same items            |   | agent v1    |--sequencer--->| driver    |--> v1 tile |
-//   to both)              |   |             |               | monitor   |<--         |
-//                         |   +-------------+               +-----+-----+            |
-//                         |                       host_obs        |                  |
-//                         |              +------------------------+--------+         |
-//                         |              v                                 v         |
-//                         |   isa_scoreboard (a model per tile)    isa_coverage (v1) |
-//                         +----------------------------------------------------------+
-//
-// Why a model and not just v0 == v1: if the model, v0 and v1 all agree, the instruction set, the
-// reference and the pipeline are right; if only v1 disagrees, the pipeline is wrong; if v0 and v1
-// agree but not with the model, the reading of the spec is wrong, and the log says which.
+// The model is written from the instruction set alone (tile/README.md) and knows nothing about
+// the pipeline: no stages, no forwarding, no banks of memory. A row that differs from the model
+// is a tile bug or a wrong reading of the spec, and the log says which program and run.
 package isa_uvm_pkg;
   import uvm_pkg::*;
   `include "uvm_macros.svh"
-  import lanesim_pkg::*;
+  import tile_pkg::*;
   import isa_gen_pkg::*;
 
   localparam int LANES      = DEFAULT_LANES;

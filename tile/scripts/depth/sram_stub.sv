@@ -1,11 +1,11 @@
-// A stand-in for lanesim_sdp_ram, for counting logic levels only (scripts/depth.py). Not a RAM.
+// A stand-in for tile_sdp_ram, for counting logic levels only (scripts/depth.py). Not a RAM.
 //
 // An SRAM macro registers its address and data at the clock edge and its array drives the output
 // some time later (its access time). Here the inputs go into registers (so a path into the RAM
 // ends there) and the output comes out of a register named sram_array_q, which depth.py treats as
 // "the SRAM's access time": a path starting there is reported as SRAM + n levels. With OUT_REG the
 // output passes one more, ordinary register (the macro's output register), as in the real RAM.
-module lanesim_sdp_ram #(
+module tile_sdp_ram #(
   parameter int WIDTH   = 64,
   parameter int DEPTH   = 1024,
   parameter bit OUT_REG = 1'b1

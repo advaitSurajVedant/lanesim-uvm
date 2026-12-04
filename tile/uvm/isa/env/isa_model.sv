@@ -1,11 +1,10 @@
-// The instruction-set model: what any LaneSim tile must do, written as plainly as possible
+// The instruction-set model: what the tile must do, written as plainly as possible
 class isa_model;
   instr_t      prog [PROG_DEPTH];
   row_val_t    rows [ROWS];
   bit          bank   = 1'b0;
   bit          error  = 1'b0;
   int unsigned cycles = 0;
-  int unsigned banks  = 1;           // 4: v2's bank rule (source k in bank k), else error
 
   function new();
     foreach (prog[i]) prog[i] = mk_op(OP_NOP);
@@ -23,8 +22,9 @@ class isa_model;
       case (w.op)
         OP_LUT: begin
           row_val_t a0, a1, a2, a3, y;
-          if (banks == 4 && (w.src0.addr[2:1] != 2'd0 || w.src1.addr[2:1] != 2'd1 ||
-                             w.src2.addr[2:1] != 2'd2 || w.src3.addr[2:1] != 2'd3)) begin
+          // the bank rule: source k must be a row of bank k
+          if (w.src0.addr[2:1] != 2'd0 || w.src1.addr[2:1] != 2'd1 ||
+              w.src2.addr[2:1] != 2'd2 || w.src3.addr[2:1] != 2'd3) begin
             error = 1'b1;                    // the result is undefined: the row becomes x
             rows[phys(w.dst, ff_base)] = 'x;
             continue;

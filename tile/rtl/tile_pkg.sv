@@ -1,4 +1,4 @@
-// lanesim_pkg: the instruction format shared by the tile, the testbench and the compiler.
+// tile_pkg: the instruction format shared by the tile, the testbench and the compiler.
 //
 // One instruction = 75 bits:
 //
@@ -14,7 +14,7 @@
 // (addr >= ff_base), which come in pairs: nb = 0 means "the flip-flop's current value", nb = 1
 // means "its next value". EDGE swaps the two, so the clock edge needs no copying.
 // docs/isa.md walks through an example.
-package lanesim_pkg;
+package tile_pkg;
 
   localparam int AW    = 10;            // row address bits: 1,024 rows per tile
   localparam int ROWS  = 1 << AW;

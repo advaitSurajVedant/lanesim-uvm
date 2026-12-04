@@ -1,4 +1,4 @@
-// lanesim_sdp_ram: a simple dual-port block RAM, written the way FPGA tools infer one.
+// tile_sdp_ram: a simple dual-port block RAM, written the way FPGA tools infer one.
 //
 // One write port and one read port, both on clk. The read is synchronous: the address is taken
 // on a clock edge and the data appears after it. With OUT_REG = 1 the data passes through the
@@ -6,11 +6,11 @@
 // clock of latency and takes the slow clock-to-out of the RAM array off the next stage's path.
 //
 // Read-during-write to the same address on the same edge returns the OLD data ("read first").
-// The v1 tile relies on exactly that, and its bypass covers the gap.
+// The tile relies on exactly that, and its forwarding covers the gap.
 //
 //   latency, OUT_REG = 0:  raddr on edge n  -> rdata valid after edge n
 //   latency, OUT_REG = 1:  raddr on edge n  -> rdata valid after edge n + 1
-module lanesim_sdp_ram #(
+module tile_sdp_ram #(
   parameter int WIDTH   = 64,
   parameter int DEPTH   = 1024,
   parameter bit OUT_REG = 1'b1

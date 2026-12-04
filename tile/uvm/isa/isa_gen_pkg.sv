@@ -1,34 +1,26 @@
-// isa_gen_pkg: random and hand-written tile programs, for checking v1 against v0 instruction by
-// instruction.
+// isa_gen_pkg: random and hand-written tile programs for the instruction-level tests.
 //
-// A compiled design only exercises the patterns its compiler happens to produce (acc_checked never
-// reads a result less than 5 slots after writing it, so it never needs the bypass). The programs
-// here are made to hit what the pipeline has to get right: reads 1, 2, 3 and 4 slots after a
-// write, from every source slot, flip-flop pairs on both banks, NOPs in between, rows written twice,
-// programs with no EDGE, unknown opcodes.
+// A compiled design only exercises the patterns its compiler happens to produce. The programs
+// here are made to hit what the tile has to get right: reads 1 to 7 slots after a write, from
+// every source slot, flip-flop pairs on both banks, NOPs in between, rows written twice, programs
+// with no EDGE, unknown opcodes.
 //
 // The row map of a generated program mirrors what the compiler produces:
 //
-//   row 0, 1                  constants 0 and 1
-//   rows 2 .. 2+n_in-1        inputs: the host writes them before every run
+//   rows 0 .. 7               constants: row 2b is 0 and row 2b + 1 is 1, in bank b
+//   rows 8 .. 8+n_in-1        inputs: the host writes them before every run
 //   rows .. ff_base-1         LUT results ("comb rows")
 //   ff_base + 2k, k < n_ff    flip-flop pairs: LUTs write (addr, nb = 1), read either bank
 //
-// With banks = 4 (for v2) the program also keeps v2's bank rule: source k of every LUT is a row
-// in bank k (addr[2:1] == k). Rows 0-7 are then 4 pairs of constants, one pair per bank, and the
-// inputs start at row 8. The same program runs unchanged on v0 and v1, which have no such rule.
+// Every program keeps the tile's bank rule: source k of every LUT is a row in bank k
+// (addr[2:1] == k). tile/README.md defines the rule.
 //
 // Everything is plain SystemVerilog (no UVM), so any testbench can use it; the UVM sequences do.
 package isa_gen_pkg;
-  import lanesim_pkg::*;
+  import tile_pkg::*;
 
   localparam int LANES = DEFAULT_LANES;
   typedef logic [LANES-1:0] row_val_t;
-
-  // The tile under test: "v1", or "v2" (whose LUTs must keep the bank rule, so g_banks = 4).
-  // Set once by the testbench top, before anything is generated.
-  string       g_dut   = "v1";
-  int unsigned g_banks = 1;
 
   function automatic row_t fld(int addr, bit nb = 1'b0);
     row_t r;
@@ -75,16 +67,14 @@ package isa_gen_pkg;
     rand int unsigned ff_base;      // first flip-flop row
     rand int unsigned n_ff;         // flip-flop pairs
     rand int unsigned n_in;         // input rows
-    int unsigned      banks = 1;    // 4: keep v2's bank rule (set before randomize)
 
     constraint c_size   { n_slots inside {[1:120]};
                           n_slots dist { [1:8] :/ 2, [9:60] :/ 6, [61:120] :/ 2 }; }
     constraint c_mix    { p_hazard inside {[0:90]}; p_nop inside {[0:30]}; p_ff_dst inside {[0:50]}; }
-    constraint c_rows   { ff_base inside {16, 48, 200, 1000};
+    constraint c_rows   { ff_base inside {48, 200, 1000};      // leaves comb rows in every bank
                           n_ff inside {[1:8]};
                           n_in inside {[1:6]};
-                          ff_base + 2 * n_ff <= ROWS;
-                          banks == 4 -> ff_base != 16; }   // leave comb rows in every bank
+                          ff_base + 2 * n_ff <= ROWS; }
 
     // ---- the result ----
     string       name = "prog";
@@ -95,7 +85,7 @@ package isa_gen_pkg;
     row_t        check_fields[$];   // read after every run and compared
     bit          has_edge = 1'b1;
 
-    function int unsigned n_const();  return (banks == 4) ? 8 : 2;  endfunction
+    function int unsigned n_const();  return 8;  endfunction
     function int unsigned in_row(int unsigned k);  return n_const() + k;  endfunction
     function int unsigned comb_lo();  return n_const() + n_in;  endfunction
     function int unsigned comb_hi();  return ff_base - 1; endfunction   // inclusive
@@ -153,10 +143,9 @@ package isa_gen_pkg;
       return int'(r.addr[2:1]);
     endfunction
 
-    // A random source for slot k: any row, or with banks = 4 a row in bank k.
+    // A random source for slot k: a row in bank k.
     function row_t rand_src(int k = 0);
       row_t r;
-      if (banks != 4) return rand_src_any();
       repeat (24) begin
         r = rand_src_any();
         if (bank_of(r) == k) return r;
@@ -179,23 +168,17 @@ package isa_gen_pkg;
       return fld($urandom_range(comb_lo(), comb_hi()));
     endfunction
 
-    // A source for slot k that reads the result written d slots ago, if that slot is a LUT (and,
-    // with banks = 4, wrote a row in bank k). d is 1-5 (1-7 with banks = 4,
-    // for v2's longer pipeline), weighted towards the short distances.
+    // A source for slot k that reads the result written d slots ago, if that slot is a LUT that
+    // wrote a row in bank k. d is 1-7, weighted towards the short distances.
     function row_t recent_src(int k = 0);
-      repeat ((banks == 4) ? 6 : 1) begin
+      repeat (6) begin
         int unsigned d;
         int          at;
-        if (banks != 4) begin
-          d = $urandom_range(1, 12);
-          d = (d <= 3) ? 1 : (d <= 6) ? 2 : (d <= 9) ? 3 : (d <= 11) ? 4 : 5;
-        end else begin
-          d = $urandom_range(1, 18);
-          d = (d <= 3) ? 1 : (d <= 6) ? 2 : (d <= 9) ? 3 : (d <= 12) ? 4 : (d <= 15) ? 5 :
-              (d <= 17) ? 6 : 7;
-        end
+        d = $urandom_range(1, 18);
+        d = (d <= 3) ? 1 : (d <= 6) ? 2 : (d <= 9) ? 3 : (d <= 12) ? 4 : (d <= 15) ? 5 :
+            (d <= 17) ? 6 : 7;
         at = int'(words.size()) - int'(d);
-        if (at >= 0 && words[at].op == OP_LUT && (banks != 4 || bank_of(words[at].dst) == k))
+        if (at >= 0 && words[at].op == OP_LUT && bank_of(words[at].dst) == k)
           return words[at].dst;
       end
       return rand_src(k);
@@ -240,7 +223,7 @@ package isa_gen_pkg;
   endclass
 
   // ==========================================================================================
-  // Read-after-write distances: what the bypass has to cover in a program
+  // Read-after-write distances: what forwarding has to cover in a program
   // ==========================================================================================
   // For each source of each LUT, the distance in slots back to the latest LUT before it that
   // wrote the same logical field (0 = none in this run). Same logical field = same physical row

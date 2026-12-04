@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draw docs/img/v2_pipeline.svg: the block diagram of lanesim_tile_v2.
+"""Draw docs/img/v2_pipeline.svg: the block diagram of tile.
 
     python3 docs/scripts/draw_v2_pipeline.py [--out docs/img/v2_pipeline.svg]
 
@@ -40,7 +40,7 @@ def draw(out):
     W, H = x(len(STAGES)) + 30, 760
     s = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '
          'font-family="Helvetica, Arial, sans-serif" font-size="12">',
-         '<title>lanesim_tile_v2: 10 stages, 4 state banks, forwarding in RD2, OP and EX</title>',
+         '<title>tile: 10 stages, 4 state banks, forwarding in RD2, OP and EX</title>',
          '<defs>']
     for mid, col in (('arr', '#333'), ('arrO', ORANGE), ('arrG', GREEN)):
         s.append(f'<marker id="{mid}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" '
@@ -61,7 +61,7 @@ def draw(out):
         for k, t in enumerate(lab.split('\n')):
             s.append(f'<text x="{bx + 4}" y="{BOT + 16 + 13 * k}" text-anchor="middle" font-size="10" '
                      f'fill="#495057">{t}</text>')
-    s.append(f'<text x="{X0}" y="24" font-size="16" font-weight="bold">lanesim_tile_v2</text>')
+    s.append(f'<text x="{X0}" y="24" font-size="16" font-weight="bold">tile</text>')
     s.append(f'<text x="{X0 + 150}" y="24" font-size="12" fill="#495057">one instruction per clock; '
              'every SRAM access has a stage, and so does its output register; the only loop from one '
              'result to the next is WB to EX</text>')

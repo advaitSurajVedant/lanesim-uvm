@@ -1,4 +1,4 @@
-// Base virtual sequence: every operation goes to both tiles at the same time.
+// Base virtual sequence: host operations on the tile (load, write, run, read).
 class isa_vseq_base extends uvm_sequence;
   `uvm_object_utils(isa_vseq_base)
   `uvm_declare_p_sequencer(isa_vsqr)
@@ -7,41 +7,36 @@ class isa_vseq_base extends uvm_sequence;
     super.new(name);
   endfunction
 
-  task both(host_item it);
-    host_seq s0 = host_seq::type_id::create("s0");
-    host_seq s2 = host_seq::type_id::create("s2");
-    s0.it = it;
-    s2.it = it;
-    fork
-      s0.start(p_sequencer.sqr_v0);
-      s2.start(p_sequencer.sqr_v1);
-    join
+  task send(host_item it);
+    host_seq s = host_seq::type_id::create("s");
+    s.it = it;
+    s.start(p_sequencer.sqr);
   endtask
 
   task load(isa_prog p);
     host_item it = host_item::type_id::create("prog");
     it.kind = H_PROG; it.prog_name = p.name; it.ff_base = AW'(p.ff_base); it.words = p.words;
     p_sequencer.sb.prog_name = p.name;
-    both(it);
+    send(it);
     write(p.init_fields, p.init_values);
   endtask
 
   task write(row_t fields[$], row_val_t values[$]);
     host_item it = host_item::type_id::create("write");
     it.kind = H_WRITE; it.fields = fields; it.values = values;
-    if (fields.size() > 0) both(it);
+    if (fields.size() > 0) send(it);
   endtask
 
   task run();
     host_item it = host_item::type_id::create("run");
     it.kind = H_RUN;
-    both(it);
+    send(it);
   endtask
 
   task read(row_t fields[$]);
     host_item it = host_item::type_id::create("read");
     it.kind = H_READ; it.fields = fields;
-    if (fields.size() > 0) both(it);
+    if (fields.size() > 0) send(it);
   endtask
 
   // Load a program, then n_runs times: new random inputs, run, read back every row it uses.

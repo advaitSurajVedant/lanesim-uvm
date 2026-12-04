@@ -1,7 +1,7 @@
 class tile_driver extends uvm_driver #(host_item);
   `uvm_component_utils(tile_driver)
   tile_agent_cfg     cfg;
-  virtual lanesim_if t;
+  virtual tile_if t;
 
   function new(string name, uvm_component parent);
     super.new(name, parent);

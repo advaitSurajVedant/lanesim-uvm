@@ -1,13 +1,12 @@
-// lanesim_if: the tile's host port, as the UVM drivers and monitors see it.
+// tile_if: the tile's host port, as the UVM drivers and monitors see it.
 //
 // Everything is driven on the falling edge of clk and sampled on the rising edge, so values are
 // always stable when the tile or the monitor looks at them.
 //
-// Row reads are synchronous, as in block RAM: raise row_re with row_addr, and row_rdata holds the
-// row when row_rvalid is 1, two clocks later. lanesim_tile_v1 works this way natively; v0 is
-// wrapped in lanesim_tile_v0_sync so that both tiles present exactly this port.
-interface lanesim_if (input logic clk);
-  import lanesim_pkg::*;
+// Row reads are synchronous: raise row_re with row_addr, and row_rdata holds the row when
+// row_rvalid is 1, two clocks later. tile/README.md defines the port.
+interface tile_if (input logic clk);
+  import tile_pkg::*;
 
   localparam int LANES = DEFAULT_LANES;
 

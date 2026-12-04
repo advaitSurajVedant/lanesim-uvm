@@ -1,13 +1,9 @@
-# LaneSim build. Run `make help` for the targets.
+# The tile's build. Run `make help` for the targets.
 #
-# Every target works on one design, DESIGN (default acc). A design is a folder under uvm/designs/
-# with a design.mk that names its top module, its Verilog files and its UVM tests package.
+# Design-level targets work on one design, DESIGN (default acc). A design is a folder under
+# uvm/designs/ with a design.mk that names its top module, its Verilog files and its UVM tests.
 
 DESIGN    ?= acc
-# v1, v0, or v2 (v2 runs programs compiled with lsc --banks 4, built in build/DESIGN_banks4)
-TILE      ?= v1
-# Empty: all of v1's bypass paths. 0 (or a 3-bit mask): build v1 without them (see lsc --latency).
-V1_BYPASS ?=
 TEST      ?= acc_mixed_test
 SEED      ?= 1
 # Parallel C++ jobs for Verilator builds. The UVM build has a few files that each need about
@@ -24,11 +20,8 @@ ifneq ($(wildcard $(TOOLS)/oss-cad-suite/bin/verilator),)
 endif
 
 include uvm/designs/$(DESIGN)/design.mk
-BSUF  := $(if $(filter v2,$(TILE)),_banks4,)
-BUILD := build/$(DESIGN)$(BSUF)
-LSC_FLAGS := $(if $(filter v2,$(TILE)),--banks 4,)
-RTL   := rtl/lanesim_pkg.sv rtl/lanesim_sdp_ram.sv uvm/ref/lanesim_tile_v0.sv uvm/ref/lanesim_tile_v1.sv \
-         rtl/tile.sv uvm/lanesim_tile_v0_sync.sv
+BUILD := build/$(DESIGN)
+RTL   := rtl/tile_pkg.sv rtl/tile_sdp_ram.sv rtl/tile.sv
 
 .PHONY: help
 help: ## list the targets
@@ -41,57 +34,48 @@ COMPILER := $(wildcard ../compiler/*.py ../compiler/lanesim/*.py)
 compile: $(BUILD)/prog.hex ## compile the design (DESIGN=acc) into build/DESIGN/ and self-check it
 
 $(BUILD)/prog.hex: $(SRCS) $(COMPILER)
-	$(PYTHON) ../compiler/lsc.py --top $(TOP) --out $(BUILD) $(LSC_FLAGS) $(SRCS)
+	$(PYTHON) ../compiler/lsc.py --top $(TOP) --out $(BUILD) --banks 4 $(SRCS)
 
 .PHONY: fuzz-banks
-fuzz-banks: ## compile 300 random netlists with --banks 4; each must keep the bank rule and match
+fuzz-banks: ## compile 300 random netlists; each must keep the bank rule and match its netlist
 	@cd ../compiler && $(PYTHON) fuzz_banks.py --n 300 --seed $(SEED) | tail -3
 
 VLT_QUIET := -Wno-fatal -Wno-lint -Wno-style
-V1_RTL    := rtl/lanesim_pkg.sv rtl/lanesim_sdp_ram.sv uvm/ref/lanesim_tile_v0.sv uvm/ref/lanesim_tile_v1.sv \
-             rtl/tile.sv uvm/lanesim_tile_v0_sync.sv
-
-# ---- UVM testbench: 64 tests per run, every lane checked against the RTL -----------------------
-TILE_DIR := uvm_$(TILE)$(if $(V1_BYPASS),_bypass$(V1_BYPASS),)
-UVM_BIN := $(BUILD)/$(TILE_DIR)/Vtb_top
-TB_SRCS := uvm/lanesim_if.sv uvm/design/ref_lanes_if.sv uvm/sva/tile_sva.sv uvm/sva/tile_v1_sva.sv uvm/sva/tile_v2_sva.sv $(DESIGN_SVA) \
-  uvm/design/lanes_uvm_pkg.sv $(TESTS_PKG) uvm/design/tb_top.sv
 UVM_FLAGS := --binary -j $(JOBS) --assert --timing $(VLT_QUIET) -Wno-SYMRSVDWORD -Wno-ZERODLY \
   -Wno-CONSTRAINTIGN +define+UVM_NO_DPI +define+LANESIM_UVM +incdir+$(UVM_HOME)
-TILE_DEF := $(if $(filter v0,$(TILE)),+define+LANESIM_TILE_V0,) \
-            $(if $(filter v2,$(TILE)),+define+LANESIM_TILE_V2,) \
-            $(if $(V1_BYPASS),+define+V1_BYPASS=$(V1_BYPASS),)
 
-.PHONY: uvm-build sim regress
-uvm-build: $(UVM_BIN) ## build the design-level UVM testbench on TILE=v1 (or v0, v2)
+# ---- Design-level UVM: 64 tests per run, every lane checked against the design's RTL -----------
+UVM_BIN := $(BUILD)/uvm/Vtb_top
+TB_SRCS := uvm/tile_if.sv uvm/design/ref_lanes_if.sv uvm/sva/tile_sva.sv $(DESIGN_SVA) \
+  uvm/design/lanes_uvm_pkg.sv $(TESTS_PKG) uvm/design/tb_top.sv
+
+.PHONY: uvm-build sim regress perf
+uvm-build: $(UVM_BIN) ## build the design-level UVM testbench
 
 $(UVM_BIN): $(BUILD)/prog.hex $(RTL) $(SRCS) $(shell find uvm -name "*.sv")
 	@test -f $(UVM_HOME)/uvm_pkg.sv || \
 	  (echo "UVM sources not found at $(UVM_HOME); run scripts/setup_tools.sh or set UVM_HOME"; false)
-	@mkdir -p $(BUILD)/$(TILE_DIR)
-	@echo "verilator: building the UVM testbench for $(DESIGN) on the $(TILE) tile, log in $(BUILD)/$(TILE_DIR)/build.log"
-	@$(VERILATOR) $(UVM_FLAGS) $(TILE_DEF) +define+TESTS_PKG_NAME=$(TESTS_PKG_NAME) --top-module tb_top \
-	  -Mdir $(BUILD)/$(TILE_DIR) $(UVM_HOME)/uvm_pkg.sv rtl/lanesim_pkg.sv $(BUILD)/design_map_pkg.sv \
-	  $(filter-out rtl/lanesim_pkg.sv,$(RTL)) $(SRCS) $(BUILD)/ref_lanes.sv $(TB_SRCS) \
-	  > $(BUILD)/$(TILE_DIR)/build.log 2>&1 || (grep -m 20 '%Error' $(BUILD)/$(TILE_DIR)/build.log; false)
+	@mkdir -p $(BUILD)/uvm
+	@echo "verilator: building the UVM testbench for $(DESIGN), log in $(BUILD)/uvm/build.log"
+	@$(VERILATOR) $(UVM_FLAGS) +define+TESTS_PKG_NAME=$(TESTS_PKG_NAME) --top-module tb_top \
+	  -Mdir $(BUILD)/uvm $(UVM_HOME)/uvm_pkg.sv rtl/tile_pkg.sv $(BUILD)/design_map_pkg.sv \
+	  $(filter-out rtl/tile_pkg.sv,$(RTL)) $(SRCS) $(BUILD)/ref_lanes.sv $(TB_SRCS) \
+	  > $(BUILD)/uvm/build.log 2>&1 || (grep -m 20 '%Error' $(BUILD)/uvm/build.log; false)
 
 sim: $(UVM_BIN) ## run one UVM test: make sim TEST=acc_random_test SEED=7
 	@$(PYTHON) scripts/regress.py --bin $(UVM_BIN) --prog $(BUILD)/prog.hex \
-	  --logs $(BUILD)/logs_$(TILE_DIR) --seed $(SEED) $(TEST)
+	  --logs $(BUILD)/logs --seed $(SEED) $(TEST)
 
 regress: $(UVM_BIN) ## run every UVM test of the design
 	@$(PYTHON) scripts/regress.py --bin $(UVM_BIN) --prog $(BUILD)/prog.hex \
-	  --logs $(BUILD)/logs_$(TILE_DIR) --seed $(SEED) $(TESTS)
+	  --logs $(BUILD)/logs --seed $(SEED) $(TESTS)
 
-.PHONY: perf
-perf: ## clocks per simulated cycle of DESIGN on v0, v1 and v2, measured by the UVM driver
-	@for t in v0 v1 v2; do echo "tile $$t"; \
-	  $(MAKE) --no-print-directory sim TILE=$$t TEST=$(firstword $(filter %random_test,$(TESTS)) $(TESTS)) | grep -v '^logs' || exit 1; \
-	done
+perf: ## tile clocks per simulated cycle of DESIGN, measured by the UVM driver (clk/cycle column)
+	@$(MAKE) --no-print-directory sim TEST=$(firstword $(filter %random_test,$(TESTS)) $(TESTS))
 
-# ---- Instruction-level UVM: v1 against v0 and the ISA model, directed and random programs -----
+# ---- Instruction-level UVM: the tile against the instruction-set model -------------------------
 ISA_BIN   := build/isa/uvm/Vtb_isa_top
-ISA_SRCS  := $(V1_RTL) uvm/lanesim_if.sv uvm/sva/tile_v1_sva.sv uvm/sva/tile_v2_sva.sv uvm/isa/isa_gen_pkg.sv uvm/isa/isa_uvm_pkg.sv \
+ISA_SRCS  := $(RTL) uvm/tile_if.sv uvm/sva/tile_sva.sv uvm/isa/isa_gen_pkg.sv uvm/isa/isa_uvm_pkg.sv \
              uvm/isa/isa_tests_pkg.sv uvm/isa/tb_isa_top.sv
 ISA_TESTS := isa_smoke_test isa_bypass_test isa_short_test isa_random_test isa_hazard_test \
              isa_ff_test isa_host_test isa_error_test isa_closure_test
@@ -102,15 +86,15 @@ define isa_build   # $(1) = output directory, $(2) = extra defines
 	  (echo "UVM sources not found at $(UVM_HOME); run scripts/setup_tools.sh or set UVM_HOME"; false)
 	@mkdir -p $(1)
 	@echo "verilator: building the instruction-level UVM testbench, log in $(1)/build.log"
-	@$(VERILATOR) $(UVM_FLAGS) +define+LANESIM_UVM $(2) --top-module tb_isa_top -Mdir $(1) \
+	@$(VERILATOR) $(UVM_FLAGS) $(2) --top-module tb_isa_top -Mdir $(1) \
 	  $(UVM_HOME)/uvm_pkg.sv $(ISA_SRCS) > $(1)/build.log 2>&1 \
 	  || (grep -m 20 -A3 '%Error' $(1)/build.log; false)
 endef
 
-.PHONY: isa-build isa-sim isa-regress mutants isa-build-v2 isa-sim-v2 isa-regress-v2 mutants-v2 mutant-one
-isa-build: $(ISA_BIN) ## build the instruction-level UVM testbench (v0 + v1 side by side)
+.PHONY: isa-build isa-sim isa-regress mutants mutant-one
+isa-build: $(ISA_BIN) ## build the instruction-level UVM testbench
 
-$(ISA_BIN): $(V1_RTL) $(ISA_SRCS)
+$(ISA_BIN): $(ISA_SRCS) $(shell find uvm/isa -name "*.sv")
 	$(call isa_build,build/isa/uvm,)
 
 isa-sim: $(ISA_BIN) ## run one instruction-level test: make isa-sim ISA_TEST=isa_hazard_test SEED=3
@@ -119,54 +103,32 @@ isa-sim: $(ISA_BIN) ## run one instruction-level test: make isa-sim ISA_TEST=isa
 isa-regress: $(ISA_BIN) ## run every instruction-level test
 	@$(PYTHON) scripts/regress.py --bin $(ISA_BIN) --logs build/isa/logs --seed $(SEED) $(ISA_TESTS)
 
-# Planted bugs. Each mutant is v1 built with some bypass paths switched off (bit 0: results 1 slot
-# old, bit 1: 2, bit 2: 3). The bypass and hazard tests must report mismatches on every one.
-MUTANTS ?= 110 101 011 000
+# Planted bugs. Each mutant is the tile built with one forwarding path switched off (bit d-1
+# forwards results d slots old, d = 1..5), then all of them off. The bypass and hazard tests must
+# report mismatches on every one.
+MUTANTS ?= 11110 11101 11011 10111 01111 00000
 
-mutants: ## v1 with each bypass path switched off in turn; the UVM tests must catch every one
+mutants: ## the tile with each forwarding path switched off in turn; the tests must catch every one
 	@for m in $(MUTANTS); do \
-	  $(MAKE) --no-print-directory mutant-one MUT_TILE=v1 MUT_MASK=$$m || exit 1; \
+	  $(MAKE) --no-print-directory mutant-one MUT_MASK=$$m || exit 1; \
 	done
 
-# The same tests with v2 as the tile under test (the programs keep v2's bank rule)
-ISA3_BIN := build/isa_v2/uvm/Vtb_isa_top
-
-isa-build-v2: $(ISA3_BIN) ## build the instruction-level UVM testbench with v2 in place of v1
-
-$(ISA3_BIN): $(V1_RTL) $(ISA_SRCS)
-	$(call isa_build,build/isa_v2/uvm,+define+ISA_V2)
-
-isa-sim-v2: $(ISA3_BIN) ## run one instruction-level test on v2
-	@$(PYTHON) scripts/regress.py --bin $(ISA3_BIN) --logs build/isa_v2/logs --seed $(SEED) $(ISA_TEST)
-
-isa-regress-v2: $(ISA3_BIN) ## run every instruction-level test on v2
-	@$(PYTHON) scripts/regress.py --bin $(ISA3_BIN) --logs build/isa_v2/logs --seed $(SEED) $(ISA_TESTS)
-
-# v2: bit d-1 forwards results d slots old (d = 1..5)
-MUTANTS_V2 ?= 11110 11101 11011 10111 01111 00000
-
-mutants-v2: ## v2 with each forwarding path switched off in turn
-	@for m in $(MUTANTS_V2); do \
-	  $(MAKE) --no-print-directory mutant-one MUT_TILE=v2 MUT_MASK=$$m || exit 1; \
-	done
-
-MUT_DIR := build/isa_$(MUT_TILE)_mut_$(MUT_MASK)
-MUT_DEF := $(if $(filter v2,$(MUT_TILE)),+define+ISA_V2 "+define+V2_FWD=5'b$(MUT_MASK)","+define+V1_BYPASS=3'b$(MUT_MASK)")
+MUT_DIR := build/isa_mut_$(MUT_MASK)
 
 mutant-one:
-	@echo "$(MUT_TILE) mask $(MUT_MASK):"
-	$(call isa_build,$(MUT_DIR)/uvm,$(MUT_DEF))
+	@echo "forwarding mask $(MUT_MASK):"
+	$(call isa_build,$(MUT_DIR)/uvm,"+define+TILE_FWD=5'b$(MUT_MASK)")
 	@$(PYTHON) scripts/regress.py --expect-mismatch --bin $(MUT_DIR)/uvm/Vtb_isa_top \
 	  --logs $(MUT_DIR)/logs --seed $(SEED) isa_bypass_test isa_hazard_test
 
-# ---- Planted bug: the checks must catch it, and the tile must still match the RTL --------------
+# ---- Planted bug in a design: its checks must catch it, and the tile must still match the RTL --
 .PHONY: bug-demo
 bug-demo: ## run acc_mixed_test on uvm/designs/acc_bug and show which lanes catch the bug
 	@$(MAKE) --no-print-directory DESIGN=acc_bug uvm-build
-	@$(PYTHON) scripts/regress.py --expect-bug --bin build/acc_bug$(BSUF)/$(TILE_DIR)/Vtb_top \
-	  --prog build/acc_bug$(BSUF)/prog.hex --logs build/acc_bug$(BSUF)/logs acc_mixed_test
+	@$(PYTHON) scripts/regress.py --expect-bug --bin build/acc_bug/uvm/Vtb_top \
+	  --prog build/acc_bug/prog.hex --logs build/acc_bug/logs acc_mixed_test
 
-# ---- Planted fault: one wrong bit in the program; the scoreboard must notice ------------------
+# ---- Planted fault: one wrong bit in the program; the scoreboard must notice -------------------
 .PHONY: fault-demo
 fault-demo: $(UVM_BIN) ## flip one truth-table bit in the program and show the scoreboard catch it
 	@$(PYTHON) scripts/flip_bit.py $(BUILD)/prog.hex $(BUILD)/prog_fault.hex
@@ -175,10 +137,10 @@ fault-demo: $(UVM_BIN) ## flip one truth-table bit in the program and show the s
 
 # ---- Synthesis: resource counts for an AMD 7-series FPGA ---------------------------------------
 .PHONY: synth depth
-synth: ## synthesize v0, v1 and v2 with Yosys (synth_xilinx) and compare what they use
+synth: ## synthesize the tile with Yosys (synth_xilinx) and print what it uses
 	@scripts/synth.sh
 
-depth: ## gates on the longest path into every register of v1 and v2 (unit delay, not timing)
+depth: ## gates on the longest path into every register of the tile (unit delay, not timing)
 	@$(PYTHON) scripts/depth.py
 
 # ---- Design reviews: figures drawn from the compiled program -----------------------------------

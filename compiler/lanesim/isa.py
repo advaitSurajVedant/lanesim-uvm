@@ -1,4 +1,4 @@
-"""The LaneSim instruction format. Must match tile/rtl/lanesim_pkg.sv.
+"""The LaneSim instruction format. Must match tile/rtl/tile_pkg.sv.
 
     [74:71] op | [70:55] tt | [54:44] src3 | [43:33] src2 | [32:22] src1 | [21:11] src0 | [10:0] dst
 

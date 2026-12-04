@@ -1,7 +1,6 @@
 class host_obs extends uvm_object;
   `uvm_object_utils(host_obs)
   obs_kind_e     kind;
-  string         tile;               // "v0" or "v1"
   logic [AW-1:0] ff_base;
   int unsigned   addr;               // O_PROG_WRITE
   instr_t        word;               // O_PROG_WRITE
