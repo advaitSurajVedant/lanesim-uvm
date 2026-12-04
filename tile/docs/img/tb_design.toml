@@ -1,0 +1,108 @@
+# The design-level UVM environment (uvm/design). Drawn by tools/draw.py.
+grid = [186, 100]
+pad  = [16, 16]
+
+[[block]]
+id    = "design"
+at    = [0, 1.1]
+kind  = "file"
+title = "a design"
+text  = ["Verilog, from", "uvm/designs"]
+
+[[block]]
+id    = "compiler"
+at    = [1, 0]
+kind  = "software"
+title = "compiler"
+text  = ["design to program"]
+
+[[block]]
+id    = "tile"
+at    = [2, 0]
+kind  = "logic"
+title = "tile"
+text  = ["runs the program", "on 64 lanes"]
+
+[[block]]
+id    = "tmon"
+at    = [3, 0]
+kind  = "testbench"
+title = "tile_monitor"
+text  = ["output rows"]
+
+[[block]]
+id    = "tests"
+at    = [1, 1.1]
+kind  = "testbench"
+title = "64 lane tests"
+text  = ["one per lane,", "each its own seed"]
+
+[[block]]
+id    = "drv"
+at    = [2, 1.1]
+kind  = "testbench"
+title = "lanes_driver"
+text  = ["same inputs", "to both"]
+
+[[block]]
+id    = "sb"
+at    = [4, 1.1]
+kind  = "check"
+title = "lanes_scoreboard"
+text  = ["every output bit,", "lane and cycle"]
+
+[[block]]
+id    = "ref"
+at    = [2, 2.2]
+kind  = "check"
+title = "64 copies of the RTL"
+text  = ["the same design in", "Verilator, one per lane"]
+
+[[block]]
+id    = "rmon"
+at    = [3, 2.2]
+kind  = "testbench"
+title = "ref_monitor"
+text  = ["outputs at the", "clock edge"]
+
+[[arrow]]
+from  = "design.n"
+to    = "compiler.w"
+
+[[arrow]]
+from  = "compiler"
+to    = "tile"
+
+[[arrow]]
+from  = "design.s"
+to    = "ref.w"
+
+[[arrow]]
+from  = "tests"
+to    = "drv"
+
+[[arrow]]
+from  = "drv"
+to    = "tile"
+kind  = "host"
+
+[[arrow]]
+from  = "drv"
+to    = "ref"
+
+[[arrow]]
+from  = "tile"
+to    = "tmon"
+kind  = "host"
+
+[[arrow]]
+from  = "ref"
+to    = "rmon"
+
+[[arrow]]
+from  = "tmon.e"
+to    = "sb.n"
+
+[[arrow]]
+from  = "rmon.e"
+to    = "sb.s"

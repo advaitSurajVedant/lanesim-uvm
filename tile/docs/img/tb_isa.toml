@@ -1,0 +1,99 @@
+# The instruction-level UVM environment (uvm/isa). Drawn by tools/draw.py.
+grid = [186, 100]
+pad  = [16, 16]
+
+[[group]]
+at    = [1.1, 0]
+size  = [1.2, 2.3]
+label = "tile_agent"
+kind  = "testbench"
+
+[[block]]
+id    = "vseq"
+at    = [0, 0.25]
+kind  = "testbench"
+title = "virtual sequence"
+text  = ["random and directed", "programs"]
+
+[[block]]
+id    = "drv"
+at    = [1.2, 0.25]
+kind  = "testbench"
+title = "tile_driver"
+text  = ["plays the host"]
+
+[[block]]
+id    = "tile"
+at    = [2.4, 0.25]
+size  = [1, 2]
+kind  = "logic"
+title = "tile"
+text  = ["the design", "under test"]
+
+[[block]]
+id    = "sb"
+at    = [0, 1.25]
+kind  = "check"
+title = "isa_scoreboard"
+text  = ["every row read, error", "and cycle count"]
+
+[[block]]
+id    = "mon"
+at    = [1.2, 1.25]
+kind  = "testbench"
+title = "tile_monitor"
+text  = ["watches, never drives"]
+
+[[block]]
+id    = "model"
+at    = [0, 2.45]
+kind  = "check"
+title = "isa_model"
+text  = ["the instruction set", "in about 40 lines"]
+
+[[block]]
+id    = "cov"
+at    = [1.2, 2.45]
+kind  = "check"
+title = "isa_coverage"
+text  = ["what the programs", "really exercised"]
+
+[[block]]
+id    = "sva"
+at    = [2.4, 2.45]
+kind  = "check"
+title = "tile_sva"
+text  = ["assertions inside", "the pipeline"]
+
+[[arrow]]
+from  = "vseq"
+to    = "drv"
+
+[[arrow]]
+from  = "drv"
+to    = "tile"
+kind  = "host"
+
+[[arrow]]
+from  = "tile"
+to    = "mon"
+kind  = "host"
+
+[[arrow]]
+from  = "mon"
+to    = "sb"
+
+[[arrow]]
+from  = "model"
+to    = "sb"
+label = "expected"
+
+[[arrow]]
+from  = "mon"
+to    = "cov"
+
+[[arrow]]
+from  = "sva"
+to    = "tile"
+kind  = "control"
+label = "bound in"

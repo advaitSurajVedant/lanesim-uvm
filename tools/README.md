@@ -8,10 +8,30 @@ binary as an argument). A script that knows one part's details stays in that par
 | `setup_tools.sh` | Installs Yosys, Verilator (OSS CAD Suite) and the UVM 2017-1.0 sources into `~/tools`. No sudo. | nothing | `~/tools/` |
 | `regress.py` | Runs UVM tests on a built testbench and prints one line per test: pass or fail, mismatches, assertion errors, coverage. | simulator binary, test names | table on stdout, one log per test |
 | `synth.sh` | Synthesizes one module for an AMD 7-series FPGA with Yosys and counts LUTs, flip-flops and block RAMs. No timing. | top module, `.f` file list | one line on stdout, `<top>_stat.txt` |
+| `draw.py` | Draws a block diagram from a short text description, always in the same colors. `--all` redraws every figure in the repository. | `docs/img/<name>.toml` | `docs/img/<name>.svg` |
 | `depth.py` | Counts gates on the longest path into every register (unit delay). Shows where the critical paths of a pipeline are. Not timing. | top module, `.f` file list, optional RAM stub | table on stdout, `depth.json` |
 
 Each part's `Makefile` calls these, so the usual way to run them is `make regress`, `make synth`
 and `make depth` inside the part's folder. The header of each script has the full usage.
+
+## Diagram colors
+
+`draw.py` gives every kind of block one color, in every diagram:
+
+| Kind | Color | Used for |
+|---|---|---|
+| `logic` | white | RTL logic |
+| `memory` | blue | RAMs, FIFOs, registers that hold data |
+| `control` | gray | control and status |
+| `forward` | orange | forwarding |
+| `result` | green | a result, and the write of it |
+| `check` | pink | anything that decides pass or fail |
+| `testbench` | teal | stimulus, drivers, monitors |
+| `software` | purple | programs that run on a computer |
+| `file` | yellow | files |
+| `external` | light gray | outside the part the diagram is about |
+
+A dashed outline means planned, not built yet.
 
 ## What stays in a part
 
@@ -20,3 +40,4 @@ and `make depth` inside the part's folder. The header of each script has the ful
 | `flip_bit.py` | `tile/uvm/` | Flips one truth-table bit of a tile program. Knows the tile's instruction format. |
 | `tile_sdp_ram_stub.sv` | `tile/syn/` | The timing stand-in for the tile's RAM that `depth.py` swaps in. |
 | `docgen.py` | `compiler/` | Draws a compiled program as figures. Knows the compiler's output files. |
+| `pipeline.py`, `timing.py` | `tile/docs/img/` | The tile's stage-by-stage and clock-by-clock figures, which `draw.py` cannot draw. They take their colors from `draw.py`. |

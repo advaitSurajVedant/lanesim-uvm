@@ -1,0 +1,72 @@
+# The steps inside the compiler. Drawn by tools/draw.py.
+grid = [178, 104]
+pad  = [14, 18]
+
+[[block]]
+id    = "yosys"
+at    = [0, 0]
+kind  = "external"
+title = "1. Yosys"
+text  = ["Verilog to 4-input", "LUTs and flip-flops"]
+
+[[block]]
+id    = "rows"
+at    = [1, 0]
+kind  = "software"
+title = "2. Rows"
+text  = ["a row per signal,", "2 per flip-flop"]
+
+[[block]]
+id    = "banks"
+at    = [2, 0]
+kind  = "software"
+title = "3. Memory banks"
+text  = ["4 inputs of a LUT", "in 4 different banks"]
+
+[[block]]
+id    = "order"
+at    = [3, 0]
+kind  = "software"
+title = "4. Order"
+text  = ["a LUT runs after", "the LUTs it reads"]
+
+[[block]]
+id    = "emit"
+at    = [4, 0]
+kind  = "software"
+title = "5. Emit"
+text  = ["one instruction", "per LUT, then EDGE"]
+
+[[block]]
+id    = "check"
+at    = [1.5, 1.25]
+size  = [2, 1]
+kind  = "check"
+title = "6. Self-check"
+text  = ["200 random cycles on 64 lanes:", "program model = netlist model?"]
+
+[[arrow]]
+from = "yosys"
+to   = "rows"
+
+[[arrow]]
+from = "rows"
+to   = "banks"
+
+[[arrow]]
+from = "banks"
+to   = "order"
+
+[[arrow]]
+from = "order"
+to   = "emit"
+
+[[arrow]]
+from  = "yosys.s"
+to    = "check.w"
+label = "LUT netlist"
+
+[[arrow]]
+from  = "emit.s"
+to    = "check.e"
+label = "program"

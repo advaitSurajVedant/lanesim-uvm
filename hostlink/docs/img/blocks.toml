@@ -1,0 +1,81 @@
+# The hostlink between a host and the cluster. Drawn by tools/draw.py.
+grid = [186, 100]
+pad  = [16, 16]
+
+[[group]]
+at    = [0, 0]
+size  = [1.9, 2.6]
+label = "host clock"
+kind  = "software"
+
+[[group]]
+at    = [1.9, 0]
+size  = [3.05, 2.6]
+label = "cluster clock"
+kind  = "external"
+
+[[block]]
+id    = "host"
+at    = [0, 0.3]
+size  = [0.8, 2.2]
+kind  = "external"
+title = "host"
+
+[[block]]
+id    = "cf"
+at    = [1.4, 0.3]
+kind  = "memory"
+title = "command FIFO"
+text  = ["16 deep"]
+state = "planned"
+
+[[block]]
+id    = "rf"
+at    = [1.4, 1.5]
+kind  = "memory"
+title = "result FIFO"
+text  = ["16 deep"]
+state = "planned"
+
+[[block]]
+id    = "ex"
+at    = [2.65, 0.3]
+size  = [1, 2.2]
+kind  = "control"
+title = "executor"
+text  = ["one command", "at a time"]
+state = "planned"
+
+[[block]]
+id    = "cluster"
+at    = [3.9, 0.3]
+size  = [1, 2.2]
+kind  = "external"
+title = "cluster"
+
+[[arrow]]
+from  = "host"
+to    = "cf"
+kind  = "host"
+label = ["cmd", "valid, ready"]
+
+[[arrow]]
+from  = "cf"
+to    = "ex"
+
+[[arrow]]
+from  = "ex"
+to    = "rf"
+
+[[arrow]]
+from  = "rf"
+to    = "host"
+kind  = "host"
+label = ["rsp", "valid, ready"]
+
+[[arrow]]
+from  = "ex"
+to    = "cluster"
+kind  = "host"
+both  = true
+label = ["write, run,", "read"]

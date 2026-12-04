@@ -1,0 +1,126 @@
+# The modules of the tile and what flows between them. Drawn by tools/draw.py.
+grid = [176, 100]
+pad  = [16, 18]
+
+[[block]]
+id    = "host"
+at    = [0, 0]
+size  = [0.85, 3.5]
+kind  = "external"
+title = "host port"
+
+[[block]]
+id    = "ctrl"
+at    = [1, 0]
+size  = [4, 0.9]
+kind  = "control"
+title = "tile_ctrl"
+text  = ["busy, done, error, the flip-flop bank, the cycle counter"]
+
+[[block]]
+id    = "fetch"
+at    = [1, 1.2]
+kind  = "memory"
+title = "tile_fetch"
+text  = ["PC, IF1, IF2", "program memory"]
+
+[[block]]
+id    = "decode"
+at    = [2, 1.2]
+kind  = "logic"
+title = "tile_decode"
+text  = ["DEC1, DEC2", "rows to addresses"]
+
+[[block]]
+id    = "read"
+at    = [3, 1.2]
+kind  = "forward"
+title = "tile_read"
+text  = ["RD1, RD2, OP", "collect 4 operands"]
+
+[[block]]
+id    = "execute"
+at    = [4, 1.2]
+kind  = "result"
+title = "tile_execute"
+text  = ["EX, WB", "LUT in every lane"]
+
+[[block]]
+id    = "state"
+at    = [2, 2.6]
+size  = [3, 0.9]
+kind  = "memory"
+title = "tile_state"
+text  = ["state memory: 4 memory banks of 256 rows x 64 lanes"]
+
+[[arrow]]
+from  = "host.e@0.13"
+to    = "ctrl"
+kind  = "control"
+both  = true
+
+[[arrow]]
+from  = "host"
+to    = "fetch"
+kind  = "host"
+label = "program"
+
+[[arrow]]
+from  = "host.e@0.87"
+to    = "state"
+kind  = "host"
+both  = true
+label = "rows"
+
+[[arrow]]
+from  = "ctrl.s@0.125"
+to    = "fetch.n"
+kind  = "control"
+label = "start"
+
+[[arrow]]
+from  = "decode.n"
+to    = "ctrl.s@0.375"
+kind  = "control"
+label = "error"
+
+[[arrow]]
+from  = "execute.n"
+to    = "ctrl.s@0.875"
+kind  = "control"
+label = "EDGE"
+
+[[arrow]]
+from  = "fetch"
+to    = "decode"
+
+[[arrow]]
+from  = "decode"
+to    = "read"
+
+[[arrow]]
+from  = "read"
+to    = "execute"
+
+[[arrow]]
+from  = "decode.s"
+to    = "state.n@0.167"
+label = "4 addresses"
+
+[[arrow]]
+from  = "state"
+to    = "read.s@0.26"
+label = "4 rows"
+
+[[arrow]]
+from  = "execute.s@0.3"
+to    = "read.s@0.74"
+kind  = "forward"
+via   = ["y=2.42"]
+label = "results on their way"
+
+[[arrow]]
+from  = "execute.s@0.7"
+to    = "state.n"
+kind  = "write"
+label = "result"

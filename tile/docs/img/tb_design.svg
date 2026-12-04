@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 970 376" width="970" height="376" font-family="Helvetica, Arial, sans-serif">
+<defs>
+<marker id="head-data" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#343a40"/></marker>
+<marker id="head-control" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#868e96"/></marker>
+<marker id="head-forward" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d9480f"/></marker>
+<marker id="head-write" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b8a3e"/></marker>
+<marker id="head-host" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1864ab"/></marker>
+</defs>
+<rect width="970" height="376" fill="#ffffff"/>
+<rect x="36.0" y="142.0" width="154.0" height="68.0" rx="5" fill="#fff9db" stroke="#e67700" stroke-width="1.4"/>
+<text x="113.0" y="167.0" font-size="13" text-anchor="middle" font-weight="bold" fill="#212529">a design</text>
+<text x="113.0" y="183.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">Verilog, from</text>
+<text x="113.0" y="197.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">uvm/designs</text>
+<rect x="222.0" y="32.0" width="154.0" height="68.0" rx="5" fill="#e5dbff" stroke="#5f3dc4" stroke-width="1.4"/>
+<text x="299.0" y="64.0" font-size="13" text-anchor="middle" font-weight="bold" fill="#212529">compiler</text>
+<text x="299.0" y="80.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">design to program</text>
+<rect x="408.0" y="32.0" width="154.0" height="68.0" rx="5" fill="#ffffff" stroke="#343a40" stroke-width="1.4"/>
+<text x="485.0" y="57.0" font-size="13" text-anchor="middle" font-weight="bold" fill="#212529">tile</text>
+<text x="485.0" y="73.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">runs the program</text>
+<text x="485.0" y="87.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">on 64 lanes</text>
+<rect x="594.0" y="32.0" width="154.0" height="68.0" rx="5" fill="#e6fcf5" stroke="#087f5b" stroke-width="1.4"/>
+<text x="671.0" y="64.0" font-size="13" text-anchor="middle" font-weight="bold" fill="#212529">tile_monitor</text>
+<text x="671.0" y="80.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">output rows</text>
+<rect x="222.0" y="142.0" width="154.0" height="68.0" rx="5" fill="#e6fcf5" stroke="#087f5b" stroke-width="1.4"/>
+<text x="299.0" y="167.0" font-size="13" text-anchor="middle" font-weight="bold" fill="#212529">64 lane tests</text>
+<text x="299.0" y="183.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">one per lane,</text>
+<text x="299.0" y="197.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">each its own seed</text>
+<rect x="408.0" y="142.0" width="154.0" height="68.0" rx="5" fill="#e6fcf5" stroke="#087f5b" stroke-width="1.4"/>
+<text x="485.0" y="167.0" font-size="13" text-anchor="middle" font-weight="bold" fill="#212529">lanes_driver</text>
+<text x="485.0" y="183.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">same inputs</text>
+<text x="485.0" y="197.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">to both</text>
+<rect x="780.0" y="142.0" width="154.0" height="68.0" rx="5" fill="#fff0f6" stroke="#a61e4d" stroke-width="1.4"/>
+<text x="857.0" y="167.0" font-size="13" text-anchor="middle" font-weight="bold" fill="#212529">lanes_scoreboard</text>
+<text x="857.0" y="183.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">every output bit,</text>
+<text x="857.0" y="197.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">lane and cycle</text>
+<rect x="408.0" y="252.0" width="154.0" height="68.0" rx="5" fill="#fff0f6" stroke="#a61e4d" stroke-width="1.4"/>
+<text x="485.0" y="277.0" font-size="13" text-anchor="middle" font-weight="bold" fill="#212529">64 copies of the RTL</text>
+<text x="485.0" y="293.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">the same design in</text>
+<text x="485.0" y="307.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">Verilator, one per lane</text>
+<rect x="594.0" y="252.0" width="154.0" height="68.0" rx="5" fill="#e6fcf5" stroke="#087f5b" stroke-width="1.4"/>
+<text x="671.0" y="277.0" font-size="13" text-anchor="middle" font-weight="bold" fill="#212529">ref_monitor</text>
+<text x="671.0" y="293.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">outputs at the</text>
+<text x="671.0" y="307.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">clock edge</text>
+<path d="M113.0,142.0 L113.0,66.0 L222.0,66.0" fill="none" stroke="#343a40" stroke-width="1.6" marker-end="url(#head-data)"/>
+<path d="M376.0,66.0 L408.0,66.0" fill="none" stroke="#343a40" stroke-width="1.6" marker-end="url(#head-data)"/>
+<path d="M113.0,210.0 L113.0,286.0 L408.0,286.0" fill="none" stroke="#343a40" stroke-width="1.6" marker-end="url(#head-data)"/>
+<path d="M376.0,176.0 L408.0,176.0" fill="none" stroke="#343a40" stroke-width="1.6" marker-end="url(#head-data)"/>
+<path d="M485.0,142.0 L485.0,100.0" fill="none" stroke="#1864ab" stroke-width="1.6" marker-end="url(#head-host)"/>
+<path d="M485.0,210.0 L485.0,252.0" fill="none" stroke="#343a40" stroke-width="1.6" marker-end="url(#head-data)"/>
+<path d="M562.0,66.0 L594.0,66.0" fill="none" stroke="#1864ab" stroke-width="1.6" marker-end="url(#head-host)"/>
+<path d="M562.0,286.0 L594.0,286.0" fill="none" stroke="#343a40" stroke-width="1.6" marker-end="url(#head-data)"/>
+<path d="M748.0,66.0 L857.0,66.0 L857.0,142.0" fill="none" stroke="#343a40" stroke-width="1.6" marker-end="url(#head-data)"/>
+<path d="M748.0,286.0 L857.0,286.0 L857.0,210.0" fill="none" stroke="#343a40" stroke-width="1.6" marker-end="url(#head-data)"/>
+<rect x="26" y="352.0" width="14" height="12" rx="2" fill="#fff9db" stroke="#e67700"/>
+<text x="46.0" y="362.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">file</text>
+<rect x="86.8" y="352.0" width="14" height="12" rx="2" fill="#e5dbff" stroke="#5f3dc4"/>
+<text x="106.8" y="362.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">software</text>
+<rect x="170.39999999999998" y="352.0" width="14" height="12" rx="2" fill="#ffffff" stroke="#343a40"/>
+<text x="190.4" y="362.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">logic (RTL)</text>
+<rect x="271.09999999999997" y="352.0" width="14" height="12" rx="2" fill="#e6fcf5" stroke="#087f5b"/>
+<text x="291.1" y="362.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">testbench</text>
+<rect x="360.4" y="352.0" width="14" height="12" rx="2" fill="#fff0f6" stroke="#a61e4d"/>
+<text x="380.4" y="362.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">check</text>
+<path d="M426.9,358.0 L448.9,358.0" stroke="#343a40" stroke-width="1.6" marker-end="url(#head-data)"/>
+<text x="454.9" y="362.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">data</text>
+<path d="M495.7,358.0 L517.7,358.0" stroke="#1864ab" stroke-width="1.6" marker-end="url(#head-host)"/>
+<text x="523.7" y="362.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">host port</text>
+</svg>

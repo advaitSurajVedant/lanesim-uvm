@@ -1,0 +1,55 @@
+# The tile's ports. Drawn by tools/draw.py.
+grid = [150, 64]
+pad  = [16, 10]
+
+[[block]]
+id    = "host"
+at    = [0, 0]
+size  = [1, 6]
+kind  = "external"
+title = "host"
+text  = ["or the", "hostlink"]
+
+[[block]]
+id    = "tile"
+at    = [3.2, 0]
+size  = [1.6, 6]
+kind  = "logic"
+title = "tile"
+text  = ["program memory:", "1,024 instructions", "", "state memory:", "1,024 rows x 64 lanes"]
+
+[[arrow]]
+from  = "host.e@0.09"
+to    = "tile"
+kind  = "host"
+label = "prog_we, prog_addr, prog_wdata"
+
+[[arrow]]
+from  = "host.e@0.25"
+to    = "tile"
+kind  = "host"
+label = "row_we, row_re, row_addr, row_wdata"
+
+[[arrow]]
+from  = "tile.w@0.41"
+to    = "host"
+kind  = "host"
+label = "row_rdata, row_rvalid"
+
+[[arrow]]
+from  = "host.e@0.57"
+to    = "tile"
+kind  = "control"
+label = "cfg_ff_base"
+
+[[arrow]]
+from  = "host.e@0.73"
+to    = "tile"
+kind  = "control"
+label = "start"
+
+[[arrow]]
+from  = "tile.w@0.89"
+to    = "host"
+kind  = "control"
+label = "busy, done, error, cycles"

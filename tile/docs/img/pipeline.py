@@ -1,19 +1,28 @@
 #!/usr/bin/env python3
-"""Draw docs/img/v2_pipeline.svg: the block diagram of tile.
+"""Draw pipeline.svg (beside this file): the tile's pipeline, stage by stage.
 
-    python3 docs/scripts/draw_v2_pipeline.py [--out docs/img/v2_pipeline.svg]
+    python3 tile/docs/img/pipeline.py        (tools/draw.py --all runs it too)
 
-Ten stage columns separated by register bars; SRAMs straddle the bar in front of the stage that
-holds their output. Orange: forwarding from WB and the two writes behind it. Green: the write of
-WB's result into the bank it belongs to. The structure follows rtl/tile.sv.
+Ten stage columns separated by register bars; RAMs straddle the bar in front of the stage that
+holds their output. Orange: forwarding from WB and the two results behind it. Green: the write of
+WB's result into its memory bank. The structure follows tile/rtl/; the colors are the ones every
+diagram uses (tools/draw.py). tools/draw.py cannot draw stage columns, so this figure has its own
+script.
 """
-import argparse
+import pathlib
+import sys
+
+HERE = pathlib.Path(__file__).resolve()
+sys.path.insert(0, str(HERE.parents[3] / 'tools'))
+from draw import ARROWS, COLORS, FONT                     # noqa: E402  (the shared palette)
 
 STAGES = ['PC', 'IF1', 'IF2', 'DEC1', 'DEC2', 'RD1', 'RD2', 'OP', 'EX', 'WB']
-BARS = ['pc', 'prog SRAM\narray', 'prog SRAM\nout reg', 'dec1_*', 'dec2_*', 'bank SRAM\narrays',
-        'bank SRAM\nout regs', 'op_*', 'wb_*']
+MODULES = [('tile_fetch', 0, 3), ('tile_decode', 3, 5), ('tile_read', 5, 8), ('tile_execute', 8, 10)]
+BARS = ['pc', 'program RAM\narray', 'program RAM\nout reg', 'dec1_*', 'dec2_*', 'bank RAM\narrays',
+        'bank RAM\nout regs', 'op_*', 'wb_*']
 X0, CW, TOP, BOT = 30, 142, 70, 560
-ORANGE, GREEN, BLUE = '#d9480f', '#2b8a3e', '#1864ab'
+SHIFT = 34                                                # room above the stages for the modules
+ORANGE, GREEN, BLUE = ARROWS['forward'][0], ARROWS['write'][0], COLORS['memory'][1]
 
 
 def x(i):
@@ -37,17 +46,28 @@ def arrow(s, pts, color='#333', marker='arr', dash=False, width=1.4):
 
 
 def draw(out):
-    W, H = x(len(STAGES)) + 30, 760
-    s = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '
-         'font-family="Helvetica, Arial, sans-serif" font-size="12">',
-         '<title>tile: 10 stages, 4 state banks, forwarding in RD2, OP and EX</title>',
+    W, H = x(len(STAGES)) + 30, 700
+    s = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H + SHIFT}" width="{W}" '
+         f'height="{H + SHIFT}" font-family="{FONT}" font-size="12">',
+         '<title>tile: 10 stages, 4 memory banks, forwarding in RD2, OP and EX</title>',
          '<defs>']
     for mid, col in (('arr', '#333'), ('arrO', ORANGE), ('arrG', GREEN)):
         s.append(f'<marker id="{mid}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" '
                  f'markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" '
                  f'fill="{col}"/></marker>')
     s.append('</defs>')
-    s.append(f'<rect width="{W}" height="{H}" fill="#fff"/>')
+    s.append(f'<rect width="{W}" height="{H + SHIFT}" fill="#fff"/>')
+    s.append(f'<text x="{X0}" y="24" font-size="16" font-weight="bold">tile</text>')
+    s.append(f'<text x="{X0 + 44}" y="24" font-size="12" fill="#495057">one instruction per clock; '
+             'every RAM access has a stage, and so does its output register; the only loop from one '
+             'result to the next is WB to EX</text>')
+    # which module holds which stages
+    for name, a, b in MODULES:
+        s.append(f'<path d="M{x(a) + 8},66 L{x(a) + 8},60 L{x(b) - 8},60 L{x(b) - 8},66" fill="none" '
+                 'stroke="#868e96"/>')
+        s.append(f'<text x="{(x(a) + x(b)) / 2}" y="54" text-anchor="middle" font-size="12" '
+                 f'fill="#495057">{name}</text>')
+    s.append(f'<g transform="translate(0,{SHIFT})">')
 
     # stage bands, names, register bars
     for i, st in enumerate(STAGES):
@@ -61,10 +81,6 @@ def draw(out):
         for k, t in enumerate(lab.split('\n')):
             s.append(f'<text x="{bx + 4}" y="{BOT + 16 + 13 * k}" text-anchor="middle" font-size="10" '
                      f'fill="#495057">{t}</text>')
-    s.append(f'<text x="{X0}" y="24" font-size="16" font-weight="bold">tile</text>')
-    s.append(f'<text x="{X0 + 150}" y="24" font-size="12" fill="#495057">one instruction per clock; '
-             'every SRAM access has a stage, and so does its output register; the only loop from one '
-             'result to the next is WB to EX</text>')
 
     # PC
     box(s, x(0) + 14, 110, 76, 50, 'pc', ['pc_last'], fill='#e9ecef')
@@ -73,7 +89,7 @@ def draw(out):
     arrow(s, [(x(0) + 52, 160), (x(0) + 52, 191)])
     arrow(s, [(x(0) + 38, 205), (x(0) + 6, 205), (x(0) + 6, 135), (x(0) + 14, 135)])
     # program SRAM straddles PC | IF1, output reg on IF1 | IF2
-    box(s, x(1) - 40, 96, 104, 82, 'program SRAM', ['1024 x 75', 'access: IF1'], fill='#d0ebff', stroke=BLUE)
+    box(s, x(1) - 40, 96, 104, 82, 'program RAM', ['1,024 x 75', 'access: IF1'], fill='#d0ebff', stroke=BLUE)
     arrow(s, [(x(0) + 90, 135), (x(1) - 40, 135)])
     arrow(s, [(x(1) + 64, 135), (x(2) - 4, 135)])
     # IF2 decode
@@ -85,13 +101,13 @@ def draw(out):
              'kill: stop fetching</text>')
     arrow(s, [(x(2) + 130, 135), (x(3) - 4, 135)])
     # DEC1: tables
-    box(s, x(3) + 10, 96, 122, 98, 'bank rule, part 1', ['ff_base tables', '3 x 32 bits,', '32-to-1 lookups',
-                                                          'for 5 row fields'], fill='#d0ebff')
-    box(s, x(3) + 10, 214, 122, 56, 'bank check', ['src k in bank k?', 'no: error'], fill='#fff0f6',
+    box(s, x(3) + 10, 96, 122, 98, 'row to address 1', ['ff_base tables', '3 x 32 bits,', '32-to-1 lookups',
+                                                         'for 5 row fields'], fill='#d0ebff')
+    box(s, x(3) + 10, 214, 122, 56, 'bank check', ['source k in', 'bank k? no: error'], fill='#fff0f6',
         stroke='#a61e4d')
     arrow(s, [(x(3) + 132, 135), (x(4) - 4, 135)])
     # DEC2: flip
-    box(s, x(4) + 4, 96, 90, 98, 'bank rule 2', ['flip addr[0]', 'of flip-flop', 'rows; bank =', 'addr[2:1]'],
+    box(s, x(4) + 4, 96, 90, 98, 'address 2', ['flip addr[0]', 'of flip-flop', 'rows; bank =', 'addr[2:1]'],
         fill='#d0ebff')
     # bank SRAMs straddle DEC2 | RD1, out regs RD1 | RD2
     bus = x(4) + 106
@@ -152,18 +168,16 @@ def draw(out):
     s.append(f'<text x="{X0}" y="{H - 66}" font-size="12" fill="#343a40">Every forwarding mux has a '
              'registered select: the row compares (source vs WB, WB+1, WB+2) are made one stage '
              'earlier, in RD1, RD2 and OP.</text>')
-    s.append(f'<text x="{X0}" y="{H - 46}" font-size="12" fill="#343a40">State memory: 4 banks x 256 '
-             'rows x 64 lanes = 64 Kbit, one copy (v1: 4 copies x 1,024 x 64 = 256 Kbit). Rows 0-7 '
-             'are a 0 and a 1 for each bank.</text>')
+    s.append(f'<text x="{X0}" y="{H - 46}" font-size="12" fill="#343a40">State memory: 4 memory '
+             'banks x 256 rows x 64 lanes = 64 Kbit. Rows 0-7 are a 0 and a 1 for each bank.</text>')
     s.append(f'<text x="{X0}" y="{H - 26}" font-size="12" fill="#343a40">Host port (not drawn): '
              'while idle, every bank reads the host row and the answer is picked by bank, 2 clocks '
              'after row_re; writes go to the row\'s bank.</text>')
+    s.append('</g>')
     s.append('</svg>')
-    with open(out, 'w') as f:
-        f.write('\n'.join(s) + '\n')
+    out.write_text('\n'.join(s) + '\n')
+    print(f'draw: {out}')
 
 
 if __name__ == '__main__':
-    ap = argparse.ArgumentParser()
-    ap.add_argument('--out', default='docs/img/v2_pipeline.svg')
-    draw(ap.parse_args().out)
+    draw(HERE.with_suffix('.svg'))

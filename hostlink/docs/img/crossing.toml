@@ -1,0 +1,60 @@
+# How a FIFO pointer crosses from one clock to the other. Drawn by tools/draw.py.
+grid   = [172, 92]
+pad    = [12, 16]
+legend = false
+
+[[block]]
+id    = "bin"
+at    = [0, 0]
+kind  = "logic"
+title = "write pointer"
+text  = ["binary, in the", "writer's clock"]
+state = "planned"
+
+[[block]]
+id    = "gray"
+at    = [1, 0]
+kind  = "logic"
+title = "Gray code"
+text  = ["1 bit changes", "per step"]
+state = "planned"
+
+[[block]]
+id    = "sync"
+at    = [2, 0]
+kind  = "memory"
+title = "2 flip-flops"
+text  = ["in the reader's", "clock"]
+state = "planned"
+
+[[block]]
+id    = "cmp"
+at    = [3, 0]
+kind  = "logic"
+title = "compare"
+text  = ["with the read", "pointer"]
+state = "planned"
+
+[[block]]
+id    = "flag"
+at    = [4, 0]
+kind  = "control"
+title = "empty"
+text  = ["(full: the same,", "the other way)"]
+state = "planned"
+
+[[arrow]]
+from = "bin"
+to   = "gray"
+
+[[arrow]]
+from = "gray"
+to   = "sync"
+
+[[arrow]]
+from = "sync"
+to   = "cmp"
+
+[[arrow]]
+from = "cmp"
+to   = "flag"

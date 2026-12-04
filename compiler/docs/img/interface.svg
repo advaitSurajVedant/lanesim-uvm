@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 859 368" width="859" height="368" font-family="Helvetica, Arial, sans-serif">
+<defs>
+<marker id="head-data" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#343a40"/></marker>
+<marker id="head-control" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#868e96"/></marker>
+<marker id="head-forward" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d9480f"/></marker>
+<marker id="head-write" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b8a3e"/></marker>
+<marker id="head-host" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1864ab"/></marker>
+</defs>
+<rect width="859" height="368" fill="#ffffff"/>
+<rect x="40.0" y="112.0" width="170.0" height="120.0" rx="5" fill="#fff9db" stroke="#e67700" stroke-width="1.4"/>
+<text x="125.0" y="156.0" font-size="13" text-anchor="middle" font-weight="bold" fill="#212529">Verilog files</text>
+<text x="125.0" y="172.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">one clock, rising edge;</text>
+<text x="125.0" y="186.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">--top names the</text>
+<text x="125.0" y="200.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">top module</text>
+<rect x="292.0" y="34.0" width="170.0" height="276.0" rx="5" fill="#e5dbff" stroke="#5f3dc4" stroke-width="1.4"/>
+<text x="377.0" y="170.0" font-size="13" text-anchor="middle" font-weight="bold" fill="#212529">compiler</text>
+<text x="377.0" y="186.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">lsc.py</text>
+<rect x="544.0" y="34.0" width="275.0" height="42.0" rx="5" fill="#fff9db" stroke="#e67700" stroke-width="1.4"/>
+<text x="681.5" y="53.0" font-size="13" text-anchor="middle" font-weight="bold" fill="#212529">prog.hex</text>
+<text x="681.5" y="69.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">the program, for the cluster</text>
+<rect x="544.0" y="112.0" width="275.0" height="42.0" rx="5" fill="#fff9db" stroke="#e67700" stroke-width="1.4"/>
+<text x="681.5" y="131.0" font-size="13" text-anchor="middle" font-weight="bold" fill="#212529">design_map_pkg.sv, map.json</text>
+<text x="681.5" y="147.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">which row is which signal, for the host</text>
+<rect x="544.0" y="190.0" width="275.0" height="42.0" rx="5" fill="#fff9db" stroke="#e67700" stroke-width="1.4"/>
+<text x="681.5" y="209.0" font-size="13" text-anchor="middle" font-weight="bold" fill="#212529">ref_lanes.sv</text>
+<text x="681.5" y="225.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">64 copies of the design, for testbenches</text>
+<rect x="544.0" y="268.0" width="275.0" height="42.0" rx="5" fill="#fff9db" stroke="#e67700" stroke-width="1.4"/>
+<text x="681.5" y="287.0" font-size="13" text-anchor="middle" font-weight="bold" fill="#212529">prog.lst, program.json</text>
+<text x="681.5" y="303.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">the program as a listing, for people</text>
+<path d="M210.0,172.0 L292.0,172.0" fill="none" stroke="#343a40" stroke-width="1.6" marker-end="url(#head-data)"/>
+<path d="M462.0,55.0 L544.0,55.0" fill="none" stroke="#343a40" stroke-width="1.6" marker-end="url(#head-data)"/>
+<path d="M462.0,133.0 L544.0,133.0" fill="none" stroke="#343a40" stroke-width="1.6" marker-end="url(#head-data)"/>
+<path d="M462.0,211.0 L544.0,211.0" fill="none" stroke="#343a40" stroke-width="1.6" marker-end="url(#head-data)"/>
+<path d="M462.0,289.0 L544.0,289.0" fill="none" stroke="#343a40" stroke-width="1.6" marker-end="url(#head-data)"/>
+<rect x="26" y="344" width="14" height="12" rx="2" fill="#fff9db" stroke="#e67700"/>
+<text x="46.0" y="354.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">file</text>
+<rect x="86.8" y="344" width="14" height="12" rx="2" fill="#e5dbff" stroke="#5f3dc4"/>
+<text x="106.8" y="354.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">software</text>
+<path d="M170.39999999999998,350 L192.39999999999998,350" stroke="#343a40" stroke-width="1.6" marker-end="url(#head-data)"/>
+<text x="198.4" y="354.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">data</text>
+</svg>

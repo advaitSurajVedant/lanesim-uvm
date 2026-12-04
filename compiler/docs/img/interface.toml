@@ -1,0 +1,70 @@
+# What goes into the compiler and what comes out. Drawn by tools/draw.py.
+grid = [210, 78]
+
+[[block]]
+id    = "verilog"
+at    = [0, 1]
+size  = [1, 2]
+kind  = "file"
+title = "Verilog files"
+text  = ["one clock, rising edge;", "--top names the", "top module"]
+
+[[block]]
+id    = "lsc"
+at    = [1.2, 0]
+size  = [1, 4]
+kind  = "software"
+title = "compiler"
+text  = ["lsc.py"]
+
+[[block]]
+id    = "hex"
+at    = [2.4, 0]
+size  = [1.5, 1]
+kind  = "file"
+title = "prog.hex"
+text  = ["the program, for the cluster"]
+
+[[block]]
+id    = "map"
+at    = [2.4, 1]
+size  = [1.5, 1]
+kind  = "file"
+title = "design_map_pkg.sv, map.json"
+text  = ["which row is which signal, for the host"]
+
+[[block]]
+id    = "ref"
+at    = [2.4, 2]
+size  = [1.5, 1]
+kind  = "file"
+title = "ref_lanes.sv"
+text  = ["64 copies of the design, for testbenches"]
+
+[[block]]
+id    = "lst"
+at    = [2.4, 3]
+size  = [1.5, 1]
+kind  = "file"
+title = "prog.lst, program.json"
+text  = ["the program as a listing, for people"]
+
+[[arrow]]
+from = "verilog"
+to   = "lsc"
+
+[[arrow]]
+from = "lsc"
+to   = "hex"
+
+[[arrow]]
+from = "lsc"
+to   = "map"
+
+[[arrow]]
+from = "lsc"
+to   = "ref"
+
+[[arrow]]
+from = "lsc"
+to   = "lst"

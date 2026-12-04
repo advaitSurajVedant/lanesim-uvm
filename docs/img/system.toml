@@ -1,0 +1,103 @@
+# The whole system, parts as black boxes. Drawn by tools/draw.py.
+grid = [196, 112]
+
+[[block]]
+id    = "design"
+at    = [0, 0]
+kind  = "file"
+title = "Verilog design"
+text  = ["the design to test"]
+
+[[block]]
+id    = "compiler"
+at    = [1, 0]
+kind  = "software"
+title = "compiler"
+text  = ["design in,", "program out"]
+
+[[block]]
+id    = "program"
+at    = [2, 0]
+kind  = "file"
+title = "program"
+text  = ["one instruction", "per 4-input LUT"]
+
+[[block]]
+id    = "host"
+at    = [3.25, 0]
+kind  = "software"
+title = "host"
+text  = ["64 tests: inputs in,", "outputs out"]
+
+[[group]]
+id    = "cluster"
+at    = [0, 1.15]
+size  = [3, 1.3]
+label = "cluster"
+kind  = "external"
+
+[[block]]
+id    = "t2"
+at    = [0, 1.4]
+kind  = "logic"
+title = "tile"
+state = "planned"
+
+[[block]]
+id    = "t1"
+at    = [1, 1.4]
+kind  = "logic"
+title = "tile"
+state = "planned"
+
+[[block]]
+id    = "t0"
+at    = [2, 1.4]
+kind  = "logic"
+title = "tile"
+text  = ["runs the program on", "64 tests at once"]
+
+[[block]]
+id    = "hostlink"
+at    = [3.25, 1.4]
+kind  = "logic"
+title = "hostlink"
+text  = ["lets the host run", "on its own clock"]
+state = "planned"
+
+[[arrow]]
+from = "design"
+to   = "compiler"
+
+[[arrow]]
+from = "compiler"
+to   = "program"
+
+[[arrow]]
+from = "program"
+to   = "host"
+
+[[arrow]]
+from  = "host"
+to    = "hostlink"
+kind  = "host"
+both  = true
+label = ["commands", "results"]
+
+[[arrow]]
+from  = "hostlink"
+to    = "cluster"
+kind  = "host"
+both  = true
+
+[[arrow]]
+from  = "t0"
+to    = "t1"
+both  = true
+state = "planned"
+
+[[arrow]]
+from  = "t1"
+to    = "t2"
+both  = true
+state = "planned"

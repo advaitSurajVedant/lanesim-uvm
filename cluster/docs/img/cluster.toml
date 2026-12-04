@@ -1,0 +1,72 @@
+# The cluster: tiles and what joins them. Drawn by tools/draw.py.
+grid = [186, 100]
+pad  = [16, 16]
+
+[[block]]
+id    = "hostlink"
+at    = [0, 0.75]
+kind  = "external"
+title = "hostlink"
+text  = ["or the host"]
+
+[[group]]
+id    = "cluster"
+at    = [1.45, 0]
+size  = [3.1, 2.5]
+label = "cluster"
+kind  = "external"
+
+[[block]]
+id    = "t0"
+at    = [1.5, 0.25]
+kind  = "logic"
+title = "tile 0"
+text  = ["built"]
+
+[[block]]
+id    = "t1"
+at    = [2.5, 0.25]
+kind  = "logic"
+title = "tile 1"
+state = "planned"
+
+[[block]]
+id    = "t2"
+at    = [3.5, 0.25]
+kind  = "logic"
+title = "tile N-1"
+state = "planned"
+
+[[block]]
+id    = "net"
+at    = [1.5, 1.4]
+size  = [3, 1]
+kind  = "control"
+title = "interconnect"
+text  = ["carries a row from the tile that computes it", "to the tiles that read it"]
+state = "planned"
+
+[[arrow]]
+from  = "hostlink"
+to    = "cluster"
+kind  = "host"
+both  = true
+label = ["programs, rows,", "start, done"]
+
+[[arrow]]
+from  = "t0"
+to    = "net"
+both  = true
+state = "planned"
+
+[[arrow]]
+from  = "t1"
+to    = "net"
+both  = true
+state = "planned"
+
+[[arrow]]
+from  = "t2"
+to    = "net"
+both  = true
+state = "planned"

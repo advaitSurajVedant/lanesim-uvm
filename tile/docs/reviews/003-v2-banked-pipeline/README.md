@@ -81,13 +81,13 @@ banks so that no LUT reads two rows of the same bank (section 4.2).
 
 The whole tile:
 
-![v2 pipeline block diagram](../../img/v2_pipeline.svg)
+![v2 pipeline block diagram](pipeline.svg)
 
 A short program, clock by clock, and where each read of row 20 gets its value:
 
-![v2 pipeline timing](../../img/v2_timing.svg)
+![v2 pipeline timing](timing.svg)
 
-(Drawn by `docs/scripts/draw_v2_pipeline.py` and `docs/scripts/draw_timing.py --tile v2`.)
+(Both figures are frozen with this review. The tile's current figures are in `tile/docs/img/`.)
 
 ### 4.1 The stages
 

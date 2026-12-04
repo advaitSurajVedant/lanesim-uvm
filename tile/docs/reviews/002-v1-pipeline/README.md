@@ -42,13 +42,13 @@
 
 ## 3. The whole flow in one picture
 
-![v1 pipeline block diagram](../../img/v1_pipeline.svg)
+![v1 pipeline block diagram](pipeline.svg)
 
 The same program, clock by clock, with the three ways row 20 reaches a reader:
 
-![v1 pipeline timing](../../img/v1_timing.svg)
+![v1 pipeline timing](timing.svg)
 
-(Drawn by `docs/scripts/draw_timing.py`.)
+(Both figures are frozen with this review.)
 
 ## 4. Element by element
 
