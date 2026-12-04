@@ -2,7 +2,8 @@
 
 **Several [tiles](../tile/README.md) that run one design together, and the exchange that copies rows between them.**
 
-**State: specification. No RTL yet.** What will be tested, and how, is in [uvm/README.md](uvm/README.md).
+**State: RTL, lint clean with 1, 2, 3 and 16 tiles. Not simulated yet.** What will be tested,
+and how, is in [uvm/README.md](uvm/README.md).
 
 ## Why
 
@@ -43,6 +44,7 @@ output rows.
 | `XCHG_DEPTH` | 1,024 | Entries in the exchange table |
 | `LANES` | 64 | Passed to every tile |
 | `PROG_DEPTH` | 1,024 | Passed to every tile |
+| `BUGS` | `3'b000` | One bit per planted bug. Only testbenches change it. See [uvm/README.md](uvm/README.md) |
 
 A tile number is 4 bits on every port, whatever `TILES` is.
 
@@ -59,7 +61,8 @@ word per clock.
 | 3 | `LOAD_XCHG_LEN` | The number of exchange entries, 11 bits | |
 
 A word shorter than 75 bits sits in the low bits of `load_wdata`. After reset the exchange
-table is empty and every tile's first flip-flop row is 0.
+table is empty and every tile's first flip-flop row is 0. A load while `busy` is high is
+ignored. Reset clears the table length and the first flip-flop rows, not the memories.
 
 ## The exchange
 
@@ -85,7 +88,7 @@ A run has three steps:
 |---|---|
 | 1. Run | Every tile starts its program on the same clock |
 | 2. Wait | Until every tile has ended its run. The flip-flops now hold their new values |
-| 3. Exchange | Entries 0 to length - 1, in order: read `src_row` of `src_tile`, write it to `dst_row` of `dst_tile`. Then `done` pulses |
+| 3. Exchange | Entries 0 to length - 1, in order: read `src_row` of `src_tile`, write it to `dst_row` of `dst_tile` 3 clocks later. Then `done` pulses |
 
 A table must keep two rules. The cluster does not check them; the compiler does.
 
@@ -100,7 +103,10 @@ A table must keep two rules. The cluster does not check them; the compiler does.
 |---|---|
 | A tile sets its `error` | Sets `error` |
 | A load or a row access names a tile at or above `TILES` | Ignores it and sets `error` |
-| An exchange entry names a tile at or above `TILES` | Skips the entry and sets `error` |
+| An exchange entry names a tile at or above `TILES` | Skips the entry and sets `error`. The entry still takes its clock |
+| `LOAD_XCHG_LEN` above `XCHG_DEPTH` | Ignores it and sets `error` |
+
+A row read of a tile at or above `TILES` is not answered: `row_rvalid` stays low.
 
 ## Timing
 
@@ -110,9 +116,11 @@ A table must keep two rules. The cluster does not check them; the compiler does.
 | `row_re` to `row_rvalid` | 3 |
 
 L is the longest program of any tile, in instructions. X is the number of exchange entries. S
-is the number of stalls: the exchange waits one clock when its next read and a pending write
-are for the same tile, because a tile's row port takes one access per clock. C is the fixed
-length of the exchange pipeline. It is set when the RTL is written.
+is the number of stalls: the exchange waits one clock when its next read is for the tile that
+an earlier entry's write reaches in that clock, because a tile's row port takes one access per
+clock. A write reaches its tile 3 clocks after its read. **C = 5**: 1 clock in which the last
+tile's `done` is seen, and 4 for an end marker that follows the last entry through the copy
+pipeline (`RUN_C` in [`rtl/cluster_pkg.sv`](rtl/cluster_pkg.sv)).
 
 ## Architecture
 
@@ -120,13 +128,20 @@ The figure is the one under [Interface](#interface).
 
 | Module | Job |
 |---|---|
-| `cluster_pkg` | The load kinds, the exchange entry and the tile number width |
-| `cluster_exchange` | The exchange table and the copy pipeline |
-| `cluster_ctrl` | `busy`, `done`, `error`, `cycles`. Starts the tiles, waits for all of them, starts the exchange |
-| `cluster` | The tiles, each tile's first-flip-flop-row register and the row port mux. Only wiring |
+| [`cluster_pkg`](rtl/cluster_pkg.sv) | The load kinds, the exchange entry, the tile number width, C |
+| [`cluster_ctrl`](rtl/cluster_ctrl.sv) | `busy`, `done`, `error`, `cycles`. Starts the tiles, waits for all of them, starts the exchange. Decodes the load port; holds each tile's first flip-flop row |
+| [`cluster_exchange`](rtl/cluster_exchange.sv) | The exchange table and the copy pipeline. The row port mux of every tile |
+| [`cluster`](rtl/cluster.sv) | The tiles and the two modules above. Only wiring |
 
 The row port of each tile is driven by the host while `busy` is low and by the exchange during
-step 3.
+step 3. A host read passes one register more than in the tile, so it is answered after 3
+clocks. The exchange table is one block RAM read one entry ahead.
+
+**The copy pipeline.** An entry's read slot raises `row_re` of `src_tile`. The tile answers 2
+clocks later; the row is registered, and in the next clock written to `dst_row` of `dst_tile`.
+So reads run 3 clocks ahead of writes. A read slot waits while the write in that clock is for
+its tile. After the last entry an end marker takes one read slot and passes the same 3 stages;
+when it leaves, every write is done and `done` pulses.
 
 ## Limits
 
