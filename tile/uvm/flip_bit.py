@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Copy a compiled program with one truth-table bit flipped, to prove the scoreboard notices.
 
-    scripts/flip_bit.py build/acc/prog.hex build/acc/prog_fault.hex [--instr N] [--bit B]
+    uvm/flip_bit.py build/acc/prog.hex build/acc/prog_fault.hex [--instr N] [--bit B]     (make fault-demo)
 
 By default it flips bit 4 of the last LUT's table (the instruction just before EDGE). One wrong
 bit in one instruction makes the tile compute a slightly different circuit than the RTL.

@@ -1,15 +1,26 @@
 #!/usr/bin/env python3
-"""Run UVM tests on the built testbench and print one line per test.
+"""regress.py: run UVM tests on a built testbench and print one line per test.
 
-    scripts/regress.py --bin build/acc/uvm/Vtb_top --prog build/acc/prog.hex acc_smoke_test acc_mixed_test
-    scripts/regress.py --bin build/isa/uvm/Vtb_isa_top isa_bypass_test isa_random_test
+    tools/regress.py --bin <simulator binary> [--prog <program file>] [--logs <folder>] <test> ...
+    tools/regress.py --bin tile/build/isa/uvm/Vtb_isa_top isa_bypass_test isa_random_test
 
-Each test's full log goes to --logs. The clk/cycle column is measured by the UVM driver: tile clocks
-per simulated cycle, as running + host I/O (design-level tests only). A test passes when UVM reports no errors and the scoreboard
-checked every cycle. Two flags flip the meaning, for runs that are supposed to find a problem:
-  --expect-bug       the tile still matches the reference RTL (no MISMATCH) but the design's
-                     checks fire: the design is wrong and the tests caught it
-  --expect-mismatch  the tile disagrees with the reference RTL: the program or tile is wrong and
+Each test runs as `<binary> +UVM_TESTNAME=<test> +SEED=<seed>` and its full log goes to --logs.
+The table is read from the log, so a testbench that wants a column filled prints the line for it:
+
+    column      line in the log (printed by the testbench's scoreboard, coverage or driver)
+    cycles      simulated cycles  <n>
+    lanes ok    lanes passed  <n> / <m>
+    mismatch    mismatches  <n>             <- the DUT disagrees with the reference
+    checks      check failures  <n>         <- the design's own checks fired
+    SVA         the UVM report summary: errors with an id that ends in _SVA
+    cov         coverage  <x>%
+    clk/cycle   tile clocks per simulated cycle: <a> running the program, <b> with host I/O
+
+A test passes when UVM reports no errors and the scoreboard checked at least one cycle. Two flags
+flip the meaning, for runs that are supposed to find a problem:
+  --expect-bug       the DUT still matches the reference (no mismatch) but the design's checks
+                     fire: the design is wrong and the tests caught it
+  --expect-mismatch  the DUT disagrees with the reference: the program or the DUT is wrong and
                      the scoreboard caught it
 """
 import argparse
@@ -34,7 +45,7 @@ def parse(log):
         'cycles': num(r'simulated cycles\s+(\d+)'),
         'mismatches': num(r'mismatches\s+(\d+)'),
         'check_fails': num(r'check failures\s+(\d+)'),
-        'sva': ids.get('ACC_SVA', 0) + ids.get('TILE_SVA', 0),
+        'sva': sum(n for k, n in ids.items() if k.endswith('_SVA')),
         'cov': (lambda m: float(m.group(1)) if m else None)(re.search(r'coverage\s+([\d.]+)%', log)),
         'lanes_passed': f'{lanes.group(1)}/{lanes.group(2)}' if lanes else '?',
         'failing': failing.group(1).strip() if failing else '',

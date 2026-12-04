@@ -14,7 +14,7 @@ UVM_HOME  ?= $(TOOLS)/uvm-2017-1.0/src
 VERILATOR ?= verilator
 PYTHON    ?= python3
 
-# Use tools installed by scripts/setup_tools.sh if they are there.
+# Use tools installed by ../tools/setup_tools.sh if they are there.
 ifneq ($(wildcard $(TOOLS)/oss-cad-suite/bin/verilator),)
   export PATH := $(TOOLS)/oss-cad-suite/bin:$(PATH)
 endif
@@ -55,7 +55,7 @@ uvm-build: $(UVM_BIN) ## build the design-level UVM testbench
 
 $(UVM_BIN): $(BUILD)/prog.hex $(RTL) $(SRCS) $(shell find uvm -name "*.sv")
 	@test -f $(UVM_HOME)/uvm_pkg.sv || \
-	  (echo "UVM sources not found at $(UVM_HOME); run scripts/setup_tools.sh or set UVM_HOME"; false)
+	  (echo "UVM sources not found at $(UVM_HOME); run tools/setup_tools.sh or set UVM_HOME"; false)
 	@mkdir -p $(BUILD)/uvm
 	@echo "verilator: building the UVM testbench for $(DESIGN), log in $(BUILD)/uvm/build.log"
 	@$(VERILATOR) $(UVM_FLAGS) +define+TESTS_PKG_NAME=$(TESTS_PKG_NAME) --top-module tb_top \
@@ -64,11 +64,11 @@ $(UVM_BIN): $(BUILD)/prog.hex $(RTL) $(SRCS) $(shell find uvm -name "*.sv")
 	  > $(BUILD)/uvm/build.log 2>&1 || (grep -m 20 '%Error' $(BUILD)/uvm/build.log; false)
 
 sim: $(UVM_BIN) ## run one UVM test: make sim TEST=acc_random_test SEED=7
-	@$(PYTHON) scripts/regress.py --bin $(UVM_BIN) --prog $(BUILD)/prog.hex \
+	@$(PYTHON) ../tools/regress.py --bin $(UVM_BIN) --prog $(BUILD)/prog.hex \
 	  --logs $(BUILD)/logs --seed $(SEED) $(TEST)
 
 regress: $(UVM_BIN) ## run every UVM test of the design
-	@$(PYTHON) scripts/regress.py --bin $(UVM_BIN) --prog $(BUILD)/prog.hex \
+	@$(PYTHON) ../tools/regress.py --bin $(UVM_BIN) --prog $(BUILD)/prog.hex \
 	  --logs $(BUILD)/logs --seed $(SEED) $(TESTS)
 
 perf: ## tile clocks per simulated cycle of DESIGN, measured by the UVM driver (clk/cycle column)
@@ -84,7 +84,7 @@ ISA_TEST  ?= isa_bypass_test
 
 define isa_build   # $(1) = output directory, $(2) = extra defines
 	@test -f $(UVM_HOME)/uvm_pkg.sv || \
-	  (echo "UVM sources not found at $(UVM_HOME); run scripts/setup_tools.sh or set UVM_HOME"; false)
+	  (echo "UVM sources not found at $(UVM_HOME); run tools/setup_tools.sh or set UVM_HOME"; false)
 	@mkdir -p $(1)
 	@echo "verilator: building the instruction-level UVM testbench, log in $(1)/build.log"
 	@$(VERILATOR) $(UVM_FLAGS) $(2) --top-module tb_isa_top -Mdir $(1) \
@@ -99,10 +99,10 @@ $(ISA_BIN): $(ISA_SRCS) $(shell find uvm/isa -name "*.sv")
 	$(call isa_build,build/isa/uvm,)
 
 isa-sim: $(ISA_BIN) ## run one instruction-level test: make isa-sim ISA_TEST=isa_hazard_test SEED=3
-	@$(PYTHON) scripts/regress.py --bin $(ISA_BIN) --logs build/isa/logs --seed $(SEED) $(ISA_TEST)
+	@$(PYTHON) ../tools/regress.py --bin $(ISA_BIN) --logs build/isa/logs --seed $(SEED) $(ISA_TEST)
 
 isa-regress: $(ISA_BIN) ## run every instruction-level test
-	@$(PYTHON) scripts/regress.py --bin $(ISA_BIN) --logs build/isa/logs --seed $(SEED) $(ISA_TESTS)
+	@$(PYTHON) ../tools/regress.py --bin $(ISA_BIN) --logs build/isa/logs --seed $(SEED) $(ISA_TESTS)
 
 # Planted bugs. Each mutant is the tile built with one forwarding path switched off (bit d-1
 # forwards results d slots old, d = 1..5), then all of them off. The bypass and hazard tests must
@@ -119,30 +119,31 @@ MUT_DIR := build/isa_mut_$(MUT_MASK)
 mutant-one:
 	@echo "forwarding mask $(MUT_MASK):"
 	$(call isa_build,$(MUT_DIR)/uvm,"+define+TILE_FWD=5'b$(MUT_MASK)")
-	@$(PYTHON) scripts/regress.py --expect-mismatch --bin $(MUT_DIR)/uvm/Vtb_isa_top \
+	@$(PYTHON) ../tools/regress.py --expect-mismatch --bin $(MUT_DIR)/uvm/Vtb_isa_top \
 	  --logs $(MUT_DIR)/logs --seed $(SEED) isa_bypass_test isa_hazard_test
 
 # ---- Planted bug in a design: its checks must catch it, and the tile must still match the RTL --
 .PHONY: bug-demo
 bug-demo: ## run acc_mixed_test on uvm/designs/acc_bug and show which lanes catch the bug
 	@$(MAKE) --no-print-directory DESIGN=acc_bug uvm-build
-	@$(PYTHON) scripts/regress.py --expect-bug --bin build/acc_bug/uvm/Vtb_top \
+	@$(PYTHON) ../tools/regress.py --expect-bug --bin build/acc_bug/uvm/Vtb_top \
 	  --prog build/acc_bug/prog.hex --logs build/acc_bug/logs acc_mixed_test
 
 # ---- Planted fault: one wrong bit in the program; the scoreboard must notice -------------------
 .PHONY: fault-demo
 fault-demo: $(UVM_BIN) ## flip one truth-table bit in the program and show the scoreboard catch it
-	@$(PYTHON) scripts/flip_bit.py $(BUILD)/prog.hex $(BUILD)/prog_fault.hex
-	@$(PYTHON) scripts/regress.py --expect-mismatch --bin $(UVM_BIN) --prog $(BUILD)/prog_fault.hex \
+	@$(PYTHON) uvm/flip_bit.py $(BUILD)/prog.hex $(BUILD)/prog_fault.hex
+	@$(PYTHON) ../tools/regress.py --expect-mismatch --bin $(UVM_BIN) --prog $(BUILD)/prog_fault.hex \
 	  --logs $(BUILD)/logs_fault acc_mixed_test
 
 # ---- Synthesis: resource counts for an AMD 7-series FPGA ---------------------------------------
 .PHONY: synth depth
 synth: ## synthesize the tile with Yosys (synth_xilinx) and print what it uses
-	@scripts/synth.sh
+	@../tools/synth.sh tile rtl/tile.f build/synth
 
 depth: ## gates on the longest path into every register of the tile (unit delay, not timing)
-	@$(PYTHON) scripts/depth.py
+	@$(PYTHON) ../tools/depth.py --top tile --flist rtl/tile.f \
+	  --swap tile_sdp_ram.sv=syn/tile_sdp_ram_stub.sv --out build/depth
 
 # ---- Design reviews: figures drawn from the compiled program -----------------------------------
 # REVIEW defaults to the newest folder in docs/reviews (they are numbered 001-, 002-, ...).
@@ -151,7 +152,7 @@ REVIEW ?= $(lastword $(sort $(wildcard docs/reviews/[0-9]*)))
 .PHONY: docs
 docs: $(BUILD)/prog.hex ## draw the design's figures into the newest review (docs/reviews/)
 	@test -n "$(REVIEW)" || (echo "no review folder in docs/reviews/; see docs/reviews/README.md"; false)
-	@$(PYTHON) docs/scripts/docgen.py --build $(BUILD) --out $(REVIEW)/generated
+	@$(PYTHON) ../compiler/docgen.py --build $(BUILD) --out $(REVIEW)/generated
 
 .PHONY: clean
 clean: ## delete build/

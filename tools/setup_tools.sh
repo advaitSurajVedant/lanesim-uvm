@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install the tools LaneSim needs into ~/tools (or $TOOLS), without sudo.
+# setup_tools.sh: install the tools LaneSim needs into ~/tools (or $TOOLS), without sudo.
 #
 #   - Yosys and Verilator: from OSS CAD Suite, unless a new enough Verilator is already on PATH.
 #     UVM support in Verilator is recent; LaneSim is tested with Verilator 5.052.
@@ -8,7 +8,7 @@
 # You also need python3, make and a C++ compiler, which Verilator uses to build simulations.
 # On Debian or Ubuntu:  sudo apt install build-essential python3 git curl
 #
-# The Makefile looks in ~/tools automatically, so nothing needs to be added to your PATH.
+# Each part's Makefile looks in ~/tools automatically, so nothing needs to be added to your PATH.
 set -euo pipefail
 
 TOOLS="${TOOLS:-$HOME/tools}"

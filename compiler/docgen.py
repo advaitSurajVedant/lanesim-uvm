@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """docgen: draw a compiled design as Markdown figures for a design review.
 
-    python3 docs/scripts/docgen.py --build build/acc --out docs/reviews/001-v0-single-cycle-tile/generated
-    make docs                     # the same, for DESIGN (default acc) and the newest review
+    python3 compiler/docgen.py --build tile/build/acc --out <folder>
+    make docs          (in tile/: the same, for DESIGN and the newest design review)
 
 Reads build/<design>/program.json and map.json (written by `make compile`) and writes
 <out>/<top>.md with:
