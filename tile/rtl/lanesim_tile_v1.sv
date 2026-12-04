@@ -21,7 +21,7 @@
 // from wb_*, wb1_* or wb2_* (the WB register and the two writes before it). BYPASS has one bit
 // per path (bit 0: 1 slot old, bit 1: 2, bit 2: 3); with a path off, the compiler must keep reads
 // that far from their writes (lsc --latency), and the testbench uses that to check each path
-// separately (make mutant-lockstep).
+// separately (make mutants).
 //
 // EDGE. EDGE flows down the pipeline like any instruction. When it reaches WB every LUT before it
 // has been written, so the bank flips, done pulses and the tile goes idle: N instructions take

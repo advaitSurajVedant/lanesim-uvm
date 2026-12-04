@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Run UVM tests on the built testbench and print one line per test.
 
-    bench/regress.py --bin build/acc/uvm/Vtb_top --prog build/acc/prog.hex acc_smoke_test acc_mixed_test
-    bench/regress.py --bin build/isa/uvm/Vtb_isa_top isa_bypass_test isa_random_test
+    scripts/regress.py --bin build/acc/uvm/Vtb_top --prog build/acc/prog.hex acc_smoke_test acc_mixed_test
+    scripts/regress.py --bin build/isa/uvm/Vtb_isa_top isa_bypass_test isa_random_test
 
-Each test's full log goes to --logs. A test passes when UVM reports no errors and the scoreboard
+Each test's full log goes to --logs. The clk/cycle column is measured by the UVM driver: tile clocks
+per simulated cycle, as running + host I/O (design-level tests only). A test passes when UVM reports no errors and the scoreboard
 checked every cycle. Two flags flip the meaning, for runs that are supposed to find a problem:
   --expect-bug       the tile still matches the reference RTL (no MISMATCH) but the design's
                      checks fire: the design is wrong and the tests caught it
@@ -37,6 +38,7 @@ def parse(log):
         'cov': (lambda m: float(m.group(1)) if m else None)(re.search(r'coverage\s+([\d.]+)%', log)),
         'lanes_passed': f'{lanes.group(1)}/{lanes.group(2)}' if lanes else '?',
         'failing': failing.group(1).strip() if failing else '',
+        'clocks': re.search(r'tile clocks per simulated cycle: ([\d.]+) running the program, ([\d.]+) with host I/O', log),
     }
 
 
@@ -53,7 +55,7 @@ def main():
     os.makedirs(args.logs, exist_ok=True)
 
     print(f'{"test":<18} {"cycles":>6} {"lanes ok":>8} {"mismatch":>8} {"checks":>6} '
-          f'{"SVA":>5} {"cov":>6} {"time":>6}  result')
+          f'{"SVA":>5} {"cov":>6} {"clk/cycle":>9} {"time":>6}  result')
     all_ok = True
     for test in args.tests:
         log_path = os.path.join(args.logs, f'{test}.log')
@@ -80,7 +82,9 @@ def main():
         all_ok &= ok
         print(f'{test:<18} {r["cycles"]:>6} {r["lanes_passed"]:>8} {r["mismatches"]:>8} '
               f'{r["check_fails"]:>6} {r["sva"]:>5} '
-              f'{"-" if r["cov"] is None else format(r["cov"], ".1f") + "%":>6} {dt:>5.1f}s  {verdict}')
+              f'{"-" if r["cov"] is None else format(r["cov"], ".1f") + "%":>6} '
+              f'{"-" if not r["clocks"] else r["clocks"].group(1) + "+" + format(float(r["clocks"].group(2)) - float(r["clocks"].group(1)), ".1f"):>9} '
+              f'{dt:>5.1f}s  {verdict}')
         if r['failing'] and (args.expect_bug or args.expect_mismatch or not ok):
             print(f'    failing lanes, as lane(lane test@first bad cycle): {r["failing"]}')
         if not ran:

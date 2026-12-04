@@ -192,7 +192,7 @@ idle; asserted).
 
 ## 5. Where to split: logic depth, measured
 
-`make depth` (`bench/depth.py`) maps v1 and v2 to 2-input gates and 2:1 muxes with Yosys, puts a
+`make depth` (`scripts/depth.py`) maps v1 and v2 to 2-input gates and 2:1 muxes with Yosys, puts a
 register-bounded stand-in in place of every SRAM, and counts the gates on the longest path into
 every register (every gate 1, inverters 0). A path that starts at an SRAM array with no output
 register is shown as "SRAM + n". Paths from the host inputs are counted separately: in a chip the
@@ -326,5 +326,5 @@ make bug-demo TILE=v2
 make fuzz-banks
 make synth
 make depth
-python3 compiler/lsc.py --top acc_checked --out build/x --banks 4 --latency 6 bench/designs/acc/acc.v bench/designs/acc/acc_checked.v
+python3 compiler/lsc.py --top acc_checked --out build/x --banks 4 --latency 6 designs/acc/acc.v designs/acc/acc_checked.v
 ```

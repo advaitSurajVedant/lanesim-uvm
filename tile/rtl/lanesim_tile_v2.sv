@@ -58,10 +58,10 @@
 // The only path from one instruction's result to the next one's is wb_y -> 2:1 mux -> 16:1 mux
 // -> wb_y, which is the shortest loop a pipeline with this instruction set can have: the stages
 // in front of EX cost nothing per instruction, only 4 clocks more at the end of a run.
-// Every other path between registers was then measured (bench/depth.py) and split where it was
+// Every other path between registers was then measured (scripts/depth.py) and split where it was
 // longer than that loop plus a little: the ff_base compare of the bank rule is spread over DEC1
 // and DEC2, the end of program memory and the cycle counter's next value are worked out ahead of
-// time, and error is set from registered flags. bench/depth.py has the numbers.
+// time, and error is set from registered flags. scripts/depth.py has the numbers.
 //
 // FWD has one bit per forwarding path (bit 0: d = 1, ..., bit 4: d = 5) so the testbench can
 // remove each path on its own and check that it notices.

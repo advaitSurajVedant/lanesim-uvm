@@ -18,7 +18,7 @@
 // in bank k (addr[2:1] == k). Rows 0-7 are then 4 pairs of constants, one pair per bank, and the
 // inputs start at row 8. The same program runs unchanged on v0 and v1, which have no such rule.
 //
-// Everything is plain SystemVerilog (no UVM), so the lockstep bench and the UVM sequences share it.
+// Everything is plain SystemVerilog (no UVM), so any testbench can use it; the UVM sequences do.
 package isa_gen_pkg;
   import lanesim_pkg::*;
 
