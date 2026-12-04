@@ -1,0 +1,243 @@
+# tile test plan
+
+**What the tile must do, which test shows it, and what decides pass or fail.** All testing is UVM.
+The tile's specification is [../README.md](../README.md).
+
+## How correctness is decided
+
+The tile is checked at two levels. Each catches different bugs.
+
+| Level | What runs | The tile's answer is compared with | Why that is trusted |
+|---|---|---|---|
+| Instruction (`isa/`) | Random and directed programs | A model of the instruction set | The model is about 40 lines and has no pipeline |
+| Design (`design/`) | A compiled design, 64 lane tests per run | The same design's Verilog in Verilator, one copy per lane | Verilator never sees the tile or the compiler |
+
+Assertions (`sva/tile_sva.sv`) are bound into the tile and run in every test at both levels.
+
+**Instruction level**
+
+![Instruction-level environment](../docs/img/tb_isa.svg)
+
+**Design level**
+
+![Design-level environment](../docs/img/tb_design.svg)
+
+## Requirements
+
+| # | The tile must | Test | Coverage | Checked by |
+|---|---|---|---|---|
+| T1 | Execute `LUT`, `NOP`, `EDGE` | `isa_smoke_test`, `isa_random_test` | Opcode, source kind, destination kind, table kind | Model |
+| T2 | Give a reader the newest value of a row written 1 to 5 slots earlier (forwarding), and the stored value from 6 slots on | `isa_bypass_test`, `isa_hazard_test` | Distance x source slot (28 bins); two writes in flight to one row | Model, `a_no_hazard` |
+| T3 | Run programs shorter than the pipeline | `isa_short_test` | Run length 1, 2-5, 6-40, 41+ | Model, `a_run_length` |
+| T4 | Swap every flip-flop at `EDGE`, over many cycles | `isa_ff_test` | `bank` at start x run length | Model, `a_edge_flips_bank` |
+| T5 | Let the host write and read every row, with either value of `bank` | `isa_host_test` | Directed: all 1,024 rows | Model, `a_read_latency_2` |
+| T6 | Set `error` for an unknown opcode, a source outside its memory bank, and a program with no `EDGE` | `isa_error_test` | Unknown opcode; ran off the end; error flag; `c_bad_bank` | Model, `a_bad_bank_flagged` |
+| T7 | Reach 100% of the coverage model | `isa_closure_test` | All three covergroups | The test fails below 100% |
+| T8 | Run a compiled design exactly as its RTL does, in 64 lanes | `acc_smoke_test`, `acc_random_test`, `acc_mixed_test`, `acc_corner_test`, `acc_reset_test` | Accumulator events | Verilator reference, design assertions |
+| T9 | Keep the host protocol and the run length (N + 9 clocks) | Every test | | Assertions |
+
+## Do the tests fail when they should?
+
+A passing testbench is only worth something if it fails on a broken design.
+
+| Planted problem | Run | Expected |
+|---|---|---|
+| The tile with one forwarding path off (5 cases), then all off | `make mutants` | Mismatches in `isa_bypass_test` and `isa_hazard_test` on all 6 |
+| A wrong design: reset only works when enabled | `make bug-demo` | The design's checks fire. The tile still matches the RTL |
+| One flipped bit in the program | `make fault-demo` | Scoreboard mismatches |
+
+`FWD` is a 5-bit parameter of the tile, one bit per forwarding path, so each path can be removed
+on its own.
+
+## Instruction-level environment (`isa/`)
+
+| Component | File | Job |
+|---|---|---|
+| `host_item` | `isa/agent/host_item.sv` | One host operation: load a program, write rows, run, read rows |
+| `tile_driver` | `isa/agent/tile_driver.sv` | Drives the host port. Reads are pipelined, one `row_re` per clock |
+| `tile_monitor` | `isa/agent/tile_monitor.sv` | Passive. Reports every program write, row write, run and row read |
+| `isa_model` | `isa/env/isa_model.sv` | The instruction set: rows, the `bank` bit, the memory bank rule, `LUT`, `EDGE`, errors |
+| `isa_scoreboard` | `isa/env/isa_scoreboard.sv` | Replays what the monitor saw on the model. Checks every row read, `error` and `cycles` |
+| `isa_coverage` | `isa/env/isa_coverage.sv` | Covergroups on what the tile really ran |
+| `isa_vseq_base` | `isa/seq/isa_vseq_base.sv` | `run_prog()`: load a program, run it, read every row back |
+| `isa_prog` | `isa/isa_gen_pkg.sv` | A program and its row map. `randomize()` picks the knobs, `build()` the instructions |
+
+### Random programs
+
+| Knob | Range | Effect |
+|---|---|---|
+| `n_slots` | 1-120, weighted to 9-60 | Program length before `EDGE` |
+| `p_hazard` | 0-90% | Share of sources that read a result 1 to 7 slots old |
+| `p_nop` | 0-30% | NOPs between instructions, which shift the distances |
+| `p_ff_dst` | 0-50% | LUTs that write a flip-flop's next row |
+| `ff_base` | 48, 200, 1000 | Where flip-flop pairs start, including near the top of the address space |
+| `n_ff`, `n_in` | 1-8, 1-6 | Flip-flop pairs, input rows |
+
+Every generated program keeps the memory bank rule. Tests tighten the knobs with inline
+constraints (`isa_hazard_test`: `p_hazard >= 70`, `p_nop <= 5`).
+
+### Tests
+
+| Test | Programs | For |
+|---|---|---|
+| `isa_smoke_test` | 1 hand-written | The environment works |
+| `isa_bypass_test` | 56 single-hazard programs (distance 1-7 x source slot 0-3 x NOP or LUT filler), all four sources in flight, youngest write wins, chains of 2, 5 and 30, a flip-flop's next row in flight while its current row is read, `EDGE` right behind a write | Each forwarding path by itself, and the cases around it |
+| `isa_short_test` | `EDGE` alone, `NOP` + `EDGE`, 1 to 6 LUTs | Programs shorter than the pipeline |
+| `isa_random_test` | 60 random x 4 runs | General |
+| `isa_hazard_test` | 60 random with dense hazards | Forwarding under load |
+| `isa_ff_test` | 31 random with many flip-flop writes, 12 runs each | `bank` across many `EDGE`s |
+| `isa_host_test` | Every row written and read, across 2 `EDGE`s | Host port and the `bank` bit |
+| `isa_error_test` | A source outside its memory bank; an unknown opcode; 1,024 LUTs and no `EDGE` | `error`; stopping at the end of program memory |
+| `isa_closure_test` | All of the above in one simulation | Coverage closure |
+
+`+PROGS=n` and `+RUNS=n` scale the random tests. `SEED=n` changes every random choice.
+
+### Coverage model
+
+| Covergroup | Coverpoints | Crosses |
+|---|---|---|
+| `cg_raw`, per source of every LUT | Distance back to the latest write of that row: none, 1, 2, 3, 4, 5, 6+. Source slot 0-3. Whether a second write to the same row is in flight and has to lose | Distance x slot (28 bins). Priority x slot |
+| `cg_instr` | Opcode (`NOP`, `LUT`, `EDGE`, unknown). Source kind. Destination (row, flip-flop next). Table (all 0, all 1, copy, other) | |
+| `cg_run` | `bank` at start. Length (1, 2-5, 6-40, 41+, all 1,024). Ended by `EDGE` or ran off the end. `error` | `bank` x length |
+
+Single tests stay below 100% by design: only `isa_error_test` can run off the end.
+`isa_closure_test` runs everything and must reach 100% on all three groups.
+
+## Assertions (`sva/tile_sva.sv`)
+
+| Assertion | Checks |
+|---|---|
+| `a_start_only_when_idle`, `a_no_host_access_while_busy` | The host protocol |
+| `a_read_latency_2`, `a_rvalid_has_a_cause` | A read is answered exactly 2 clocks later, and never without a request |
+| `a_start_starts`, `a_idle_pipeline_empty` | A run begins on `start`; nothing is in flight while idle |
+| `a_run_length` | A run of N instructions is busy for exactly N + 9 clocks |
+| `a_run_ends_at_wb`, `a_done_is_one_pulse`, `a_done_means_idle` | The end of a run |
+| `a_bank_flips_only_at_edge`, `a_edge_flips_bank` | The `bank` bit |
+| `a_cycles_next_ready` | The cycle counter's next value, worked out ahead of time, is ready at `EDGE` |
+| `a_ff_writes_use_next_bank` | A LUT never writes a flip-flop's current row (a compiler rule) |
+| `a_ff_base_even`, `a_ff_base_stable` | The rules for `cfg_ff_base` |
+| `a_bad_bank_flagged` | A source outside its memory bank raises `error` 3 clocks later |
+| `a_tt_copies_agree` | The copies of the truth-table register hold the same table |
+| `a_no_hazard`, per source | A forwarding path that is switched off is never needed |
+| `c_fwd_1` to `c_fwd_5`, per source | Cover: each forwarding path is used, from each source slot |
+| `c_edge`, `c_ran_off`, `c_host_read`, `c_bad_bank` | Cover: each way a run ends, a host read, a bank error |
+
+Assertion failures are reported through `uvm_error`, so they count in the UVM summary and the
+simulation runs to the end.
+
+## Design-level environment (`design/`)
+
+A design is a folder in `designs/` with its Verilog and a `design.mk`. The example is a 4-bit
+accumulator (`designs/acc`).
+
+It answers two questions at once, for 64 tests per run:
+
+1. **Does the tile compute what the RTL computes?** Every output bit of every lane is compared,
+   every cycle, with the same RTL in Verilator.
+2. **Is the design right?** The design's own checks (outputs named `fail*`, running on the tile)
+   and its SystemVerilog assertions (running on the reference copies) must never fire.
+
+### One simulated cycle
+
+| Component | Does |
+|---|---|
+| `batch_seq` | Asks each lane's `lane_stim` for its next inputs: one `cycle_item` for 64 lanes |
+| `lanes_driver` | Drives the 64 reference copies. Writes the tile's input rows (row for bit *b*, bit *i* = lane *i*). Pulses `start`, waits for `done`. Reads the output rows. Gives the reference copies their clock edge |
+| `tile_monitor` | Collects the tile's output rows |
+| `ref_monitor` | Samples the reference outputs before their clock edge |
+| `lanes_scoreboard` | Compares the two, lane by lane and bit by bit. Checks every `fail*` output is 0 |
+
+The monitors never drive anything.
+
+### Lane tests
+
+A lane test is a `lane_stim` object. It picks one lane's inputs every cycle. Each lane has its
+own seed.
+
+| Lane test | `rst` | `en` | `in` | What it exercises |
+|---|---|---|---|---|
+| `random` | 3% | 70% | any | Everything, a little |
+| `overflow` | 1% | 95% | 8-15 | Carry out on almost every add |
+| `hold` | 2% | 25% | any | The sum holds while `in` keeps changing |
+| `reset` | 35% | 50% | any | Resets, also while `en = 0` |
+| `count` | never | always | 1 | Counting 0 to 15 and wrapping |
+| `walk` | every 20 cycles | always | 1, 2, 4, 8 | One input bit at a time |
+| `max` | never | always | 15 | The largest input |
+| `idle` | never | never | any | The sum stays 0 |
+
+### UVM tests
+
+| Test | Lanes | Cycles |
+|---|---|---:|
+| `acc_smoke_test` | All `count` | 40 |
+| `acc_random_test` | All `random`, 64 seeds | 500 |
+| `acc_mixed_test` | 8 lane tests x 8 lanes | 300 |
+| `acc_corner_test` | `overflow`, `max`, `walk`, `idle` in turn | 200 |
+| `acc_reset_test` | `reset` and `hold` in turn | 300 |
+
+`+CYCLES=n` changes the length and `SEED=n` the seeds.
+
+### Checks on the design
+
+| Where | What | Runs on |
+|---|---|---|
+| `sva/acc_sva.sv` | Reset clears the sum; an enabled cycle adds; a disabled cycle holds. Covers: overflow, reset while disabled, wrap to zero | All 64 reference copies. The failing copy's path names the lane |
+| `designs/acc/acc_checked.v` | The same three rules as plain logic, outputs `fail[0..2]` | The tile, in every lane |
+
+Verilator does not run covergroups at this level, so `acc_coverage` counts events (resets,
+resets with `en = 0`, adds, holds, overflows, cycles with sum 0) from the reference monitor and
+prints them after each test. A zero means the stimulus never reached that case.
+
+## Measurements
+
+| Number | Run | Source |
+|---|---|---|
+| Clocks per simulated cycle, run and host I/O | `make perf` | Counted by the UVM driver |
+| LUTs, flip-flops, block RAM | `make synth` | Yosys. Not available from simulation |
+| Gates on the longest path | `make depth` | Yosys netlist. Not available from simulation |
+
+## Run it
+
+```bash
+make isa-regress                              # every instruction-level test
+make isa-sim ISA_TEST=isa_hazard_test SEED=7  # one of them
+make regress                                  # every design-level test, 64 lanes each
+make sim TEST=acc_random_test SEED=7          # one of them
+make mutants                                  # planted bugs, one build each
+make bug-demo
+make fault-demo
+```
+
+Logs go to `build/isa/logs/` and `build/<design>/logs/`. The first build takes a few minutes.
+
+### When a test fails
+
+1. The result line shows which lanes failed, the lane test each ran and the first bad cycle,
+   for example `17(hold@4)`.
+2. The log names the cycle, the lane, the signal and both values:
+   `cycle 2 lane 3 (random): carry is 0 on the tile but 1 in the reference RTL`
+3. Run only that test again with the same seed.
+4. `build/<design>/prog.lst` maps every row to its signal, so a wrong output row leads back to
+   the LUTs that compute it.
+
+### Add a design
+
+1. Put the Verilog in `designs/<name>/`. One clock, rising edge. Name any check outputs `fail*`.
+2. Write `designs/<name>/design.mk` (copy `designs/acc/design.mk`).
+3. `make compile DESIGN=<name>`
+4. Write a tests package like `design/acc_tests_pkg.sv`: one `lane_stim` class per kind of lane
+   test and one UVM test per mix. Then `make regress DESIGN=<name>`.
+
+### Simulator notes
+
+- Tested with Verilator 5.052 and the UVM 2017-1.0 sources. Builds use `--timing` and `+define+UVM_NO_DPI`.
+- Without DPI, UVM cannot check component names with regular expressions, so the testbenches
+  swap in `skip_name_check`. `+UVM_TESTNAME` still works; most other `+UVM_*` options do not.
+- The binaries need `z3` on the path at run time (Verilator's constraint solver). `make` adds it.
+
+## Status
+
+| Date | Code | Result |
+|---|---|---|
+| 2026-12-04 | Before the tile was split into one module per group of stages | 9 of 9 instruction-level tests passed with 100% coverage. 5 of 5 design-level tests passed. 6 of 6 mutants caught |
+| 2026-12-04 | This version | Tests not run yet. The split tile is proven equivalent to the unsplit one with Yosys (2,852 compare points, all proven). Both testbenches pass Verilator's lint and elaboration |

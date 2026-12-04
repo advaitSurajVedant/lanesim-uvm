@@ -26,10 +26,9 @@
 
 ## 3. The whole flow in one picture
 
-```mermaid
-flowchart LR
-  a["input"] --> b["step"] --> c["output"]
-```
+<!-- Describe the diagram in flow.toml in this folder and draw it: ../../../../tools/draw.py flow.toml -->
+
+![The flow](flow.svg)
 
 ## 4. Element by element
 
@@ -75,7 +74,8 @@ flowchart LR
 ## 9. Reproduce every number
 
 ```bash
-make compile && make smoke && make regress
+make compile && make isa-regress && make regress
+make synth && make depth
 make docs
 ```
 

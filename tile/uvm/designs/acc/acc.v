@@ -2,7 +2,7 @@
 //
 // On each rising clock edge: rst clears sum; otherwise, if en is 1, sum becomes sum + in
 // (mod 16). carry tells whether sum + in overflows 4 bits. Yosys turns this into
-// 10 four-input LUTs and 4 flip-flops (see docs/workflow.md).
+// 10 four-input LUTs and 4 flip-flops (compiler/README.md shows the compiled program).
 module acc (
   input  wire       clk,
   input  wire       rst,     // synchronous reset
