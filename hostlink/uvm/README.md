@@ -13,8 +13,8 @@ All testing will be UVM. Nothing is built yet, so every row is planned. The spec
 | Cluster model | Cluster | Stands in for the cluster: stores rows, takes `start`, answers `done` |
 | Scoreboard | | From the commands, predicts what the cluster model must see and which results must come back, in order |
 
-In the last stage the cluster model is swapped for the real tile, and the results are compared
-with the same tile driven directly.
+In the last stage the cluster model is swapped for the real cluster, and the results are
+compared with the same cluster driven directly.
 
 ## Requirements
 
@@ -24,8 +24,9 @@ with the same tile driven directly.
 | H2 | Work at any clock ratio | Host to cluster from 1:4 to 4:1, unrelated phases | Clock ratio bins | Scoreboard |
 | H3 | Apply backpressure | The host stalls `rsp_ready`; the cluster is busy on long runs | Full reached on each FIFO; stall lengths | Assertions: no write when full, no read when empty |
 | H4 | Cross clocks with Gray pointers | Every test | | Assertion: a synchronized pointer changes at most 1 bit per step |
-| H5 | Survive a reset on either side during traffic | Reset one side, then the other | Reset while not empty | Scoreboard flush, assertions |
-| H6 | Execute `WRITE`, `RUN`, `READ` | Each command, back to back, mixed | Command x previous command | Cluster model compare |
+| H5 | Come out of a reset during traffic empty and working | Reset while commands and results are queued | Reset while not empty, on each FIFO | Scoreboard flush, assertions |
+| H6 | Execute `WRITE`, `RUN`, `READ` and `LOAD` for the named tile | Each command, back to back, mixed | Command x previous command; tile; load kind | Cluster model compare |
+| H7 | Return results in the order of their commands | Mixed `RUN` and `READ` with a slow host | | Scoreboard |
 
 ## Do the tests fail when they should?
 
