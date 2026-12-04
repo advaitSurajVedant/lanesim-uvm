@@ -22,7 +22,6 @@ The testbench answers two questions at once, for 64 tests per run:
 | `uvm/sva/tile_v1_sva.sv` | assertions on the v1 pipeline, bound into `lanesim_tile_v1` |
 | `uvm/sva/acc_sva.sv` | assertions on the accumulator, bound into every reference copy of `acc` |
 | `uvm/design/tb_top.sv` | clock, reset, the tile, the 64 reference copies, `run_test()` |
-| `bench/acc_smoke_tb.sv` | the no-UVM smoke test (`make smoke`) |
 | `build/<design>/design_map_pkg.sv` | generated: which row holds each input and output bit |
 | `build/<design>/ref_lanes.sv` | generated: 64 copies of the design's top module |
 
@@ -105,7 +104,7 @@ names the lane):
 Plus covers: overflow, reset while disabled, wrap to zero.
 
 **Compiled onto the tile**: the same three sum rules as `fail[0..2]` in
-`bench/designs/acc/acc_checked.v`. They run in every lane at tile speed, which is how assertions will
+`uvm/designs/acc/acc_checked.v`. They run in every lane at tile speed, which is how assertions will
 work once the reference simulator is no longer in the loop.
 
 All assertion failures are reported through `uvm_error`, so they count in the UVM summary and the

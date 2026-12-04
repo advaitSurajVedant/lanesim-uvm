@@ -1,15 +1,14 @@
 # Verifying v1 and v2
 
-v1 is checked at three levels. Each catches different bugs and takes a different amount of time,
+v1 is checked at two levels, both UVM. Each catches different bugs and takes a different amount of time,
 so each has its own target.
 
 | Level | What runs | Compared against | Build | Catches | Target |
 |---|---|---|---|---|---|
-| Lockstep | random programs on v0 and v1, same host signals | v0, row by row | seconds | any difference at all, fast | `make lockstep` |
 | Instruction-level UVM | directed and random programs on v0 and v1 | an instruction-set model, per tile | ~4 min | which tile is wrong, and where; coverage | `make isa-regress` |
 | Design-level UVM | a compiled design, 64 lane tests | 64 copies of the RTL in Verilator | ~4 min | end-to-end: compiler + tile + host port | `make regress` |
 
-Underneath all three, `uvm/sva/tile_v1_sva.sv` is bound into every v1 instance and checks how the pipeline
+Underneath both, `uvm/sva/tile_v1_sva.sv` is bound into every v1 instance and checks how the pipeline
 behaves, not just what it computes.
 
 ## The instruction-level environment
@@ -117,12 +116,15 @@ Each test reports its own coverage, so single tests stay below 100% by design (o
 A testbench that passes is only worth something if it fails on a broken design. `BYPASS` is a
 3-bit parameter, one bit per bypass path, so each path can be removed on its own:
 
-| Mutant | Lockstep (`make mutant-lockstep`) | UVM (`make mutant-demo`) |
+`make mutants` builds each one into the instruction-level UVM testbench and runs the bypass and
+hazard tests, which must report mismatches:
+
+| Mutant | `isa_bypass_test` | `isa_hazard_test` |
 |---|---|---|
-| no 1-slot path (`110`) | caught: mismatches + `a_no_hazard` | |
-| no 2-slot path (`101`) | caught | |
-| no 3-slot path (`011`) | caught | |
-| no bypass (`000`) | caught | `isa_bypass_test`: 148 mismatches; `isa_hazard_test`: 4,280 |
+| no 1-slot path (`110`) | 105 mismatches | 3,244 |
+| no 2-slot path (`101`) | 70 | 3,059 |
+| no 3-slot path (`011`) | 39 | 2,999 |
+| no bypass (`000`) | 162 | 4,242 |
 
 On the design side, `make bug-demo` (a wrong accumulator, caught by its own checks in 26 lanes) and
 `make fault-demo` (one flipped bit in the compiled program, 2,151 mismatches) both run on v1.
@@ -130,11 +132,12 @@ On the design side, `make bug-demo` (a wrong accumulator, caught by its own chec
 ## Running it
 
 ```bash
-make lockstep                          # seconds; PROGS=400 SEED=3 for more
 make isa-regress                       # all instruction-level tests
 make isa-sim ISA_TEST=isa_hazard_test SEED=7
 make regress                           # 64-lane design tests on v1
 make regress TILE=v0                   # the same on v0
+make mutants                           # planted bugs, one UVM build each
+make perf                              # clocks per simulated cycle on v0, v1, v2
 ```
 
 Logs go to `build/isa/logs/` and `build/acc/logs_uvm_v1/`. The UVM binaries need `z3` on PATH at
@@ -148,10 +151,8 @@ rule (source *k* of a LUT in bank *k*, `addr[2:1] == k`):
 
 | Level | v2 target | Result |
 |---|---|---|
-| Lockstep vs v0 | `make lockstep-v2` | ~5.9 million row reads over 5 seeds, 0 mismatches |
-| Forwarding mutants (each of 5 paths off, all off) | `make mutant-lockstep-v2` | 6 of 6 caught |
+| Forwarding mutants (each of 5 paths off, all off) | `make mutants-v2` | 6 of 6 caught by both tests |
 | Instruction-level UVM | `make isa-regress-v2` | 9 of 9, closure 100% |
-| UVM with no forwarding | `make mutant-demo-v2` | 204 / 4,827 mismatches |
 | Design-level UVM | `make regress TILE=v2` (compiled with `lsc --banks 4`) | 5 of 5 |
 | Bank allocator | `make fuzz-banks` | 300 random netlists, 0 failures |
 

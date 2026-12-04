@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Count logic levels between registers in v1 and v2, as a first look at clock speed on an ASIC.
 
-    python3 bench/depth.py            (or: make depth)
+    python3 scripts/depth.py            (or: make depth)
 
 Yosys maps each tile to simple 2-input gates and 2:1 muxes (its own techmap, which builds adders
 and comparators as log-depth trees; abc would turn them back into ripple chains), with the RAMs
-replaced by bench/depth/sram_stub.sv. Then, for every flip-flop, this script finds the most gates
+replaced by scripts/depth/sram_stub.sv. Then, for every flip-flop, this script finds the most gates
 on any path into it (unit delay: every gate counts 1, an inverter 0, wires 0) and reports the worst
 per register. Paths that start at a module input (the host port, cfg_ff_base) are counted
 separately from paths that start at a register, since in a real chip the host side would be
@@ -34,7 +34,7 @@ TILES = {
 def synth(name, top, rtl):
     os.makedirs(OUT, exist_ok=True)
     js = os.path.join(OUT, f'{name}.json')
-    files = f'rtl/lanesim_pkg.sv bench/depth/sram_stub.sv {rtl}'
+    files = f'rtl/lanesim_pkg.sv scripts/depth/sram_stub.sv {rtl}'
     script = (f'read_slang {files} --top {top}; hierarchy -top {top}; proc; flatten; '
               f'synth -top {top} -noabc; opt_clean; write_json {js}')
     r = subprocess.run(['yosys', '-q', '-m', 'slang', '-p', script], cwd=ROOT,

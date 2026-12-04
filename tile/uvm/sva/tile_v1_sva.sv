@@ -7,7 +7,7 @@
 // tests actually used, per source slot.
 //
 // Failures are UVM errors when compiled with UVM (LANESIM_UVM defined), $error otherwise, so the
-// same file works in the UVM testbench and in the plain lockstep bench.
+// same file works in any testbench, with or without UVM.
 `ifdef LANESIM_UVM
   `define V1_SVA_ERR(msg) `uvm_error("TILE_SVA", msg)
 `else
