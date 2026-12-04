@@ -64,7 +64,7 @@ lsc: yosys 0.5 s, compile 4 ms, wrote build/acc/
 lsc: check passed: program matches the netlist for 200 random cycles on 64 lanes
 ```
 
-### 2a. Yosys: Verilog to LUTs (`compiler/lanesim/netlist.py`)
+### 2a. Yosys: Verilog to LUTs (`../compiler/lanesim/netlist.py`)
 
 The compiler runs this Yosys script (saved as `build/acc/synth.ys`):
 
@@ -77,7 +77,7 @@ The compiler runs this Yosys script (saved as `build/acc/synth.ys`):
 
 For `acc_checked` that gives 24 LUTs and 15 flip-flops (`build/acc/stat.txt`).
 
-### 2b. lsc: LUTs to a program (`compiler/lanesim/compile.py`)
+### 2b. lsc: LUTs to a program (`../compiler/lanesim/compile.py`)
 
 **Give every signal a row.**
 
@@ -131,7 +131,7 @@ named by its row.
 ### 2d. The self-check
 
 Before any RTL runs, `lsc` simulates the program with a model of the tile
-(`compiler/lanesim/model.py`, `TileModel`) and the Yosys netlist directly (`NetlistModel`),
+(`../compiler/lanesim/model.py`, `TileModel`) and the Yosys netlist directly (`NetlistModel`),
 with the same random inputs on all 64 lanes for 200 cycles, and compares every output. If the
 row allocation, flip-flop pairs, copies, levels or output rows were wrong, this fails first.
 
