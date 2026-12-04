@@ -21,7 +21,8 @@ endif
 
 include uvm/designs/$(DESIGN)/design.mk
 BUILD := build/$(DESIGN)
-RTL   := rtl/tile_pkg.sv rtl/tile_sdp_ram.sv rtl/tile.sv
+# The tile's RTL, in compile order. rtl/tile.f is the one list; the tools read it too.
+RTL   := $(addprefix rtl/,$(shell cat rtl/tile.f))
 
 .PHONY: help
 help: ## list the targets

@@ -1,4 +1,5 @@
-// tile_pkg: the instruction format shared by the tile, the testbench and the compiler.
+// tile_pkg: the tile's instruction format and row addressing, shared by the tile's modules and
+// its testbench. tile/README.md is the specification; compiler/lanesim/isa.py must match it.
 //
 // One instruction = 75 bits:
 //
@@ -13,7 +14,6 @@
 // A row field is {nb, addr}. addr picks one of 2**AW rows. nb only matters for flip-flop rows
 // (addr >= ff_base), which come in pairs: nb = 0 means "the flip-flop's current value", nb = 1
 // means "its next value". EDGE swaps the two, so the clock edge needs no copying.
-// docs/isa.md walks through an example.
 package tile_pkg;
 
   localparam int AW    = 10;            // row address bits: 1,024 rows per tile
@@ -44,12 +44,33 @@ package tile_pkg;
     row_t        dst;
   } instr_t;
 
+  // A row's physical address: where it is in the state memory once nb and the flip-flop bank
+  // have been applied (the bank rule below).
+  typedef logic [AW-1:0] phys_t;
+
   // The bank rule. Flip-flop rows come in pairs {2k, 2k+1} starting at ff_base (which is even).
   // Which row of a pair holds the current value depends on `bank`, which EDGE flips.
-  function automatic logic [AW-1:0] phys_row(row_t r, logic [AW-1:0] ff_base, logic bank);
+  function automatic phys_t phys_row(row_t r, logic [AW-1:0] ff_base, logic bank);
     logic in_ff;
     in_ff = (r.addr >= ff_base);
     return {r.addr[AW-1:1], r.addr[0] ^ (in_ff & (bank ^ r.nb))};
+  endfunction
+
+  // The state memory is 4 RAMs ("memory banks", not to be confused with the flip-flop bank
+  // above). A physical row is split as
+  //     memory bank = phys[2:1]
+  //     offset      = {phys[9:3], phys[0]}      (8 bits, 256 rows per memory bank)
+  // so the two rows of a flip-flop pair (2k, 2k+1, differing only in bit 0) are in the same
+  // memory bank, and the bank rule (which only flips bit 0) never moves a row to another one.
+  localparam int N_BANKS = 4;
+  localparam int BANK_AW = AW - 2;
+
+  function automatic logic [1:0] bank_of(phys_t p);
+    return p[2:1];
+  endfunction
+
+  function automatic logic [BANK_AW-1:0] offset_of(phys_t p);
+    return {p[AW-1:3], p[0]};
   endfunction
 
 endpackage

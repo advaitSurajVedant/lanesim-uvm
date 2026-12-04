@@ -26,7 +26,7 @@ run() {   # run <name> <top> <files...> [-- <read_slang options>]
     > "build/synth/$name.log" 2>&1 || { echo "$name: yosys failed, see build/synth/$name.log"; return 1; }
 }
 
-run tile tile rtl/tile_pkg.sv rtl/tile_sdp_ram.sv rtl/tile.sv
+run tile tile $(sed "s:^:rtl/:" rtl/tile.f)
 
 count() {   # count <stat file> <cell regex>: sum of matching cell counts
   awk -v re="$2" '$2 ~ re && $1 ~ /^[0-9]+$/ { n += $1 } END { print n + 0 }' "$1"

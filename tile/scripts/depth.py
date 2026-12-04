@@ -26,14 +26,16 @@ from collections import defaultdict
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'build', 'depth')
 TILES = {
-    'tile': ('tile', 'rtl/tile.sv'),
+    'tile': ('tile', None),
 }
 
 
 def synth(name, top, rtl):
     os.makedirs(OUT, exist_ok=True)
     js = os.path.join(OUT, f'{name}.json')
-    files = f'rtl/tile_pkg.sv scripts/depth/sram_stub.sv {rtl}'
+    rtl = ' '.join('rtl/' + f for f in open(os.path.join(ROOT, 'rtl/tile.f')).read().split()
+                   if f != 'tile_sdp_ram.sv')          # the RAM is replaced by the stub
+    files = f'scripts/depth/sram_stub.sv {rtl}'
     script = (f'read_slang {files} --top {top}; hierarchy -top {top}; proc; flatten; '
               f'synth -top {top} -noabc; opt_clean; write_json {js}')
     r = subprocess.run(['yosys', '-q', '-m', 'slang', '-p', script], cwd=ROOT,
