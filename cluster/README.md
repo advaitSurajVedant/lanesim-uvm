@@ -160,15 +160,13 @@ instructions on one tile).
 | Block RAM, same | 1 RAMB36 (the exchange table) | `make synth` |
 | Longest path between registers, 2 tiles included | 20 gates | `make depth` (unit delay per gate, not timing) |
 
-The running clocks follow L + 9 + X + S + 5, plus 1 clock for the driver to see `done`:
-20 + 9 + 15 + 1 + 5 + 1 = 51, and 16 + 9 + 26 + 2 + 5 + 1 = 59. A design this small is slower
-split than on one tile: the exchange adds X + S + 5 clocks and the host writes every input to
-each tile that reads it (12 row writes instead of 6). A split pays off only for a design that
-does not fit one tile.
+A design this small is slower split than on one tile: the exchange adds its clocks and the host
+writes every input to each tile that reads it. A split pays off only for a design that does
+not fit one tile.
 
-The 20-gate path runs from the exchange's pipeline registers through the row port mux into the
-tile's host row address (16 gates inside the tile itself). The tile alone has 6 gates between
-registers, from its own host port 16. The table read is 18 gates (`u_xchg.u_table`).
+The 20-gate path runs from the exchange's registers through the row port mux into the tile's
+row address, which is 16 gates inside the tile. The tile measured alone shows 6 gates because
+nothing drives its row port from a register there.
 
 ## Run it
 
