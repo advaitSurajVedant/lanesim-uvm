@@ -35,17 +35,17 @@ help: ## list the targets
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-11s %s\n", $$1, $$2}'
 
 # ---- Compile a design into a tile program ------------------------------------------------------
-COMPILER := $(wildcard compiler/*.py compiler/lanesim/*.py)
+COMPILER := $(wildcard ../compiler/*.py ../compiler/lanesim/*.py)
 
 .PHONY: compile
 compile: $(BUILD)/prog.hex ## compile the design (DESIGN=acc) into build/DESIGN/ and self-check it
 
 $(BUILD)/prog.hex: $(SRCS) $(COMPILER)
-	$(PYTHON) compiler/lsc.py --top $(TOP) --out $(BUILD) $(LSC_FLAGS) $(SRCS)
+	$(PYTHON) ../compiler/lsc.py --top $(TOP) --out $(BUILD) $(LSC_FLAGS) $(SRCS)
 
 .PHONY: fuzz-banks
 fuzz-banks: ## compile 300 random netlists with --banks 4; each must keep the bank rule and match
-	@cd compiler && $(PYTHON) fuzz_banks.py --n 300 --seed $(SEED) | tail -3
+	@cd ../compiler && $(PYTHON) fuzz_banks.py --n 300 --seed $(SEED) | tail -3
 
 # ---- Smoke test: plain SystemVerilog, no UVM --------------------------------------------------
 VLT_QUIET := -Wno-fatal -Wno-lint -Wno-style
