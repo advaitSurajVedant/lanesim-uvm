@@ -42,13 +42,8 @@ Each part's page says exactly what goes into it and what comes out.
 
 ## Numbers so far
 
-The example design is a 4-bit accumulator with three checks compiled in.
-
 | | Value | Measured by |
 |---|---|---|
-| The design | 24 LUTs, 15 flip-flops | Compiler |
-| Its program | 38 instructions | Compiler |
-| One simulated cycle, 64 tests | 48 clocks to run, 24 for the host to write inputs and read outputs | UVM driver |
 | One tile | 2,086 LUTs, 1,554 flip-flops, 9 block RAMs on an AMD 7-series FPGA | Yosys |
 | Longest path in the tile | 6 gates between registers | Yosys netlist |
 
@@ -60,8 +55,8 @@ is no speed comparison with a software simulator.
 ```bash
 tools/setup_tools.sh     # Yosys, Verilator and UVM into ~/tools (about 600 MB, no sudo)
 cd tile
-make compile             # the example design becomes a program
+make compile             # a test design becomes a program
 make isa-regress         # UVM: random and directed programs on the tile
-make regress             # UVM: the example design on the tile against its own RTL, 64 lanes
+make regress             # UVM: the test design on the tile against its own RTL, 64 lanes
 make help                # every target
 ```

@@ -111,32 +111,11 @@ The check runs before any RTL does. If the rows, the flip-flop pairs, the copies
 the output rows were wrong, it fails first. A second check confirms that every LUT in the
 program reads source *k* from memory bank *k*.
 
-## Example
-
-The 4-bit accumulator in `../tile/uvm/designs/acc`:
-
-```
-lsc: acc_checked: 24 LUTs + 11 copies, 15 flip-flops, 3 levels -> 38 instructions, 84 rows (ff_base 48), 2 bank copies
-```
-
-Part of its `prog.lst`:
-
-```
-   #  level  op   table  sources (row:signal)                     -> dst  computes
-   5  L1   LUT  077f  8:in[0], 82:sum[0], 68:sum[1], 15:in[1]      -> 28  t28
-  10  L1   LUT  cccc  0:0, 10:rst, 4:0, 6:0                        -> 50n  next was_rst (copy)
-  35  L3   LUT  3022  72:sum[3], 10:rst, 36:t36, 14:en             -> 72n  next sum[3]
-  36  L3   LUT  8e8e  72:sum[3], 18:in[3], 36:t36, 6:0             -> 40  carry
-  37       EDGE        end of the simulated cycle: flip bank
-```
-
-`72n` is the next value of the flip-flop at row 72. `t28` is a wire Yosys made, named by its row.
-
 ## Run it
 
 ```bash
 ../tools/setup_tools.sh        # once: Yosys into ~/tools
-cd ../tile && make compile     # the example design, into tile/build/acc/
+cd ../tile && make compile     # the tile's test design, into tile/build/acc/
 cd ../compiler && python3 -m pytest
 ```
 

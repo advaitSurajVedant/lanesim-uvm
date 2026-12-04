@@ -24,7 +24,9 @@ What is tested, and how, is in [uvm/README.md](uvm/README.md).
 | `error` | out | 1 | The program broke a rule. Stays high until reset. See [Errors](#errors) |
 | `cycles` | out | 32 | Runs that ended with `EDGE` since reset |
 
-The host may write and read only while `busy` is low.
+The host may write and read only while `busy` is low. Once after reset it writes the program and
+the starting value of every row the program expects. Then, for every clock cycle of the design,
+it writes the input rows, pulses `start`, waits for `done` and reads the output rows.
 
 | Parameter | Default | Meaning |
 |---|---:|---|
@@ -32,20 +34,6 @@ The host may write and read only while `busy` is low.
 | `PROG_DEPTH` | 1,024 | Instructions in program memory |
 | `FWD` | `5'b11111` | One bit per forwarding path. Only testbenches change it, to plant bugs |
 | `TT_COPIES` | 4 | Copies of the truth-table register, to keep its fanout low |
-
-### How a host uses it
-
-Once, after reset:
-
-1. Write the program.
-2. Write the starting value of every row the program expects to be set: constants, and both rows
-   of every flip-flop pair.
-
-Then, for every clock cycle of the design:
-
-1. Write the input rows.
-2. Pulse `start` and wait for `done`.
-3. Read the output rows.
 
 ## Rows and lanes
 
@@ -99,13 +87,6 @@ register `bank` says which row of every pair is current, and `EDGE` flips it:
 physical row = {addr[9:1], addr[0] ^ ((addr >= cfg_ff_base) & (bank ^ nb))}
 ```
 
-Example, a flip-flop at rows 48 and 49:
-
-| | `bank` | `{nb=0, 48}` reads | `{nb=1, 48}` writes |
-|---|---:|---|---|
-| Cycle n | 0 | row 48 | row 49 |
-| Cycle n+1, after `EDGE` | 1 | row 49 | row 48 |
-
 The program is the same in every cycle. Only `bank` changes.
 
 A LUT whose `dst` is a flip-flop row must use `nb = 1`. Writing a current value would change what
@@ -140,51 +121,30 @@ Both rows of a flip-flop pair differ only in `addr[0]`, so they are in the same 
 | The same run, from `start` to `done` | N + 10 |
 | `row_re` to `row_rvalid` | 2 |
 
-The tile issues one instruction per clock. The 9 extra clocks are the pipeline emptying after
-`EDGE` has issued.
+The 9 extra clocks are the pipeline emptying after `EDGE` has issued.
 
-![A short program in the pipeline, clock by clock](docs/img/timing.svg)
+## Pipeline
 
-## Inside
+![The pipeline, stage by stage](docs/img/pipeline.svg)
 
-![The modules of the tile](docs/img/blocks.svg)
+One instruction issues per clock and passes through 10 stages. Every RAM access has a stage of
+its own, and so does the RAM's output register, so the longest path between two registers is
+6 gates.
 
 | Module | Stages | Job |
 |---|---|---|
 | [`tile_fetch`](rtl/tile_fetch.sv) | PC, IF1, IF2 | Program memory. Reads one instruction per clock, stops at `EDGE` |
 | [`tile_decode`](rtl/tile_decode.sv) | DEC1, DEC2 | Turns row fields into physical rows. Checks the memory bank rule |
-| [`tile_read`](rtl/tile_read.sv) | RD1, RD2, OP | Collects the 4 operands: from the state memory, or from a result on its way there |
+| [`tile_read`](rtl/tile_read.sv) | RD1, RD2, OP | Collects the 4 operands |
 | [`tile_execute`](rtl/tile_execute.sv) | EX, WB | Looks up the truth table in every lane |
 | [`tile_state`](rtl/tile_state.sv) | | The 4 memory banks and the host's row port |
 | [`tile_ctrl`](rtl/tile_ctrl.sv) | | `busy`, `done`, `error`, `bank`, `cycles` |
 | [`tile`](rtl/tile.sv) | | Connects the modules. No logic of its own |
-| [`tile_sdp_ram`](rtl/tile_sdp_ram.sv) | | The RAM used for program memory and for each memory bank |
 
-Signals between modules carry the name of the stage that drives them (`if2_`, `dec2_`, `op_`,
-`ex_`, `wb_`). The compile order is in [`rtl/tile.f`](rtl/tile.f).
-
-### The pipeline
-
-![The pipeline, stage by stage](docs/img/pipeline.svg)
-
-Every RAM access has a stage of its own, and so does the RAM's output register. That keeps the
-logic between two registers short: the longest path is 6 gates.
-
-**Forwarding.** A LUT writes its result 9 clocks after it issues. The state memory only has the
-result for an instruction issued 6 or more slots later. An instruction 1 to 5 slots later takes
-the result from the pipeline instead:
-
-| Slots after the writer | The reader takes the result in | From |
-|---:|---|---|
-| 1 | EX | WB |
-| 2 | OP | WB |
-| 3 | RD2 | WB |
-| 4 | RD2 | The result before WB |
-| 5 | RD2 | The one before that |
-| 6 or more | | The state memory |
-
-A later stage overrides an earlier one, and later stages see younger results, so the youngest
-write wins.
+**Hazards.** A result reaches the state memory 9 clocks after its instruction issues, so an
+instruction 1 to 5 slots behind the writer would read the old row. The tile forwards the result
+to it instead: in RD2 when it is 3 to 5 slots behind, in OP for 2, in EX for 1. The youngest
+write wins. A program needs no padding and no special order.
 
 ## Numbers
 
@@ -194,20 +154,14 @@ write wins.
 | Flip-flops | 1,554 | `make synth` |
 | Block RAM | 4 RAMB36 + 5 RAMB18 | `make synth` |
 | Longest path between registers | 6 gates | `make depth` (unit delay per gate, not timing) |
-| Example design: clocks per simulated cycle | 48 to run + 24 for host I/O | `make perf`, counted by the UVM driver |
-
-The example design is the 4-bit accumulator in `uvm/designs/acc`, 38 instructions.
-
-One module per group of stages costs 39 LUTs: the same RTL as a single module was 2,047 LUTs.
-Flip-flops, RAM and the longest path are the same.
 
 ## Run it
 
 ```bash
 ../tools/setup_tools.sh   # once: Yosys, Verilator, UVM into ~/tools
-make compile              # the example design becomes a program in build/acc/
+make compile              # the test design becomes a program in build/acc/
 make isa-regress          # UVM: random and directed programs
-make regress              # UVM: the example design on the tile against its own RTL
+make regress              # UVM: the test design on the tile against its own RTL
 make synth                # LUTs, flip-flops, block RAM
 make depth                # gates on the longest path into every register
 make help                 # every target
@@ -217,7 +171,7 @@ make help                 # every target
 
 - **No clock frequency.** The tile is synthesized but not placed and routed.
 - **One design per tile.** 1,024 rows and 1,024 instructions. A larger design needs the [cluster](../cluster/README.md).
-- **Host I/O takes 24 of 72 clocks** per simulated cycle on the example design. The [hostlink](../hostlink/README.md) is meant to cut that.
+- **Host I/O is one row per clock**, between runs. The [hostlink](../hostlink/README.md) is meant to cut that.
 
 ## How it got here
 

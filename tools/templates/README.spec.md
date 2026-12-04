@@ -22,7 +22,7 @@
 
 ## Inside
 
-<!-- A block diagram (docs/img/blocks.toml) and one row per module. -->
+<!-- One architecture figure and one row per module. No second figure of the same thing. -->
 
 | Module | Job |
 |---|---|

@@ -26,9 +26,15 @@ branches or tools used to write it.
 
 ## A part's README (its specification)
 
-In this order: one line; state; interface (diagram, port table); what it defines; inside
-(block diagram, module table); numbers with the command for each; run it; limits; open
+In this order: one line; state; interface (diagram, port table); what it defines; architecture
+(one figure, module table); numbers with the command for each; run it; limits; open
 decisions; history or stages.
+
+- **At most two figures:** the interface (outside) and the architecture (inside). Never two
+  figures of the same thing.
+- **Architecture only.** No worked example of a design, a program or a hazard. A mechanism such
+  as hazard handling gets a few sentences under the architecture figure. Examples and
+  clock-by-clock traces belong in a design review.
 
 ## A test plan
 

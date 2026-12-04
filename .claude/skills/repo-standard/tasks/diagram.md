@@ -15,7 +15,7 @@ The top level has `docs/img/system`: every part as one box.
 
 ## Steps
 
-1. Copy the nearest existing `.toml` (`tile/docs/img/blocks.toml` for modules,
+1. Copy the nearest existing `.toml` (`hostlink/docs/img/blocks.toml` for modules,
    `tb_isa.toml` for an environment, `tools/templates/interface.toml` for a new part).
 2. Choose `kind` by meaning, never for looks. `state = "planned"` for what is not built.
 3. `tools/draw.py <file.toml>`, then look at the SVG (render it to PNG and read it).

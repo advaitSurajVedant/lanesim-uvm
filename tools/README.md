@@ -42,4 +42,4 @@ A dashed outline means planned, not built yet.
 | `flip_bit.py` | `tile/uvm/` | Flips one truth-table bit of a tile program. Knows the tile's instruction format. |
 | `tile_sdp_ram_stub.sv` | `tile/syn/` | The timing stand-in for the tile's RAM that `depth.py` swaps in. |
 | `docgen.py` | `compiler/` | Draws a compiled program as figures. Knows the compiler's output files. |
-| `pipeline.py`, `timing.py` | `tile/docs/img/` | The tile's stage-by-stage and clock-by-clock figures, which `draw.py` cannot draw. They take their colors from `draw.py`. |
+| `pipeline.py` | `tile/docs/img/` | The tile's stage-by-stage figure, which `draw.py` cannot draw. It takes its colors from `draw.py`. |
