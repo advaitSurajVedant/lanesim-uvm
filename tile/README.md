@@ -1,26 +1,71 @@
-# tile: the LaneSim processor
+# tile
 
-**Runs a compiled design on 64 tests per clock. Three versions, each checked against the one before.**
+**The LaneSim processor. It runs a compiled design on 64 tests per instruction.**
+
+This page is the spec. What is tested, and how, is in [TESTPLAN.md](TESTPLAN.md).
+
+## What it does
 
 ```mermaid
 flowchart LR
-  P["program<br/>from ../compiler/"] --> T
-  subgraph T["tile"]
-    direction TB
-    PM["program memory<br/>4-input LUT instructions"] --> EX["execute<br/>1 instruction = 64 tests"]
-    EX <--> SM["state memory<br/>rows of 64 bits"]
+  subgraph tile["tile"]
+    direction LR
+    PM["program memory<br/>1,024 x 75 bits"] --> F["fetch +<br/>decode"]
+    F --> R["read 4 rows"]
+    SM[("state memory<br/>1,024 rows x 64 bits")] --> R
+    R --> X["truth table<br/>on 64 lanes"]
+    X --> W["write 1 row"]
+    W --> SM
   end
-  H["host port"] <-- "write inputs · run · read outputs" --> T
+  H["host port"] -- "program · input rows · start" --> tile
+  tile -- "done · output rows · error" --> H
 ```
 
-## Three versions
+Once per simulated clock cycle the host writes the input rows, pulses `start`, waits for `done`,
+and reads the output rows. The tile runs the whole program in between.
 
-All three run the same instructions. v1 and v2 must match v0 on every row of every run.
+## Instructions
+
+One instruction is 75 bits.
+
+| Field | Bits | Meaning |
+|---|---:|---|
+| `op` | 4 | `NOP`, `LUT` or `EDGE` |
+| `tt` | 16 | Truth table of the LUT |
+| `src3..src0` | 4 x 11 | Rows the LUT reads |
+| `dst` | 11 | Row the LUT writes |
+
+| `op` | What it does |
+|---|---|
+| `LUT` | `row[dst] = tt[{src3, src2, src1, src0}]`, separately in each of the 64 lanes |
+| `EDGE` | The design's clock edge: every flip-flop takes its next value, the tile stops and pulses `done` |
+| `NOP` | Nothing |
+
+**Flip-flops** have two rows, current and next. `EDGE` flips one bit (`bank`) that swaps the
+meaning of every pair, so no data is copied. Details: [docs/isa.md](docs/isa.md).
+
+## Host port
+
+| Signal | Direction | Meaning |
+|---|---|---|
+| `prog_we`, `prog_addr`, `prog_wdata` | in | Load one instruction |
+| `row_we`, `row_addr`, `row_wdata` | in | Write one row |
+| `row_re`, `row_rdata`, `row_rvalid` | in, out, out | Read one row. Data arrives 2 clocks later |
+| `start` | in | Run the program from address 0 |
+| `busy`, `done` | out | Running; one-clock pulse at `EDGE` |
+| `error` | out | Unknown opcode, or the program ran off the end |
+| `cfg_ff_base` | in | First flip-flop row, from the compiler |
+
+The host may only write or read while the tile is idle.
+
+## Versions
+
+All three run the same instructions and must give the same rows as v0.
 
 ```mermaid
 flowchart LR
-  v0["<b>v0</b><br/>1 stage<br/>simple enough to<br/>trust by reading"] -->|"add a pipeline<br/>around block RAM"| v1["<b>v1</b><br/>6 stages<br/>bypass network"]
-  v1 -->|"split memory into banks,<br/>shorten the longest path"| v2["<b>v2</b><br/>10 stages<br/>4 banks"]
+  v0["<b>v0</b><br/>1 stage"] -->|"pipeline around<br/>block RAM"| v1["<b>v1</b><br/>6 stages<br/>bypass"]
+  v1 -->|"4 memory banks,<br/>shorter paths"| v2["<b>v2</b><br/>10 stages<br/>forwarding"]
 ```
 
 | | v0 | v1 | v2 |
@@ -29,107 +74,40 @@ flowchart LR
 | State memory | LUT RAM | 4 copies, 256 Kbit | 4 banks, 64 Kbit |
 | Longest path (gates) | not measured | 13 | 6 |
 | LUTs (Yosys `synth_xilinx`) | 3,400 | 1,536 | 2,047 |
-| Clocks per simulated cycle, accumulator | 37 + 24 host | 42 + 24 host | 48 + 24 host |
+| Clocks per simulated cycle, accumulator (run + host) | 37 + 24 | 42 + 24 | 48 + 24 |
+
+**The pipeline problem.** In v1 a result reaches memory 4 instructions after it starts. An
+instruction 1, 2 or 3 slots later that reads the same row would see the old value. The bypass
+hands it the new one. v2 has the same problem over 5 slots and solves it with forwarding in 3 stages.
 
 ![v2 pipeline](docs/img/v2_pipeline.svg)
 
-Why each version exists: reviews for [v0](docs/reviews/001-v0-single-cycle-tile/README.md),
-[v1](docs/reviews/002-v1-pipeline/README.md), [v2](docs/reviews/003-v2-banked-pipeline/README.md).
-The estimated clock gain of v2 over v1 is in [docs/speedup.md](docs/speedup.md).
-
-## How it is verified
-
-Five layers. Each one catches what the layer before cannot.
-
-```mermaid
-flowchart TB
-  A["<b>1. Lockstep</b> (bench)<br/>v1 or v2 beside v0, every row compared"] --> B
-  B["<b>2. Instruction-level UVM</b><br/>random programs against a model, coverage to 100%"] --> C
-  C["<b>3. Design-level UVM</b><br/>a real design on the tile against 64 copies of its RTL"] --> D
-  D["<b>4. Assertions</b><br/>pipeline timing and host-port rules, always on"] --> E
-  E["<b>5. Planted bugs</b><br/>switch off each bypass path; the tests must fail"]
-```
-
-| Layer | Run it | Result |
-|---|---|---|
-| Lockstep | `make lockstep`, `make lockstep-v2` | v1: ~4.9 million row reads, 0 mismatches. v2: ~5.9 million, 0 |
-| Instruction-level UVM | `make isa-regress`, `make isa-regress-v2` | 9 of 9 tests, coverage 100% |
-| Design-level UVM | `make regress TILE=v0`, `v1` or `v2` | 5 of 5 tests, 0 mismatches |
-| Planted bugs | `make mutant-lockstep`, `make mutant-lockstep-v2` | v1: 4 of 4 caught. v2: 6 of 6 |
-
-### The UVM testbench
-
-```mermaid
-flowchart LR
-  seq["sequences<br/>random + directed programs"] --> a0["agent → v0"]
-  seq --> a1["agent → v1 or v2"]
-  a0 --> sb["scoreboard<br/>instruction-set model per tile"]
-  a1 --> sb
-  a1 --> cov["coverage<br/>hazards, instruction mix"]
-```
-
-Two testbenches, same shape: `uvm/isa/` (instruction level) and `uvm/design/` (design level).
-Each has `agent/ env/ seq/ tests/`, one class per file. Assertions are in `uvm/sva/`.
-
-## Folders
-
-| Folder | Holds |
-|---|---|
-| `rtl/` | The three tiles, the instruction-format package, the block RAM |
-| `uvm/` | Both UVM testbenches and the assertions |
-| `bench/` | Lockstep and smoke testbenches, example designs, regression, planted-bug, synthesis and depth scripts |
-| `docs/` | [Instruction set](docs/isa.md), [verification plan](docs/verification.md), [testbench](docs/testbench.md), [workflow](docs/workflow.md), reviews |
-
-## Run it
-
-```bash
-bench/setup_tools.sh   # once
-make lockstep          # seconds
-make isa-regress       # UVM; first build takes a few minutes
-make regress TILE=v2   # a real design, 64 lanes
-make help              # every target
-```
-
 <details>
-<summary>Sample output</summary>
-
-```
-$ make isa-regress
-test               cycles lanes ok mismatch checks   SVA    cov   time  result
-isa_smoke_test          3    64/64        0      0     0  54.2%   0.0s  PASS
-isa_bypass_test       117    64/64        0      0     0  78.9%   0.3s  PASS
-isa_short_test         25    64/64        0      0     0  63.0%   0.1s  PASS
-isa_random_test       240    64/64        0      0     0  89.0%   5.7s  PASS
-isa_hazard_test       240    64/64        0      0     0  89.0%   5.9s  PASS
-isa_ff_test           372    64/64        0      0     0  86.0%   8.4s  PASS
-isa_host_test           2    64/64        0      0     0  27.4%   0.1s  PASS
-isa_error_test          3    64/64        0      0     0  84.9%   0.1s  PASS
-isa_closure_test      630    64/64        0      0     0 100.0%  13.3s  PASS
-
-$ make mutant-lockstep
-bypass mask 110: CAUGHT (20 mismatches shown, 184 assertion failures)
-bypass mask 101: CAUGHT (20 mismatches shown, 228 assertion failures)
-bypass mask 011: CAUGHT (20 mismatches shown, 256 assertion failures)
-bypass mask 000: CAUGHT (20 mismatches shown, 668 assertion failures)
-```
-
-Single tests stay below 100% coverage by design. `isa_closure_test` runs every sequence in one
-simulation and fails unless all three covergroups reach 100%.
-</details>
-
-<details>
-<summary>The v1 pipeline, clock by clock</summary>
+<summary>v1 pipeline and timing</summary>
 
 ![v1 pipeline](docs/img/v1_pipeline.svg)
 
 ![v1 timing](docs/img/v1_timing.svg)
-
-A result reaches the RAM 4 slots after its instruction issues. Readers 1, 2 or 3 slots later get
-it from the bypass, so the compiler never inserts NOPs.
 </details>
+
+Why each version exists: reviews for [v0](docs/reviews/001-v0-single-cycle-tile/README.md),
+[v1](docs/reviews/002-v1-pipeline/README.md), [v2](docs/reviews/003-v2-banked-pipeline/README.md).
+
+## Run the tests
+
+```bash
+scripts/setup_tools.sh   # once
+make isa-regress         # instruction-level UVM on v1  (isa-regress-v2 for v2)
+make regress TILE=v2     # a design on the tile against its RTL  (TILE=v0, v1, v2)
+make mutants             # planted bugs in v1  (mutants-v2 for v2)
+make perf                # clocks per simulated cycle on v0, v1, v2
+make help                # every target
+```
+
+The first UVM build takes a few minutes.
 
 ## Not done yet
 
 - **No clock frequency.** v1 and v2 are synthesized but not placed and routed. v2 needs a clock
   1.14x v1's to win on the accumulator.
-- **Host I/O costs 24 clocks per simulated cycle.** That is what [`hostlink/`](../) is for.
+- **Host I/O costs 24 clocks per simulated cycle.** The host link is being built to cut that.
