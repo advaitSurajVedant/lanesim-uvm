@@ -1,4 +1,5 @@
-"""The LaneSim instruction format. Must match tile/rtl/tile_pkg.sv.
+"""The tile's instruction format, as the compiler writes it. tile/README.md defines it and
+tile/rtl/tile_pkg.sv implements it; tests/test_isa.py checks this file against that package.
 
     [74:71] op | [70:55] tt | [54:44] src3 | [43:33] src2 | [32:22] src1 | [21:11] src0 | [10:0] dst
 

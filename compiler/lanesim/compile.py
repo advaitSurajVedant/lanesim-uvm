@@ -11,14 +11,15 @@
 2. Sort the LUTs into levels so every LUT runs after the LUTs it reads.
 3. Emit one LUT instruction per node, then EDGE.
 
-With latency > 1 (a tile that cannot forward results, such as v1 with its bypass off), step 3
-schedules the LUTs so that every read comes at least `latency` slots after the write it needs:
-it fills gaps with LUTs that are ready (longest remaining path first) and pads with NOPs only
-when nothing is.
+The tile's state memory is 4 memory banks, and source k of a LUT must be a row of bank k
+(bank = addr[2:1]; tile/README.md defines the rule). So step 1 also gives every row a bank, see
+assign_banks(); step 3 then puts each LUT input in the source slot of its bank and permutes the
+truth table to match. (banks = 1 lays the rows out with no such rule. The tile cannot run that
+program; it is the plain layout the banked one was built on.)
 
-With banks = 4 (for the v2 tile, whose state memory is 4 banks and whose LUTs must read source k
-from bank k, bank = addr[2:1]), step 1 also gives every row a bank, see assign_banks(); step 3
-then puts each LUT input in the source slot of its bank and permutes the truth table to match.
+With latency > 1, step 3 schedules the LUTs so that every read comes at least `latency` slots
+after the write it needs: it fills gaps with LUTs that are ready (longest remaining path first)
+and pads with NOPs only when nothing is. The tile forwards results, so the default is 1.
 
 Outputs are read by the host after EDGE, but they must show the values before the clock edge
 (what a testbench sees at the edge). EDGE flips which row of a pair is current, so for outputs
@@ -57,14 +58,14 @@ class Program:
     clock: str = ''
     latency: int = 1                              # slots between a write and its first read
     n_nops: int = 0
-    banks: int = 1                                # 4: keeps v2's bank rule
+    banks: int = 4                                # 4: keeps the tile's bank rule
     n_bank_copies: int = 0                        # copy LUTs added to keep the bank rule
     steps: list = field(default_factory=list)     # the program as data, one dict per instruction
     rows: list = field(default_factory=list)      # what lives in each used row
 
 
 def bank_of(addr):
-    """The state-memory bank of a row on v2: addr[2:1]. Both rows of a flip-flop pair agree."""
+    """The memory bank of a row: addr[2:1]. Both rows of a flip-flop pair agree."""
     return (addr >> 1) & 3
 
 
@@ -73,9 +74,9 @@ def bank_row(b, j):
     return 8 + 8 * (j // 2) + 2 * b + (j % 2)
 
 
-def compile_netlist(nl, prog_depth=1024, latency=1, banks=1):
+def compile_netlist(nl, prog_depth=1024, latency=1, banks=4):
     if banks not in (1, 4):
-        raise CompileError('banks must be 1 (v0, v1) or 4 (v2)')
+        raise CompileError('banks must be 4 (the tile) or 1 (no bank rule)')
     flop_of_q = {f.q: k for k, f in enumerate(nl.flops)}
     driver = {lut.out: i for i, lut in enumerate(nl.luts)}
 
@@ -259,7 +260,7 @@ def schedule(order, nodes, producer, latency):
     return out
 
 
-# ---- Banks (v2) --------------------------------------------------------------------------------
+# ---- Memory banks ------------------------------------------------------------------------------
 def assign_banks(nodes, home):
     """Give every row a bank so that no LUT reads two rows of the same bank, then lay the rows out.
 
@@ -371,7 +372,7 @@ def bank_slots(ins, srcs, tt):
 
 
 def bank_violations(words):
-    """LUTs that break v2's bank rule: (instruction index, source slot) pairs."""
+    """LUTs that break the bank rule: (instruction index, source slot) pairs."""
     bad = []
     for i, w in enumerate(words):
         op, _, srcs, _ = isa.decode(w)

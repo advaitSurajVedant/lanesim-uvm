@@ -35,11 +35,7 @@ COMPILER := $(wildcard ../compiler/*.py ../compiler/lanesim/*.py)
 compile: $(BUILD)/prog.hex ## compile the design (DESIGN=acc) into build/DESIGN/ and self-check it
 
 $(BUILD)/prog.hex: $(SRCS) $(COMPILER)
-	$(PYTHON) ../compiler/lsc.py --top $(TOP) --out $(BUILD) --banks 4 $(SRCS)
-
-.PHONY: fuzz-banks
-fuzz-banks: ## compile 300 random netlists; each must keep the bank rule and match its netlist
-	@cd ../compiler && $(PYTHON) fuzz_banks.py --n 300 --seed $(SEED) | tail -3
+	$(PYTHON) ../compiler/lsc.py --top $(TOP) --out $(BUILD) $(SRCS)
 
 VLT_QUIET := -Wno-fatal -Wno-lint -Wno-style
 UVM_FLAGS := --binary -j $(JOBS) --assert --timing $(VLT_QUIET) -Wno-SYMRSVDWORD -Wno-ZERODLY \

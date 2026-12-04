@@ -69,7 +69,7 @@ def find_yosys():
         path = shutil.which(exe)
         if path:
             return path
-    raise CompileError('yosys not found: install OSS CAD Suite (tile/scripts/setup_tools.sh) or '
+    raise CompileError('yosys not found: install OSS CAD Suite (tools/setup_tools.sh) or '
                        '`pip install yowasp-yosys`')
 
 
@@ -140,10 +140,10 @@ def load(json_path, top):
         elif kind == '$scopeinfo':
             continue
         else:
-            raise CompileError(f'cell {name} has type {kind}; LaneSim v0 handles only 4-input '
+            raise CompileError(f'cell {name} has type {kind}; the compiler handles only 4-input '
                                f'LUTs and rising-edge flip-flops on one clock')
     if len(clocks) > 1:
-        raise CompileError(f'{len(clocks)} clocks found; LaneSim v0 handles one clock')
+        raise CompileError(f'{len(clocks)} clocks found; the compiler handles one clock')
 
     for name, port in mod['ports'].items():
         bits = [_net(b) for b in port['bits']]
@@ -159,5 +159,5 @@ def load(json_path, top):
 
     used_as_data = {n for lut in nl.luts for n in lut.ins} | {f.d for f in nl.flops}
     if clocks and (clocks & used_as_data):
-        raise CompileError('the clock is also used as data; LaneSim v0 cannot simulate that')
+        raise CompileError('the clock is also used as data; the compiler cannot handle that')
     return nl

@@ -74,7 +74,7 @@ def dependences(luts):
 def schedule(deps, latency, reorder):
     """Issue slots for the LUTs when a result can be read `latency` slots after it issues.
 
-    latency 1 is the v0 tile: the next instruction can read the result. Returns the slot of
+    latency 1: the next instruction can read the result (the tile forwards it). Returns the slot of
     each LUT. In program order, a LUT waits (NOPs) until all its inputs are ready. Reordered,
     every slot issues the ready LUT on the longest remaining path (list scheduling)."""
     n = len(deps)
@@ -127,7 +127,7 @@ def instruction_mix(m, steps, out):
     luts = [s for s in steps if s['op'] == 'LUT']
     out += ['## Instruction mix', '',
             'Every simulated clock cycle runs the whole program once: one instruction per tile '
-            'clock in v0.', '',
+            'clock.', '',
             '```mermaid', 'pie showData',
             f'    title {m["instructions"]} instructions per simulated cycle',
             f'    "LUT: logic" : {sum(not s["copy"] for s in luts)}',
@@ -280,8 +280,8 @@ def pipeline_preview(m, steps, out):
             dist[k - p] = dist.get(k - p, 0) + 1
     n_pairs = sum(dist.values())
     out += ['## Pipeline preview', '',
-            'In v0 a result can be read by the very next instruction. In a pipelined tile it '
-            'can only be read *latency* slots after it issues, unless a bypass forwards it. '
+            'The tile forwards results, so a result can be read by the very next instruction. '
+            'Without forwarding it could only be read *latency* slots after it issues. '
             'These numbers come from this program\'s read-after-write pairs.', '',
             f'### Distance from each write to its reads ({n_pairs} pairs)', '',
             '| Distance (slots) | Pairs | |', '|---:|---:|---|']
@@ -303,7 +303,7 @@ def pipeline_preview(m, steps, out):
             slot = schedule(deps, lat, reorder)
             total = (max(slot) + 1) if slot else 0
             rows.append(f'{total} ({total - len(luts)})')
-        note = ' (v0, or a full bypass)' if lat == 1 else ''
+        note = ' (the tile: results are forwarded)' if lat == 1 else ''
         out.append(f'| {lat}{note} | {rows[0]} | {rows[1]} |')
     out.append('')
 

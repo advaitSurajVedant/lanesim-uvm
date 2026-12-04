@@ -1,6 +1,7 @@
 """Two small simulators used to check the compiler before any RTL runs.
 
-TileModel     executes the program the way lanesim_tile_v0 does: rows, bank rule, LUT, EDGE.
+TileModel     executes the program the way the instruction set says: rows, flip-flop pairs,
+              LUT, EDGE. It has no pipeline and no memory banks.
 NetlistModel  evaluates the Yosys netlist directly, with no rows or banks at all.
 
 `check()` drives both with the same random inputs on every lane and compares every output in
