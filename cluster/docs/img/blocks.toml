@@ -1,0 +1,81 @@
+# The cluster: tiles, the exchange and the ports. Drawn by tools/draw.py.
+grid = [186, 100]
+pad  = [16, 16]
+
+[[block]]
+id    = "host"
+at    = [0, 0.3]
+size  = [0.8, 2.3]
+kind  = "external"
+title = "hostlink"
+text  = ["or the host"]
+
+[[group]]
+id    = "cluster"
+at    = [1.45, 0]
+size  = [4.1, 2.8]
+label = "cluster"
+kind  = "external"
+
+[[block]]
+id    = "ctrl"
+at    = [1.5, 0.3]
+kind  = "control"
+title = "control"
+text  = ["starts every tile,", "waits for all"]
+state = "planned"
+
+[[block]]
+id    = "t0"
+at    = [3.0, 0.3]
+kind  = "logic"
+title = "tile 0"
+
+[[block]]
+id    = "t1"
+at    = [4.5, 0.3]
+kind  = "logic"
+title = "tile N-1"
+
+[[block]]
+id    = "xt"
+at    = [1.5, 1.6]
+kind  = "memory"
+title = "exchange table"
+text  = ["from tile, row", "to tile, row"]
+state = "planned"
+
+[[block]]
+id    = "x"
+at    = [3.0, 1.6]
+size  = [2.5, 1]
+kind  = "control"
+title = "exchange"
+text  = ["after every run: copies flip-flop rows", "into mailbox rows, one per clock"]
+state = "planned"
+
+[[arrow]]
+from  = "host"
+to    = "cluster"
+kind  = "host"
+both  = true
+label = ["load, rows,", "start, done"]
+
+[[arrow]]
+from  = "ctrl"
+to    = "t0"
+label = ["start"]
+
+[[arrow]]
+from  = "xt"
+to    = "x"
+
+[[arrow]]
+from  = "t0"
+to    = "x"
+both  = true
+
+[[arrow]]
+from  = "t1"
+to    = "x"
+both  = true
