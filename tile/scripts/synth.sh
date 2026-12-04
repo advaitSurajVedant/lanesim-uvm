@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Synthesize the tiles for an AMD 7-series FPGA with Yosys (synth_xilinx) and print what each uses.
 #
-#   bench/synth.sh            # v0, v1, v1 with one truth-table register instead of four, v2
+#   scripts/synth.sh            # v0, v1, v1 with one truth-table register instead of four, v2
 #
 # Yosys reads the SystemVerilog through its slang plugin (part of OSS CAD Suite). These are
 # resource counts after technology mapping, not a placed-and-routed result: there is no timing

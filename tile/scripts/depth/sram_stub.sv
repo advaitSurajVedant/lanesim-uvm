@@ -1,4 +1,4 @@
-// A stand-in for lanesim_sdp_ram, for counting logic levels only (bench/depth.py). Not a RAM.
+// A stand-in for lanesim_sdp_ram, for counting logic levels only (scripts/depth.py). Not a RAM.
 //
 // An SRAM macro registers its address and data at the clock edge and its array drives the output
 // some time later (its access time). Here the inputs go into registers (so a path into the RAM

@@ -75,7 +75,7 @@ deliberately builds the smallest correct subset of that spec.
 ```mermaid
 flowchart LR
   subgraph compile["Compile: once per design"]
-    rtl["bench/designs/acc/<br/>acc.v + acc_checked.v"] --> yosys["Yosys + ABC<br/>4-input LUTs and D flip-flops"]
+    rtl["designs/acc/<br/>acc.v + acc_checked.v"] --> yosys["Yosys + ABC<br/>4-input LUTs and D flip-flops"]
     yosys --> lsc["lsc compiler<br/>rows, levels, program"]
     lsc --> outs["build/acc/<br/>prog.hex, map, ref_lanes.sv"]
   end
@@ -413,7 +413,7 @@ and seed, so one simulation is a batch of 64 tests ([testbench.md](../../testben
 | `acc_corner_test` | 200 | overflow, max, walk, idle | PASS 64/64 |
 | `acc_reset_test` | 300 | frequent resets alternating with long holds | PASS 64/64 |
 
-**The planted bug** (`bench/designs/acc_bug`: the reset sits inside `if (en)`, so `rst` is ignored
+**The planted bug** (`designs/acc_bug`: the reset sits inside `if (en)`, so `rst` is ignored
 while `en = 0`). `acc_mixed_test`, with lane kinds in groups of 8 from lane 0:
 
 ```
@@ -523,7 +523,7 @@ make bug-demo && make fault-demo               # the planted bug and the planted
 make docs                                      # regenerate generated/acc_checked.md
 
 # the bare accumulator, for the comparison tables
-python3 compiler/lsc.py --top acc --out build/acc_plain bench/designs/acc/acc.v
+python3 compiler/lsc.py --top acc --out build/acc_plain designs/acc/acc.v
 python3 docs/scripts/docgen.py --build build/acc_plain --out build/acc_plain/figures
 ```
 

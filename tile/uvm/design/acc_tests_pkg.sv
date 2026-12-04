@@ -1,4 +1,4 @@
-// acc_tests_pkg: stimulus, coverage and tests for the accumulator (bench/designs/acc).
+// acc_tests_pkg: stimulus, coverage and tests for the accumulator (uvm/designs/acc).
 //
 // A "lane test" is a stimulus pattern for one lane. A UVM test fills all 64 lanes with lane
 // tests, so one run of the tile is a batch of 64 tests. acc_mixed_test runs 8 different lane
