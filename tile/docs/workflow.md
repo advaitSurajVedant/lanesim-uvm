@@ -1,11 +1,11 @@
 # The LaneSim workflow, start to finish
 
-This walks one design, the 4-bit accumulator in `bench/designs/acc/`, through every step: from Verilog
+This walks one design, the 4-bit accumulator in `uvm/designs/acc/`, through every step: from Verilog
 to a program, onto the tile, and through the tests. Every number below comes from a real run.
 
 ```mermaid
 flowchart LR
-  rtl["bench/designs/acc/*.v<br/>your RTL"] --> yosys["Yosys<br/>LUTs + flip-flops"]
+  rtl["uvm/designs/acc/*.v<br/>your RTL"] --> yosys["Yosys<br/>LUTs + flip-flops"]
   yosys --> lsc["lsc compiler<br/>rows, levels, program"]
   lsc --> prog["build/acc/<br/>prog.hex + map"]
   prog --> tile["lanesim_tile_v0<br/>64 lanes"]
@@ -37,10 +37,10 @@ as one.
 
 ## 1. Write the design
 
-`bench/designs/acc/acc.v` is an ordinary accumulator: `sum <= rst ? 0 : en ? sum + in : sum`, with
+`uvm/designs/acc/acc.v` is an ordinary accumulator: `sum <= rst ? 0 : en ? sum + in : sum`, with
 `carry` for overflow.
 
-`bench/designs/acc/acc_checked.v` wraps it with three **checks written as plain logic**, because only
+`uvm/designs/acc/acc_checked.v` wraps it with three **checks written as plain logic**, because only
 synthesizable logic can run on the tile:
 
 | Output | Fires when |
@@ -52,7 +52,7 @@ synthesizable logic can run on the tile:
 Each fail bit ends up as a row, so after every cycle the host knows exactly which of the 64 tests
 broke which rule. Any output whose name starts with `fail` is treated as a check by the testbench.
 
-`bench/designs/acc/design.mk` tells the build which module is the top (`acc_checked`) and which files
+`uvm/designs/acc/design.mk` tells the build which module is the top (`acc_checked`) and which files
 and tests belong to it.
 
 ## 2. Compile: `make compile`
@@ -148,26 +148,11 @@ every cycle:      write 6 input rows  -> pulse start -> 36 clocks running -> don
 ```
 
 The tile spends 36 clocks per simulated cycle on the accumulator, whether one lane is in use or
-all 64. `make smoke` runs exactly this loop from a plain SystemVerilog testbench
-(`bench/acc_smoke_tb.sv`): lane i adds i % 16 every cycle, and lanes 48-63 also hold on every third
-cycle. It checks all 64 lanes against a simple model every cycle:
-
-```
-$ make smoke
-cycle | lane 0 (in=0) | lane 1 (in=1) | lane 5 (in=5) | lane 50 (in=2, holds)
-    0 | sum  0        | sum  0        | sum  0        | sum  0
-    1 | sum  0        | sum  0        | sum  0        | sum  0
-    2 | sum  0        | sum  1        | sum  5        | sum  2
-    3 | sum  0        | sum  2        | sum 10        | sum  2
-    4 | sum  0        | sum  3        | sum 15        | sum  4
-    5 | sum  0        | sum  4        | sum  4        | sum  6
-...
-20 simulated cycles x 64 lanes, 36 instructions per cycle: SMOKE TEST PASSED
-```
+all 64. `make sim TEST=acc_smoke_test` runs exactly this loop from the UVM testbench and
+checks all 64 lanes against the RTL every cycle.
 
 Outputs show the value **at the clock edge**, before the flip-flops update, the same thing a
-testbench samples at the edge. That is why cycle 2 shows 1 for lane 1: cycle 0 resets, cycle 1
-is the first add, and its result is visible from cycle 2.
+testbench samples at the edge. So after a reset in cycle 0 and a first add in cycle 1, the sum is visible from cycle 2.
 
 ## 4. Test it: `make regress`
 
@@ -214,7 +199,7 @@ acc_reset_test        300    64/64        0      0     0   0.5s  PASS
 Two demos plant a problem on purpose:
 
 ```
-$ make bug-demo        # bench/designs/acc_bug: reset only works when en = 1
+$ make bug-demo        # uvm/designs/acc_bug: reset only works when en = 1
 test               cycles lanes ok mismatch checks   SVA   time  result
 acc_mixed_test        300    38/64        0    307   307   0.4s  BUG CAUGHT
     failing lanes, as lane(lane test@first bad cycle): 0(random@28) 1(random@63) ... 31(reset@25)
@@ -243,8 +228,8 @@ is wrong, and the scoreboard catches the tile disagreeing with the RTL.
 
 ## 6. Add your own design
 
-1. Put the Verilog in `bench/designs/<name>/`. One clock, rising edge; name any check outputs `fail*`.
-2. Write `bench/designs/<name>/design.mk` (copy `bench/designs/acc/design.mk`).
+1. Put the Verilog in `uvm/designs/<name>/`. One clock, rising edge; name any check outputs `fail*`.
+2. Write `uvm/designs/<name>/design.mk` (copy `uvm/designs/acc/design.mk`).
 3. `make compile DESIGN=<name>`: if the self-check passes, the program is right.
 4. Write a tests package like `uvm/design/acc_tests_pkg.sv`: one `lane_stim` class per kind of lane test
    and one UVM test per mix, then `make regress DESIGN=<name>`.

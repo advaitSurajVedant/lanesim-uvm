@@ -4,7 +4,7 @@
 //
 // Both tiles are reset together and each has its own host port (lanesim_if) and agent. The tile
 // under test is v1, or v2 with +define+ISA_V2. Build with +define+V1_BYPASS=0 (v1) or
-// +define+V2_FWD=0 (v2) to switch the forwarding off (`make mutant-demo`): the tests must then fail.
+// +define+V2_FWD=0 (v2) to switch the forwarding off (`make mutants`, `make mutants-v2`): the tests must then fail.
 `ifndef V1_BYPASS
   `define V1_BYPASS 3'b111
 `endif

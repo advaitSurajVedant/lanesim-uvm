@@ -7,7 +7,7 @@ Each netlist has random inputs, flip-flops and LUTs of 1-4 inputs, wired at rand
 inputs, flip-flop outputs and earlier LUTs; flip-flop D comes from anywhere, including another
 flip-flop or a constant; some LUTs read both a flip-flop and the LUT that feeds its next value).
 Every compiled program must keep the bank rule and match the netlist on random inputs. The two
-small designs in tile/bench/designs/ are far too few to trust the allocator on their own.
+small designs in tile/uvm/designs/ are far too few to trust the allocator on their own.
 """
 import argparse
 import random
