@@ -1,6 +1,6 @@
 # hostlink: a host on another clock feeds the tile
 
-**Status: spec. No RTL yet.** This page is the plan the code is built from.
+**Status: spec. No RTL yet.** This page is the spec. What will be tested, and how, is in [TESTPLAN.md](TESTPLAN.md).
 
 ## The problem
 
@@ -62,34 +62,10 @@ A pointer sampled in the middle of a change is still a valid value, because only
 | `cmd_executor` | tile | Pops a command, drives the tile, pushes the result |
 | `hostlink` | both | Top level: two FIFOs and the executor |
 
-## How it will be verified
+## Run the tests
 
-```mermaid
-flowchart LR
-  seq["sequences"] --> ca["command agent<br/>host clock"] --> dut["hostlink"]
-  dut --> ra["result agent<br/>host clock"]
-  dut <--> tm["tile model<br/>tile clock"]
-  ca --> sb["scoreboard"]
-  ra --> sb
-  tm --> sb
-```
-
-| What must hold | Test | Checked by |
-|---|---|---|
-| No word lost, repeated or reordered | Random traffic; fill levels empty, 1, half, full | Scoreboard |
-| Works at any clock ratio | Sweep host:tile from 1:4 to 4:1 | Scoreboard |
-| Backpressure | Host stalls; tile busy | Assertions: no write when full, no read when empty |
-| Gray pointers | Every test | Assertion: at most 1 bit changes per step |
-| Reset | Reset either side mid-traffic | Scoreboard, assertions |
-| The tests can fail | Planted bugs: binary pointers, full flag off by one | Tests must fail |
-
-## What will be measured
-
-| Number | Compared with |
-|---|---|
-| Clocks per simulated cycle | 24 host clocks today |
-| Latency, command in to result out | per clock ratio |
-| FPGA resources | Yosys `synth_xilinx` |
+No tests yet. From stage 2 on, `make regress` in this folder runs every UVM test and
+`make perf` prints clocks per simulated cycle with and without the link.
 
 ## Decisions
 

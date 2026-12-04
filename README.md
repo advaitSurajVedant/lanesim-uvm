@@ -93,7 +93,7 @@ flowchart LR
 |---|---|---|
 | [tile](tile/) | Runs the program, 64 tests per instruction | v0, v1, v2 pass all UVM tests. Synthesized, not yet placed and routed |
 | [compiler](compiler/) | Turns Verilog into a tile program | Working. Checks every program against the netlist |
-| hostlink | Lets a host on another clock queue work for the tile | Spec written. RTL not started |
+| [hostlink](hostlink/) | Lets a host on another clock queue work for the tile | Spec written. RTL not started |
 
 Each part's README is its spec. Each part's `TESTPLAN.md` lists what is tested and how.
 
