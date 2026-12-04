@@ -5,9 +5,11 @@
 This page is the specification: what goes in, what comes out, and the steps in between.
 What is tested, and how, is in [tests/README.md](tests/README.md).
 
-Today the cluster is one tile, so the compiler writes one program for one tile. The instruction
-format and the rules a program must keep are the tile's, and are defined in the
-[tile's specification](../tile/README.md). This page only says how the compiler meets them.
+By default it writes one program for one tile. With `--tiles N` it splits the design over the
+cluster's N tiles: a program per tile and an exchange table. The instruction format and the
+rules a program must keep are the tile's, defined in the [tile's specification](../tile/README.md).
+Mailbox rows and the exchange are the [cluster's](../cluster/README.md). This page only says how
+the compiler meets them.
 
 ## Interface
 
@@ -26,9 +28,12 @@ python3 lsc.py --top <module> --out <folder> <file.v> ...
 | `--out` | Folder for the output files |
 | `--latency N` | Optional. Keep every read at least N slots after the write it needs, with NOPs if nothing else is ready. Default 1: the tile forwards results |
 | `--check-cycles N` | Optional. Random cycles for the self-check. Default 200. 0 skips it |
+| `--tiles N` | Optional. Tiles in the cluster, 1 to 16. Default 1. See [Splitting over tiles](#splitting-over-tiles) |
+| `--tile-rows R`, `--tile-instr I` | Optional. Rows and instructions one tile may use. Default 1,024 each. Smaller values force a split, for tests |
 
 The compiler refuses, with a message: more than one clock, a combinational loop, a signal with
-no driver, a design that needs more than 1,024 rows or more than 1,024 instructions.
+no driver, a design that needs more rows or instructions than one tile may use (with `--tiles 1`)
+or more tiles than `--tiles` (above 1).
 
 ### Output
 
@@ -113,24 +118,54 @@ program reads source *k* from memory bank *k*.
 
 ## Splitting over tiles
 
-**Planned. Not built yet.** A design that does not fit one tile is split for the
-[cluster](../cluster/README.md), which defines mailbox rows and the exchange table.
+With `--tiles` above 1 the design is split over the [cluster](../cluster/README.md). Only
+flip-flop values cross between tiles: a tile that reads a flip-flop of another tile reads its
+**mailbox row**, which the exchange fills after every run. Logic two tiles both need is computed
+on both. The code is [`lanesim/split.py`](lanesim/split.py).
 
 | Step | What it does |
 |---|---|
-| Sinks | Every flip-flop and every output bit is a sink. Its cone is every LUT between it and the flip-flops and inputs it depends on |
-| Fill | Sinks are taken in netlist order. A sink goes into the current tile with its whole cone. When the tile would be full, the next tile starts |
-| Mailbox rows | A flip-flop read by a tile that does not own it becomes an input row of that tile and one exchange entry |
-| Per tile | Each tile's share is compiled as a design of its own, by the steps above |
+| Sinks | Every flip-flop and every output bit is a sink: the flip-flops in netlist order, then the output bits, port by port. An output bit that is a flip-flop's Q is not a sink of its own: it belongs to the flip-flop |
+| Cones | A sink's cone is every LUT between it and the flip-flops and inputs it reads |
+| Fill | A sink goes into the current tile with its whole cone. If that tile's share no longer compiles into `--tile-rows` rows and `--tile-instr` instructions, the next tile starts. Unused tiles get a program of one `EDGE` |
+| Mailboxes | A flip-flop a tile reads but does not own becomes an input row of that tile and one exchange entry: from the owner's current row (`nb` = 0) to the mailbox. The mailbox starts with the flip-flop's starting value |
+| Per tile | Each tile's share is a netlist of its own (its sinks, their cones, its inputs and mailboxes), compiled and written by the single-tile steps above, unchanged |
+| Order | The table is ordered to keep stalls few: the best of two greedy orders and the order found. Each fills read slots one by one with an entry whose source tile is not being written in that clock |
+| Self-check | A model runs every tile's program, then copies every entry, and is compared with the netlist model on random inputs, like step 6. The bank check runs on every tile, and a table check confirms the two table rules |
+
+Every table source is a flip-flop row and every destination a mailbox, which is a plain row. So
+no entry reads a row that another writes, and no row is written twice.
 
 | Option | Meaning |
 |---|---|
-| `--tiles N` | Tiles in the cluster. A design that needs more is refused. Default 1 |
+| `--tiles N` | Tiles in the cluster. A design that needs more is refused. Default 1: no split, and every output file is the same as without the option |
 | `--tile-rows R`, `--tile-instr I` | Rows and instructions one tile may use. Smaller values force a split, for tests |
 
-With `--tiles` above 1 the output folder holds one folder per tile (`tile0/`, `tile1/`, ...)
-with that tile's program files, and for the cluster: `xchg.hex` (the exchange table),
-`cluster_map_pkg.sv`, `map.json` and `ref_lanes.sv`.
+### Output with `--tiles` above 1
+
+| File | For | What it is |
+|---|---|---|
+| `tile<k>/` | Debugging, the cluster | Tile k's files as above: `prog.hex`, `prog.lst`, `map.json`, `program.json`, `design_map_pkg.sv` (tile k's own rows). No `ref_lanes.sv` |
+| `xchg.hex` | The cluster | The exchange table. One entry per line as 8 hex digits, entry 0 first. The format is the [cluster's](../cluster/README.md#the-exchange) |
+| `cluster_map_pkg.sv` | The host | The cluster map as a SystemVerilog package |
+| `map.json` | The host | The cluster map as JSON, with every tile's first flip-flop row, length and mailboxes, and the table |
+| `ref_lanes.sv` | Testbenches | 64 copies of the top module, as above |
+
+### The cluster map
+
+| Entry | `cluster_map_pkg.sv` | Meaning |
+|---|---|---|
+| Tiles | `TILES` | Tiles the design was split over |
+| First flip-flop rows | `FF_BASE[]` | `LOAD_FF_BASE` for each tile |
+| Program lengths | `N_INSTR[]`, `LONGEST` | Instructions in each `tile<k>/prog.hex`; the longest |
+| Table | `N_XCHG`, `STALLS` | Entries in `xchg.hex`; clocks the exchange waits per run |
+| Input rows | `IN_WR_BIT[]`, `IN_WR_TILE[]`, `IN_WR_FIELD[]` | Every row to write each cycle: an input bit read by several tiles is written to each of them |
+| Output rows | `OUT_TILE[]`, `OUT_FIELD[]` | The tile and row to read for each output bit after the run: the tile that owns its sink, and the value at the clock edge |
+| Starting rows | `INIT_TILE[]`, `INIT_FIELD[]`, `INIT_VALUE[]` | Constants and flip-flops of every tile, and every mailbox |
+| Names, checks | `in_bit_name()`, `out_bit_name()`, `out_bit_is_check()`, `IN_<port>_LSB` | As in the design map |
+
+The file also defines `design_map_pkg`, which exports the same names, so `ref_lanes.sv` and the
+tile's design-level testbench classes compile unchanged against a split design.
 
 ## Run it
 
@@ -143,7 +178,9 @@ cd ../compiler && python3 -m pytest
 ## Limits
 
 - **One clock.** A design with two clocks is refused.
-- **One tile.** At most 1,024 rows and 1,024 instructions.
-  [Splitting over tiles](#splitting-over-tiles) is specified and not built.
+- **Up to 16 tiles** of 1,024 rows and 1,024 instructions. A sink whose cone alone does not
+  fit one tile is refused.
+- **The split is greedy.** Tiles fill in netlist order. It does not look for the split with the
+  fewest mailboxes or the least logic computed twice.
 - **Memory banks are not balanced.** A row takes the lowest-numbered bank that no row read with
   it uses, so a design can run out of rows before the state memory is full.
