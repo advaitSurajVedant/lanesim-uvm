@@ -1,0 +1,67 @@
+// Base virtual sequence: host operations on the cluster (load, write, run, read, reset).
+class rows_vseq_base extends uvm_sequence;
+  `uvm_object_utils(rows_vseq_base)
+  `uvm_declare_p_sequencer(rows_vsqr)
+
+  function new(string name = "rows_vseq_base");
+    super.new(name);
+  endfunction
+
+  task send(cluster_item it);
+    item_seq s = item_seq::type_id::create("s");
+    s.it = it;
+    s.start(p_sequencer.sqr);
+  endtask
+
+  function cluster_item make(item_kind_e kind);
+    cluster_item it = cluster_item::type_id::create("it");
+    it.kind = kind;
+    return it;
+  endfunction
+
+  task do_run();    send(make(C_RUN));    endtask
+  task do_reset();  send(make(C_RESET));  endtask
+
+  // Every program, every first flip-flop row, the table and its length, through the load port.
+  task load(rows_set s);
+    cluster_item it = make(C_LOAD);
+    p_sequencer.sb.set_name = s.name;
+    foreach (s.progs[k]) begin
+      foreach (s.progs[k].words[i]) it.add_load(LOAD_PROG, k, i, LW'(s.progs[k].words[i]));
+      it.add_load(LOAD_FF_BASE, k, 0, LW'(s.progs[k].ff_base));
+    end
+    foreach (s.entries[i]) it.add_load(LOAD_XCHG, 0, i, LW'(s.entries[i]));
+    it.add_load(LOAD_XCHG_LEN, 0, 0, LW'(s.entries.size()));
+    send(it);
+    it = make(C_WRITE);
+    foreach (s.progs[k])
+      foreach (s.progs[k].init_fields[i])
+        it.add_row(k, s.progs[k].init_fields[i], s.progs[k].init_values[i]);
+    send(it);
+  endtask
+
+  task write_inputs(rows_set s);
+    cluster_item it = make(C_WRITE);
+    foreach (s.progs[k])
+      foreach (s.progs[k].in_fields[i]) it.add_row(k, s.progs[k].in_fields[i], isa_prog::rand_row());
+    if (it.fields.size() > 0) send(it);
+  endtask
+
+  task read_back(rows_set s);
+    cluster_item it = make(C_READ);
+    foreach (s.progs[k])
+      foreach (s.progs[k].check_fields[i]) it.add_row(k, s.progs[k].check_fields[i]);
+    send(it);
+  endtask
+
+  // Load a set, then n_runs times: new random inputs, run, read back every row of every tile.
+  task run_set(rows_set s, int unsigned n_runs);
+    `uvm_info("SET", s.summary(), UVM_MEDIUM)
+    load(s);
+    repeat (n_runs) begin
+      write_inputs(s);
+      do_run();
+      read_back(s);
+    end
+  endtask
+endclass

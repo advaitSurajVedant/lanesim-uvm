@@ -1,0 +1,88 @@
+// Monitor: passive. Reports every load word, row write, row read (with whether it was answered
+// exactly 3 clocks later), run and reset.
+class cluster_monitor extends uvm_monitor;
+  `uvm_component_utils(cluster_monitor)
+  uvm_analysis_port #(cluster_obs) ap;
+  cluster_agent_cfg  cfg;
+  virtual cluster_if c;
+
+  function new(string name, uvm_component parent);
+    super.new(name, parent);
+    ap = new("ap", this);
+  endfunction
+
+  function void build_phase(uvm_phase phase);
+    if (!uvm_config_db #(cluster_agent_cfg)::get(this, "", "cfg", cfg))
+      `uvm_fatal("NOCFG", "cluster_agent_cfg not set")
+    c = cfg.vif;
+  endfunction
+
+  function cluster_obs make(obs_kind_e kind);
+    cluster_obs o = cluster_obs::type_id::create("obs");
+    o.kind = kind;
+    return o;
+  endfunction
+
+  task run_phase(uvm_phase phase);
+    // The reads of the last 3 clocks, oldest last: a read seen 3 clocks ago is answered now.
+    bit          rd_v [3] = '{0, 0, 0};
+    tile_t       rd_t [3];
+    row_t        rd_f [3];
+    bit          running  = 1'b0;
+    bit          in_reset = 1'b1;
+    int unsigned clocks   = 0;
+    forever begin
+      @(posedge c.clk);
+      if (c.rst_n !== 1'b1) begin
+        if (!in_reset) ap.write(make(O_RESET));
+        in_reset = 1'b1;
+        running  = 1'b0;
+        rd_v     = '{0, 0, 0};
+        continue;
+      end
+      in_reset = 1'b0;
+      if (rd_v[2]) begin
+        cluster_obs o = make(O_ROW_READ);
+        o.tile     = rd_t[2];
+        o.field    = rd_f[2];
+        o.answered = (c.row_rvalid === 1'b1);
+        o.value    = c.row_rdata;
+        ap.write(o);
+      end else if (c.row_rvalid === 1'b1) begin
+        `uvm_error("MON", "row_rvalid with no read 3 clocks earlier")
+      end
+      rd_v[2] = rd_v[1]; rd_t[2] = rd_t[1]; rd_f[2] = rd_f[1];
+      rd_v[1] = rd_v[0]; rd_t[1] = rd_t[0]; rd_f[1] = rd_f[0];
+      rd_v[0] = (c.row_re === 1'b1 && c.busy !== 1'b1);
+      rd_t[0] = c.row_tile;
+      rd_f[0] = c.row_addr;
+      if (c.load_we === 1'b1 && c.busy !== 1'b1) begin
+        cluster_obs o = make(O_LOAD);
+        o.sel  = c.load_sel;
+        o.tile = c.load_tile;
+        o.addr = c.load_addr;
+        o.word = c.load_wdata;
+        ap.write(o);
+      end
+      if (c.row_we === 1'b1 && c.busy !== 1'b1) begin
+        cluster_obs o = make(O_ROW_WRITE);
+        o.tile  = c.row_tile;
+        o.field = c.row_addr;
+        o.value = c.row_wdata;
+        ap.write(o);
+      end
+      if (running && c.busy === 1'b1) clocks++;
+      if (c.start === 1'b1 && c.busy !== 1'b1) begin
+        running = 1'b1;
+        clocks  = 0;
+      end else if (running && c.done === 1'b1) begin
+        cluster_obs o = make(O_RUN);
+        o.clocks = clocks;
+        o.error  = c.error;
+        o.cycles = c.cycles;
+        ap.write(o);
+        running = 1'b0;
+      end
+    end
+  endtask
+endclass

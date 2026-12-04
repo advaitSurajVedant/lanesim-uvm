@@ -11,6 +11,9 @@
 # Yosys reads the SystemVerilog through its slang plugin (part of OSS CAD Suite) and maps it
 # with synth_xilinx. These are resource counts after technology mapping, not a placed-and-routed
 # result: there is no timing here.
+#
+# SYNTH_PREP, if set, is a list of Yosys commands run right after reading the sources. The cluster
+# uses it to drop the parameters of the tile black box it synthesizes against.
 set -euo pipefail
 [ $# -ge 2 ] || { sed -n '2,6p' "$0"; exit 2; }
 top="$1"; flist="$2"; out="${3:-build/synth}"
@@ -23,7 +26,7 @@ mkdir -p "$out"
 # Yosys keeps a wire marked keep but still merges identical flip-flops behind it, so the
 # flip-flops that drive a kept wire get keep too. (Vivado reads the RTL's dont_touch /
 # equivalent_register_removal attributes and needs no such step.)
-yosys -q -m slang -p "read_slang $files --top $top; hierarchy -top $top; proc; \
+yosys -q -m slang -p "read_slang $files --top $top; ${SYNTH_PREP:-} hierarchy -top $top; proc; \
   setattr -set keep 1 w:* a:keep %i %ci1 t:\$dff t:\$adff %u %i; \
   synth_xilinx -family xc7 -flatten -top $top; tee -q -o $out/${top}_stat.txt stat" \
   > "$out/$top.log" 2>&1 || { echo "$top: yosys failed, see $out/$top.log"; exit 1; }

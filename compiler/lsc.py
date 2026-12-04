@@ -5,13 +5,15 @@
 
 Runs Yosys, builds the tile program, writes <out>/{prog.hex, prog.lst, map.json, program.json,
 design_map_pkg.sv, ref_lanes.sv}, then checks the program against the netlist on random inputs.
+With --tiles N above 1 it splits the design over N tiles instead: <out>/tile<k>/ holds each tile's
+files, and <out>/{xchg.hex, map.json, cluster_map_pkg.sv, ref_lanes.sv} the cluster's.
 compiler/README.md describes each step and each file.
 """
 import argparse
 import sys
 import time
 
-from lanesim import netlist, compile as comp, emit, model
+from lanesim import netlist, compile as comp, emit, model, split
 
 
 def main():
@@ -24,14 +26,25 @@ def main():
                          'forward results; 6 = no read needs forwarding); pads with NOPs')
     ap.add_argument('--check-cycles', type=int, default=200,
                     help='random cycles to compare program vs netlist (0 = skip)')
+    ap.add_argument('--tiles', type=int, default=1,
+                    help='tiles in the cluster; above 1 the design is split over them')
+    ap.add_argument('--tile-rows', type=int, default=netlist_rows(),
+                    help='rows one tile may use (smaller values force a split, for tests)')
+    ap.add_argument('--tile-instr', type=int, default=1024,
+                    help='instructions one tile may use (smaller values force a split, for tests)')
     args = ap.parse_args()
+    if args.tiles > 1:
+        return main_split(args)
 
     try:
         t0 = time.time()
         json_path = netlist.synthesize(args.srcs, args.top, args.out)
         t1 = time.time()
         nl = netlist.load(json_path, args.top)
-        prog = comp.compile_netlist(nl, latency=args.latency)
+        prog = comp.compile_netlist(nl, prog_depth=args.tile_instr, latency=args.latency)
+        if prog.rows_used > args.tile_rows:
+            raise netlist.CompileError(f'design needs {prog.rows_used} rows; one tile has '
+                                       f'{args.tile_rows}')
         emit.write_all(prog, args.out, args.srcs)
         t2 = time.time()
     except netlist.CompileError as e:
@@ -59,6 +72,58 @@ def main():
             print(f'lsc: check FAILED: {len(bad)} mismatches')
             return 1
         print(f'lsc: check passed: program matches the netlist for {args.check_cycles} random '
+              f'cycles on 64 lanes')
+    return 0
+
+
+def netlist_rows():
+    from lanesim import isa
+    return isa.ROWS
+
+
+def main_split(args):
+    """--tiles N above 1: split the design over the cluster's tiles."""
+    try:
+        t0 = time.time()
+        json_path = netlist.synthesize(args.srcs, args.top, args.out)
+        t1 = time.time()
+        nl = netlist.load(json_path, args.top)
+        cp = split.split(nl, args.tiles, rows=args.tile_rows, instr=args.tile_instr,
+                         latency=args.latency)
+        split.write_all(cp, args.out, args.srcs)
+        t2 = time.time()
+    except netlist.CompileError as e:
+        print(f'lsc: error: {e}', file=sys.stderr)
+        return 1
+
+    print(f'lsc: {args.top}: {len(nl.luts)} LUTs, {len(nl.flops)} flip-flops, split over '
+          f'{args.tiles} tiles of {args.tile_rows} rows and {args.tile_instr} instructions')
+    for p in cp.parts:
+        print(f'lsc:   tile{p.index}: {len(p.flops)} flip-flops, {len(p.mailboxes)} mailboxes, '
+              f'{p.prog.n_luts} LUTs + {p.prog.n_buffers} copies -> {len(p.prog.words)} '
+              f'instructions, {p.prog.rows_used} rows (ff_base {p.prog.ff_base})')
+    print(f'lsc: exchange: {len(cp.entries)} entries, {cp.stalls} stalls')
+    print(f'lsc: yosys {t1 - t0:.1f} s, split and compile {(t2 - t1) * 1000:.0f} ms, wrote {args.out}/')
+
+    bad = [(p.index, b) for p in cp.parts for b in comp.bank_violations(p.prog.words)]
+    if bad:
+        print(f'lsc: bank check FAILED: {len(bad)} sources outside their bank, first in tile '
+              f'{bad[0][0]} at instruction {bad[0][1][0]}, source {bad[0][1][1]}')
+        return 1
+    print('lsc: bank check passed: every LUT reads source k from bank k, on every tile')
+    bad = split.table_violations(cp)
+    if bad:
+        print(f'lsc: table check FAILED: {bad[0]}')
+        return 1
+    print('lsc: table check passed: no entry reads a row another writes, no row written twice')
+    if args.check_cycles:
+        bad = split.check(nl, cp, cycles=args.check_cycles)
+        if bad:
+            for c, sig, want, got in bad[:10]:
+                print(f'lsc: MISMATCH cycle {c} {sig}: netlist {want}, cluster {got}')
+            print(f'lsc: check FAILED: {len(bad)} mismatches')
+            return 1
+        print(f'lsc: check passed: the cluster matches the netlist for {args.check_cycles} random '
               f'cycles on 64 lanes')
     return 0
 

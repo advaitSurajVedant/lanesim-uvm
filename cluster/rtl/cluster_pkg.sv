@@ -1,0 +1,53 @@
+// cluster_pkg: the cluster's load kinds, exchange entry and tile number, shared by the cluster's
+// modules and its testbench. cluster/README.md is the specification; compiler/lanesim/split.py
+// must match it.
+//
+// One exchange entry = 30 bits:
+//
+//   [29:26] src_tile   the tile to read
+//   [25:15] src_row    row field {nb, addr} to read there
+//   [14:11] dst_tile   the tile to write
+//   [10:0]  dst_row    row field to write there
+//
+// A row field is the tile's (tile_pkg::row_t). The exchange copies one entry per clock.
+package cluster_pkg;
+  import tile_pkg::*;
+
+  localparam int TW        = 4;           // tile number bits, on every port, whatever TILES is
+  localparam int MAX_TILES = 1 << TW;
+  localparam int LW        = 75;          // load word: the longest one is an instruction
+
+  typedef logic [TW-1:0] tile_t;
+
+  typedef enum logic [1:0] {
+    LOAD_PROG     = 2'd0,   // one instruction of tile load_tile, at load_addr
+    LOAD_FF_BASE  = 2'd1,   // first flip-flop row of tile load_tile, 10 bits
+    LOAD_XCHG     = 2'd2,   // one exchange entry, at load_addr, 30 bits
+    LOAD_XCHG_LEN = 2'd3    // number of exchange entries, 11 bits
+  } load_sel_e;
+
+  typedef struct packed {
+    tile_t src_tile;
+    row_t  src_row;
+    tile_t dst_tile;
+    row_t  dst_row;
+  } xchg_entry_t;
+
+  localparam int XW = $bits(xchg_entry_t);   // 30
+
+  // Clocks from an exchange read to the write of the same row: 2 in the tile, 1 in the
+  // exchange's data register.
+  localparam int XCHG_LAG = 3;
+
+  // The fixed part C of a run's length, L + 9 + X + S + C clocks of busy: 1 clock in which the
+  // last tile's done is seen, then after the X + S read slots 4 for the end marker (its own slot
+  // and the 3 clocks of the copy pipeline).
+  localparam int RUN_C = 5;
+
+  // Planted bugs, one bit each, for the testbench only (parameter BUGS of cluster).
+  localparam int BUG_SKIP_LAST = 0;   // the exchange skips its last entry
+  localparam int BUG_NO_STALL  = 1;   // the exchange never stalls
+  localparam int BUG_FIRST_END = 2;   // the exchange starts when the first tile ends
+  localparam int N_BUGS        = 3;
+
+endpackage

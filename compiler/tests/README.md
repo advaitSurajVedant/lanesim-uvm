@@ -8,7 +8,9 @@ python3 -m pytest            # everything
 python3 -m pytest -k banks   # one file or one test by name
 ```
 
-Status: 328 of 328 tests passed on 2026-12-04.
+Status, 2026-12-04: 504 of 504 tests passed (`python3 -m pytest -q`, Yosys 0.71). `--tiles 1`
+writes the same 10 files, byte for byte, as the compiler without the split: the accumulator
+built by both into `tile/build/cmp`, then `diff -r build/cmp_before build/cmp` printed nothing.
 
 ## Why pytest and not UVM
 
@@ -36,6 +38,15 @@ programs on the tile ([`../../tile/uvm/README.md`](../../tile/uvm/README.md)).
 | C12 | Compile the example designs so that the program matches the netlist for 200 random cycles on 64 lanes | `test_designs.py`: `test_design_compiles_and_matches_its_netlist` (3 designs) | yes |
 | C13 | Write the output files in the documented format | `test_designs.py`: `test_output_files` | yes |
 | C14 | Work from the command line and report both self-checks | `test_designs.py`: `test_command_line` | yes |
+| C15 | Split by sink: each flip-flop and output bit goes into the current tile with its whole cone, tiles fill in netlist order, unused tiles get a program of one `EDGE` | `test_split.py`: `test_each_sink_goes_to_a_tile_with_its_cone_and_tiles_fill_in_order`, `test_unused_tiles_get_a_program_that_only_ends_the_run` | no |
+| C16 | Give a flip-flop read by another tile a mailbox row there and one exchange entry, from its current row to the mailbox | `test_split.py`: `test_a_flip_flop_read_by_another_tile_gets_a_mailbox_and_one_entry` | no |
+| C17 | Start every mailbox with the starting value of its flip-flop | `test_split.py`: `test_a_mailbox_starts_with_the_value_of_its_flip_flop` | no |
+| C18 | Write an input bit read by several tiles to each of them | `test_split.py`: `test_an_input_read_by_two_tiles_is_written_to_both` | no |
+| C19 | Read an output bit from the tile that owns its sink, as it was before the clock edge | `test_split.py`: `test_an_output_is_read_from_the_tile_that_owns_its_sink_as_it_was_before_the_edge` | no |
+| C20 | Refuse a design that needs more tiles than `--tiles`, and a sink whose cone alone does not fit one tile | `test_split.py`: `test_a_design_that_needs_more_tiles_than_the_cluster_has_is_an_error`, `test_a_sink_that_does_not_fit_one_tile_is_an_error`; `test_designs.py`: `test_command_line_refuses_a_design_too_big_for_the_cluster` | one of three |
+| C21 | Count stalls by the cluster's rule and order the table so it has no more stalls than before, keeping every entry | `test_split.py`: `test_stalls_follow_the_rule_a_read_waits_for_a_write_to_its_tile`, `test_ordering_never_adds_stalls_and_keeps_every_entry` (40 random tables), `test_ordering_puts_a_lone_entry_where_it_costs_least` | no |
+| C22 | Split so that the cluster (every tile's program, then the exchange) matches the netlist, every tile keeps the bank rule and its limits, and the table keeps both table rules | `test_split.py`: 120 random netlists on tiles of 64 to 160 rows and 20 to 48 instructions, 20 cycles each; `test_most_random_netlists_are_split_over_several_tiles`; `test_designs.py`: `test_design_split_over_tiles_matches_its_netlist` (the accumulator over 2 and 3 tiles, 200 cycles) | for the designs |
+| C23 | Write the cluster's files in the documented format and work from the command line with `--tiles` | `test_designs.py`: `test_split_output_files`, `test_command_line_split` | yes |
 
 ## How the tests are built
 
@@ -44,11 +55,13 @@ programs on the tile ([`../../tile/uvm/README.md`](../../tile/uvm/README.md)).
 | `netgen.py` | `make()` builds a small netlist by hand. `random_netlist()` builds a random one: 1 to 12 inputs, 0 to 20 flip-flops, 1 to 120 LUTs |
 | `test_isa.py`, `test_model.py` | The instruction format and the software model, with no netlist at all |
 | `test_compile.py`, `test_banks.py` | Hand-built and random netlists through `compile_netlist()`. No Yosys |
-| `test_designs.py` | Verilog from `tile/uvm/designs/` through Yosys and the whole compiler. Skipped if Yosys is missing |
+| `test_split.py` | Hand-built and random netlists through `split.split()`. No Yosys |
+| `test_designs.py` | Verilog from `tile/uvm/designs/` through Yosys and the whole compiler, split and not. Skipped if Yosys is missing |
 
 Every compiled program in these tests gets the same two checks the command line runs:
 `bank_violations()` must be empty, and `model.check()` (program model against netlist model, on
-random inputs) must find no mismatch.
+random inputs) must find no mismatch. Every split gets the three the command line runs with
+`--tiles`: the bank check on every tile, `split.table_violations()` and `split.check()`.
 
 ## Not tested here
 
@@ -57,3 +70,5 @@ random inputs) must find no mismatch.
 | `design_map_pkg.sv` and `ref_lanes.sv` are correct SystemVerilog | The tile's design-level UVM testbench compiles and uses them |
 | The program runs correctly on the real tile | The tile's design-level UVM tests |
 | `docgen.py` (figures for design reviews) | Not checked |
+| `cluster_map_pkg.sv`, `xchg.hex` and the split programs run correctly on the cluster RTL | The cluster's design-level UVM tests ([`../../cluster/uvm/README.md`](../../cluster/uvm/README.md)) |
+| With `--tiles 1` every output file is byte-identical to the compiler without the split | A diff of two builds, recorded under Status |

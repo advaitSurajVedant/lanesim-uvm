@@ -27,15 +27,17 @@ tests at once.
 4. **The host feeds it.** For every clock cycle of the design the host writes the input rows,
    starts the run and reads the output rows.
 
-So a simulated clock cycle costs one clock per instruction, whether 1 test is running or 64.
+So a simulated clock cycle costs one clock per instruction, whether 1 test is running or 64. On a
+[cluster](cluster/README.md) it costs one clock per instruction of the longest tile program, plus
+one per row copied between tiles.
 
 ## Parts
 
 | Part | What it does | State |
 |---|---|---|
-| [compiler](compiler/README.md) | Turns a Verilog design into a program | Works for one tile |
+| [compiler](compiler/README.md) | Turns a Verilog design into a program, or into one program per tile of a cluster | Works for one tile and for a cluster |
 | [tile](tile/README.md) | Runs a program on 64 lanes | RTL and UVM testbench. Synthesized, not placed and routed |
-| [cluster](cluster/README.md) | Several tiles running one design, and the exchange that copies rows between them | Specification. No RTL yet |
+| [cluster](cluster/README.md) | Several tiles running one design, and the exchange that copies rows between them | RTL and UVM testbench. Synthesized without the tiles, not placed and routed |
 | [hostlink](hostlink/README.md) | Lets a host on its own clock queue work for the cluster | Specification. No RTL yet |
 
 Each part's page says exactly what goes into it and what comes out.

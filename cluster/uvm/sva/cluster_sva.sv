@@ -1,0 +1,138 @@
+// cluster_sva: assertions and cover points on the cluster, bound into every instance of it.
+//
+// The host protocol, one access per tile per clock, no exchange read before every tile has
+// ended, `error` sticky, the run length L + 9 + X + S + C and the row read latency. L and X are
+// worked out here from what the tiles and the load port show, not from the exchange's own
+// registers. The tile's own assertions (tile_sva) are bound into every tile as well.
+`ifdef LANESIM_UVM
+  `define CLUSTER_SVA_ERR(msg) `uvm_error("CLUSTER_SVA", msg)
+`else
+  `define CLUSTER_SVA_ERR(msg) $error("CLUSTER_SVA: %s", msg);
+`endif
+
+module cluster_sva
+  import tile_pkg::*;
+  import cluster_pkg::*;
+`ifdef LANESIM_UVM
+  import uvm_pkg::*;
+`endif
+#(
+  parameter int TILES      = 2,
+  parameter int XCHG_DEPTH = 1024
+) (
+  input logic        clk,
+  input logic        rst_n,
+  input logic        load_we,
+  input load_sel_e   load_sel,
+  input logic [74:0] load_wdata,
+  input logic        row_we,
+  input logic        row_re,
+  input tile_t       row_tile,
+  input logic        row_rvalid,
+  input logic        start,
+  input logic        busy,
+  input logic        done,
+  input logic        error,
+  input logic [31:0] cycles,
+  input logic        ctrl_tile_start,
+  input logic        xchg_stall,
+  input logic        xc_row_we [TILES],
+  input logic        xc_row_re [TILES],
+  input logic        tile_busy [TILES],
+  input logic        tile_done [TILES]
+);
+`ifdef LANESIM_UVM
+  `include "uvm_macros.svh"
+`endif
+
+  default clocking cb @(posedge clk); endclocking
+  default disable iff (!rst_n);
+
+  // ---- Host protocol -------------------------------------------------------------------------
+  a_start_only_when_idle: assert property (start |-> !busy)
+    else `CLUSTER_SVA_ERR("start pulsed while the cluster was running")
+  a_no_host_access_while_busy: assert property (busy |-> !row_we && !row_re && !load_we)
+    else `CLUSTER_SVA_ERR("the host loaded or touched a row while the cluster was running")
+  a_read_latency_3: assert property (row_re && !busy && int'(row_tile) < TILES |-> ##3 row_rvalid)
+    else `CLUSTER_SVA_ERR("row_rvalid did not follow row_re by exactly 3 clocks")
+  a_rvalid_has_a_cause: assert property (row_rvalid |->
+                                         $past(row_re && !busy && int'(row_tile) < TILES, 3))
+    else `CLUSTER_SVA_ERR("row_rvalid without a read of a real tile 3 clocks earlier")
+
+  // ---- Run control ---------------------------------------------------------------------------
+  a_done_is_one_pulse: assert property (done |=> !done)
+    else `CLUSTER_SVA_ERR("done stayed high for more than one clock")
+  a_done_means_idle: assert property (done |-> !busy)
+    else `CLUSTER_SVA_ERR("done pulsed while the cluster was still busy")
+  a_error_sticky: assert property (error |=> error)
+    else `CLUSTER_SVA_ERR("error fell without a reset")
+  a_cycles_count_runs: assert property (done |-> cycles == $past(cycles) + 32'd1)
+    else `CLUSTER_SVA_ERR("cycles did not go up by one at done")
+  a_tiles_start_together: assert property (start && !busy |-> ctrl_tile_start)
+    else `CLUSTER_SVA_ERR("start did not reach the tiles")
+
+  for (genvar k = 0; k < TILES; k++) begin : g_tile
+    a_tile_starts: assert property (start && !busy |=> tile_busy[k])
+      else `CLUSTER_SVA_ERR($sformatf("tile %0d did not start with the others", k))
+    // A tile's row port takes one access per clock: the exchange stalls rather than read and
+    // write one tile in the same clock.
+    a_one_access_per_tile: assert property (!(xc_row_we[k] && xc_row_re[k]))
+      else `CLUSTER_SVA_ERR($sformatf("tile %0d was read and written in the same clock", k))
+  end
+
+  // ---- The wait: no exchange read before every tile has ended its run ------------------------
+  logic [TILES-1:0] ended;
+  logic             all_ended, xchg_reads;
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) ended <= '0;
+    else if (start && !busy) ended <= '0;
+    else for (int k = 0; k < TILES; k++) if (tile_done[k]) ended[k] <= 1'b1;
+  end
+  always_comb begin
+    xchg_reads = 1'b0;
+    for (int k = 0; k < TILES; k++) xchg_reads |= busy && xc_row_re[k];
+  end
+  assign all_ended = &ended;
+  a_wait_for_all_tiles: assert property (xchg_reads |-> all_ended)
+    else `CLUSTER_SVA_ERR($sformatf("the exchange read a row before every tile had ended (ended = %b)",
+                                    ended))
+
+  // ---- Run length: L + 9 + X + S + C clocks of busy -------------------------------------------
+  // L + 9 is the longest tile's busy time. X is the table length the host loaded. S is the number
+  // of clocks the exchange's read slot waited.
+  int unsigned tile_clocks [TILES];
+  int unsigned busy_clocks, stalls, x_len;
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      busy_clocks <= 0;
+      stalls      <= 0;
+      x_len       <= 0;
+      for (int k = 0; k < TILES; k++) tile_clocks[k] <= 0;
+    end else begin
+      if (load_we && !busy && load_sel == LOAD_XCHG_LEN && int'(load_wdata[10:0]) <= XCHG_DEPTH)
+        x_len <= int'(load_wdata[10:0]);
+      if (start && !busy) begin
+        busy_clocks <= 0;
+        stalls      <= 0;
+        for (int k = 0; k < TILES; k++) tile_clocks[k] <= 0;
+      end else begin
+        if (busy)       busy_clocks <= busy_clocks + 1;
+        if (xchg_stall) stalls      <= stalls + 1;
+        for (int k = 0; k < TILES; k++) if (tile_busy[k]) tile_clocks[k] <= tile_clocks[k] + 1;
+      end
+    end
+  end
+  function automatic int unsigned longest();
+    longest = 0;
+    for (int k = 0; k < TILES; k++) if (tile_clocks[k] > longest) longest = tile_clocks[k];
+  endfunction
+  a_run_length: assert property (done |-> busy_clocks == longest() + x_len + stalls + RUN_C)
+    else `CLUSTER_SVA_ERR($sformatf("a run took %0d clocks of busy, not L + 9 + X + S + C = %0d + %0d + %0d + %0d",
+                                    busy_clocks, longest(), x_len, stalls, RUN_C))
+
+  c_stall:     cover property (xchg_stall);
+  c_long_stall: cover property (xchg_stall ##1 xchg_stall ##1 xchg_stall);
+  c_host_read: cover property (row_rvalid);
+endmodule
+
+bind cluster cluster_sva #(.TILES(TILES), .XCHG_DEPTH(XCHG_DEPTH)) u_cluster_sva (.*);

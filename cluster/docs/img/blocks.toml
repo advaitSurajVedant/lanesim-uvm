@@ -23,7 +23,6 @@ at    = [1.5, 0.3]
 kind  = "control"
 title = "control"
 text  = ["starts every tile,", "waits for all"]
-state = "planned"
 
 [[block]]
 id    = "t0"
@@ -43,7 +42,6 @@ at    = [1.5, 1.6]
 kind  = "memory"
 title = "exchange table"
 text  = ["from tile, row", "to tile, row"]
-state = "planned"
 
 [[block]]
 id    = "x"
@@ -52,7 +50,6 @@ size  = [2.5, 1]
 kind  = "control"
 title = "exchange"
 text  = ["after every run: copies flip-flop rows", "into mailbox rows, one per clock"]
-state = "planned"
 
 [[arrow]]
 from  = "host"
