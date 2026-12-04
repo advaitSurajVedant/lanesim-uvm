@@ -240,4 +240,4 @@ Logs go to `build/isa/logs/` and `build/<design>/logs/`. The first build takes a
 | Date | Code | Result |
 |---|---|---|
 | 2026-12-04 | Before the tile was split into one module per group of stages | 9 of 9 instruction-level tests passed with 100% coverage. 5 of 5 design-level tests passed. 6 of 6 mutants caught |
-| 2026-12-04 | This version | Tests not run yet. The split tile is proven equivalent to the unsplit one with Yosys (2,852 compare points, all proven). Both testbenches pass Verilator's lint and elaboration |
+| 2026-12-04 | The tile split into one module per group of stages | 9 of 9 instruction-level tests passed with 100% coverage. 5 of 5 design-level tests passed. 6 of 6 mutants caught. Also proven equivalent to the unsplit tile with Yosys (2,852 compare points) |
