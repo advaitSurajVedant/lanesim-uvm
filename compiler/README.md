@@ -111,6 +111,27 @@ The check runs before any RTL does. If the rows, the flip-flop pairs, the copies
 the output rows were wrong, it fails first. A second check confirms that every LUT in the
 program reads source *k* from memory bank *k*.
 
+## Splitting over tiles
+
+**Planned. Not built yet.** A design that does not fit one tile is split for the
+[cluster](../cluster/README.md), which defines mailbox rows and the exchange table.
+
+| Step | What it does |
+|---|---|
+| Sinks | Every flip-flop and every output bit is a sink. Its cone is every LUT between it and the flip-flops and inputs it depends on |
+| Fill | Sinks are taken in netlist order. A sink goes into the current tile with its whole cone. When the tile would be full, the next tile starts |
+| Mailbox rows | A flip-flop read by a tile that does not own it becomes an input row of that tile and one exchange entry |
+| Per tile | Each tile's share is compiled as a design of its own, by the steps above |
+
+| Option | Meaning |
+|---|---|
+| `--tiles N` | Tiles in the cluster. A design that needs more is refused. Default 1 |
+| `--tile-rows R`, `--tile-instr I` | Rows and instructions one tile may use. Smaller values force a split, for tests |
+
+With `--tiles` above 1 the output folder holds one folder per tile (`tile0/`, `tile1/`, ...)
+with that tile's program files, and for the cluster: `xchg.hex` (the exchange table),
+`cluster_map_pkg.sv`, `map.json` and `ref_lanes.sv`.
+
 ## Run it
 
 ```bash
@@ -122,7 +143,7 @@ cd ../compiler && python3 -m pytest
 ## Limits
 
 - **One clock.** A design with two clocks is refused.
-- **One tile.** At most 1,024 rows and 1,024 instructions. Splitting a design over several
-  tiles is not designed yet (see the [cluster](../cluster/README.md)).
+- **One tile.** At most 1,024 rows and 1,024 instructions.
+  [Splitting over tiles](#splitting-over-tiles) is specified and not built.
 - **Memory banks are not balanced.** A row takes the lowest-numbered bank that no row read with
   it uses, so a design can run out of rows before the state memory is full.
