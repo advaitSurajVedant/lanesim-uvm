@@ -41,7 +41,7 @@ Each part is one folder. Read any of them on its own.
 |---|---|---|---|---|
 | [**tile/**](tile/) | Runs the program, 64 tests per clock | SystemVerilog | 2 UVM testbenches, assertions, planted bugs | Done in simulation |
 | [**compiler/**](compiler/) | Turns Verilog into a tile program | Python, Yosys | Self-check on every compile, fuzzing | Done |
-| **hostlink/** | Lets a host on a different clock queue work for the tile | SystemVerilog | UVM | Spec, on the `hostlink` branch |
+| [**hostlink/**](hostlink/) | Lets a host on a different clock queue work for the tile | SystemVerilog | UVM | Spec, on the `hostlink` branch |
 
 ## What is inside a part
 

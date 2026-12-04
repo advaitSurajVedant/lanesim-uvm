@@ -132,4 +132,4 @@ it from the bypass, so the compiler never inserts NOPs.
 
 - **No clock frequency.** v1 and v2 are synthesized but not placed and routed. v2 needs a clock
   1.14x v1's to win on the accumulator.
-- **Host I/O costs 24 clocks per simulated cycle.** That is what [`hostlink/`](../) is for.
+- **Host I/O costs 24 clocks per simulated cycle.** That is what [`hostlink/`](../hostlink/) is for.
