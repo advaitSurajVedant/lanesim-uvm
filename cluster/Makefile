@@ -1,6 +1,15 @@
 # The cluster's build. Run `make help` for the targets.
+#
+# Row-level targets build the cluster with TILES tiles (default 3) under the row-level UVM
+# environment (uvm/rows/).
 
+SEED      ?= 1
+TILES     ?= 3
+# Parallel C++ jobs for Verilator builds. The UVM build has a few files that each need about
+# 2 GB of RAM to compile, so this stays at 4 or fewer.
+JOBS      ?= $(shell n=$$(nproc 2>/dev/null || echo 4); [ $$n -gt 4 ] && n=4; echo $$n)
 TOOLS     ?= $(HOME)/tools
+UVM_HOME  ?= $(TOOLS)/uvm-2017-1.0/src
 VERILATOR ?= verilator
 PYTHON    ?= python3
 
@@ -15,6 +24,66 @@ RTL := $(addprefix rtl/,$(shell cat rtl/cluster.f))
 .PHONY: help
 help: ## list the targets
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-14s %s\n", $$1, $$2}'
+
+VLT_QUIET := -Wno-fatal -Wno-lint -Wno-style
+UVM_FLAGS := --binary -j $(JOBS) --assert --timing $(VLT_QUIET) -Wno-SYMRSVDWORD -Wno-ZERODLY \
+  -Wno-CONSTRAINTIGN +define+UVM_NO_DPI +define+LANESIM_UVM +incdir+$(UVM_HOME)
+
+define need_uvm
+	@test -f $(UVM_HOME)/uvm_pkg.sv || \
+	  (echo "UVM sources not found at $(UVM_HOME); run tools/setup_tools.sh or set UVM_HOME"; false)
+endef
+
+# ---- Row-level UVM: random programs and exchange tables against a model ------------------------
+ROWS_DIR   := build/rows$(TILES)
+ROWS_BIN   := $(ROWS_DIR)/uvm/Vtb_rows_top
+ROWS_SRCS  := $(RTL) ../tile/uvm/sva/tile_sva.sv uvm/sva/cluster_sva.sv uvm/cluster_if.sv \
+              ../tile/uvm/isa/isa_gen_pkg.sv uvm/rows/rows_uvm_pkg.sv uvm/rows/rows_tests_pkg.sv \
+              uvm/rows/tb_rows_top.sv
+ROWS_DEPS  := $(ROWS_SRCS) $(shell find uvm/rows -name "*.sv") ../tile/uvm/isa/env/isa_model.sv
+ROWS_TESTS := rows_smoke_test rows_random_test rows_host_test rows_length_test rows_xchg_test \
+              rows_stall_test rows_error_test rows_closure_test
+TEST       ?= rows_smoke_test
+
+define rows_build   # $(1) = output directory, $(2) = extra defines
+	$(need_uvm)
+	@mkdir -p $(1)
+	@echo "verilator: building the row-level UVM testbench, log in $(1)/build.log"
+	@$(VERILATOR) $(UVM_FLAGS) +define+CLUSTER_TILES=$(TILES) $(2) --top-module tb_rows_top \
+	  -Mdir $(1) $(UVM_HOME)/uvm_pkg.sv $(ROWS_SRCS) > $(1)/build.log 2>&1 \
+	  || (grep -m 20 -A3 '%Error' $(1)/build.log; false)
+endef
+
+.PHONY: rows-build sim regress
+rows-build: $(ROWS_BIN) ## build the row-level UVM testbench
+
+$(ROWS_BIN): $(ROWS_DEPS)
+	$(call rows_build,$(ROWS_DIR)/uvm,)
+
+sim: $(ROWS_BIN) ## run one row-level test: make sim TEST=rows_stall_test SEED=3
+	@$(PYTHON) ../tools/regress.py --bin $(ROWS_BIN) --logs $(ROWS_DIR)/logs --seed $(SEED) $(TEST)
+
+regress: $(ROWS_BIN) ## run every row-level test
+	@$(PYTHON) ../tools/regress.py --bin $(ROWS_BIN) --logs $(ROWS_DIR)/logs --seed $(SEED) $(ROWS_TESTS)
+
+# ---- Planted bugs in the RTL: one build each; the tests must catch every one ------------------
+# Bit 0: the exchange skips its last entry. Bit 1: no stall. Bit 2: the exchange starts when the
+# first tile ends.
+MUTANTS ?= 001 010 100
+
+.PHONY: mutants mutant-one
+mutants: ## the cluster with each planted bug in turn; the tests must catch every one
+	@for m in $(MUTANTS); do \
+	  $(MAKE) --no-print-directory mutant-one MUT_BUGS=$$m || exit 1; \
+	done
+
+MUT_DIR := build/rows$(TILES)_mut_$(MUT_BUGS)
+
+mutant-one:
+	@echo "planted bugs $(MUT_BUGS):"
+	$(call rows_build,$(MUT_DIR)/uvm,"+define+CLUSTER_BUGS=3'b$(MUT_BUGS)")
+	@$(PYTHON) ../tools/regress.py --expect-mismatch --bin $(MUT_DIR)/uvm/Vtb_rows_top \
+	  --logs $(MUT_DIR)/logs --seed $(SEED) rows_random_test rows_stall_test rows_length_test
 
 # ---- Synthesis: resource counts for an AMD 7-series FPGA ---------------------------------------
 # The cluster without its tiles: syn/cluster_syn.f swaps the tile for a black box with its ports

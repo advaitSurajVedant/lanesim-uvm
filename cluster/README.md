@@ -2,8 +2,8 @@
 
 **Several [tiles](../tile/README.md) that run one design together, and the exchange that copies rows between them.**
 
-**State: RTL, lint clean with 1, 2, 3 and 16 tiles. Not simulated yet.** What will be tested,
-and how, is in [uvm/README.md](uvm/README.md).
+**State: RTL and row-level UVM. The 8 row-level tests pass with 2 and with 3 tiles.** The test
+plan is in [uvm/README.md](uvm/README.md).
 
 ## Why
 
@@ -164,9 +164,9 @@ when it leaves, every write is done and `done` pulses.
 ## Stages
 
 - [x] 0. Decisions and specification
-- [ ] 1. RTL and a smoke test with 2 tiles
+- [x] 1. RTL and a smoke test with 2 tiles
 - [ ] 2. The compiler splits a design over tiles
-- [ ] 3. UVM: random programs and exchange tables against a model
+- [x] 3. UVM: random programs and exchange tables against a model
 - [ ] 4. UVM: a split design against its own RTL
 - [ ] 5. Coverage closure, planted bugs caught
 - [ ] 6. Measurements written into this page
