@@ -1,5 +1,5 @@
-"""C12 to C14, and the two-clock case of C10: whole designs through Yosys and the compiler
-(tests/README.md).
+"""C12 to C14, C22, C23, and the two-clock case of C10: whole designs through Yosys and the
+compiler (tests/README.md).
 
 Skipped when Yosys is not installed (tools/setup_tools.sh installs it).
 """
@@ -10,7 +10,7 @@ import sys
 
 import pytest
 
-from lanesim import compile as comp, emit, isa, model, netlist
+from lanesim import compile as comp, emit, isa, model, netlist, split
 
 try:
     netlist.find_yosys()
@@ -81,3 +81,55 @@ def test_two_clocks_are_refused(tmp_path):
                    'endmodule\n')
     with pytest.raises(netlist.CompileError, match='clocks'):
         netlist.load(netlist.synthesize([str(src)], 'two_clocks', str(tmp_path)), 'two_clocks')
+
+
+# ---- Split over tiles (C22, C23) ---------------------------------------------------------------
+SPLITS = {2: 20, 3: 16}            # tiles -> --tile-instr that makes the accumulator need them all
+
+
+@pytest.mark.parametrize('tiles', SPLITS)
+def test_design_split_over_tiles_matches_its_netlist(tiles, tmp_path):
+    nl, _, _ = build('acc_checked', tmp_path)
+    cp = split.split(nl, tiles, instr=SPLITS[tiles])
+    assert all(len(p.prog.words) > 1 for p in cp.parts)             # every tile has work
+    assert all(comp.bank_violations(p.prog.words) == [] for p in cp.parts)
+    assert split.table_violations(cp) == []
+    assert split.check(nl, cp, cycles=200) == []
+
+
+def test_split_output_files(tmp_path):
+    nl, _, srcs = build('acc_checked', tmp_path)
+    cp = split.split(nl, 3, instr=SPLITS[3])
+    split.write_all(cp, str(tmp_path), srcs)
+    for k in range(3):
+        words = (tmp_path / f'tile{k}' / 'prog.hex').read_text().split()
+        assert [int(w, 16) for w in words] == cp.parts[k].prog.words
+        assert not (tmp_path / f'tile{k}' / 'ref_lanes.sv').exists()
+    lines = (tmp_path / 'xchg.hex').read_text().split()
+    assert [int(x, 16) for x in lines] == [e.word() for e in cp.entries]
+    assert all(len(x) == split.XCHG_HEX_DIGITS for x in lines)
+    meta = json.loads((tmp_path / 'map.json').read_text())
+    assert meta['tiles'] == 3 and len(meta['xchg']) == len(cp.entries)
+    assert meta['stalls'] == cp.stalls
+    pkg = (tmp_path / 'cluster_map_pkg.sv').read_text()
+    assert 'package cluster_map_pkg;' in pkg and 'localparam int    TILES      = 3;' in pkg
+    assert 'export cluster_map_pkg::*;' in pkg
+    assert 'acc_checked u_dut' in (tmp_path / 'ref_lanes.sv').read_text()
+
+
+def test_command_line_split(tmp_path):
+    top, files = CASES['acc_checked']
+    r = subprocess.run([sys.executable, str(ROOT / 'compiler' / 'lsc.py'), '--top', top,
+                        '--out', str(tmp_path), '--tiles', '3', '--tile-instr', '16']
+                       + [str(DESIGNS / f) for f in files], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    for line in ('bank check passed', 'table check passed', 'check passed: the cluster matches'):
+        assert line in r.stdout
+
+
+def test_command_line_refuses_a_design_too_big_for_the_cluster(tmp_path):
+    top, files = CASES['acc_checked']
+    r = subprocess.run([sys.executable, str(ROOT / 'compiler' / 'lsc.py'), '--top', top,
+                        '--out', str(tmp_path), '--tiles', '2', '--tile-instr', '12']
+                       + [str(DESIGNS / f) for f in files], capture_output=True, text=True)
+    assert r.returncode == 1 and 'the cluster has 2' in r.stderr
