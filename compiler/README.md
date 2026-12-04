@@ -130,7 +130,7 @@ on both. The code is [`lanesim/split.py`](lanesim/split.py).
 | Fill | A sink goes into the current tile with its whole cone. If that tile's share no longer compiles into `--tile-rows` rows and `--tile-instr` instructions, the next tile starts. Unused tiles get a program of one `EDGE` |
 | Mailboxes | A flip-flop a tile reads but does not own becomes an input row of that tile and one exchange entry: from the owner's current row (`nb` = 0) to the mailbox. The mailbox starts with the flip-flop's starting value |
 | Per tile | Each tile's share is a netlist of its own (its sinks, their cones, its inputs and mailboxes), compiled and written by the single-tile steps above, unchanged |
-| Order | The table is ordered to keep stalls few: the best of two greedy orders and the order found. Each fills read slots one by one with an entry whose source tile is not being written in that clock |
+| Order | The table is ordered to keep stalls few: the best of two greedy orders and the order the entries come in. Each fills read slots one by one with an entry whose source tile is not being written in that clock |
 | Self-check | A model runs every tile's program, then copies every entry, and is compared with the netlist model on random inputs, like step 6. The bank check runs on every tile, and a table check confirms the two table rules |
 
 Every table source is a flip-flop row and every destination a mailbox, which is a plain row. So
@@ -155,7 +155,7 @@ no entry reads a row that another writes, and no row is written twice.
 
 | Entry | `cluster_map_pkg.sv` | Meaning |
 |---|---|---|
-| Tiles | `TILES` | Tiles the design was split over |
+| Tiles | `TILES` | Tiles the design is split over |
 | First flip-flop rows | `FF_BASE[]` | `LOAD_FF_BASE` for each tile |
 | Program lengths | `N_INSTR[]`, `LONGEST` | Instructions in each `tile<k>/prog.hex`; the longest |
 | Table | `N_XCHG`, `STALLS` | Entries in `xchg.hex`; clocks the exchange waits per run |
