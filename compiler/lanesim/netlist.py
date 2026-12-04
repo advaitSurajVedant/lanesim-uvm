@@ -69,7 +69,7 @@ def find_yosys():
         path = shutil.which(exe)
         if path:
             return path
-    raise CompileError('yosys not found: install OSS CAD Suite (bench/setup_tools.sh) or '
+    raise CompileError('yosys not found: install OSS CAD Suite (tile/bench/setup_tools.sh) or '
                        '`pip install yowasp-yosys`')
 
 
