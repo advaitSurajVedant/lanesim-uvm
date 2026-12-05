@@ -149,13 +149,16 @@ lint: ## Verilator lint of the RTL
 	  && echo "lint: clean"
 
 # ---- Synthesis: resource counts for an AMD 7-series FPGA ---------------------------------------
-.PHONY: synth depth
+.PHONY: synth depth fmax
 synth: ## synthesize the tile with Yosys (synth_xilinx) and print what it uses
 	@../tools/synth.sh tile rtl/tile.f build/synth
 
 depth: ## gates on the longest path into every register of the tile (unit delay, not timing)
 	@$(PYTHON) ../tools/depth.py --top tile --flist rtl/tile.f \
 	  --swap tile_sdp_ram.sv=syn/tile_sdp_ram_stub.sv --out build/depth
+
+fmax: ## place and route the tile for a Lattice ECP5-85 (nextpnr) and print its clock speed
+	@../tools/fmax.sh tile rtl/tile.f build/fmax
 
 # ---- Design reviews: figures drawn from the compiled program -----------------------------------
 # REVIEW defaults to the newest folder in docs/reviews (they are numbered 001-, 002-, ...).

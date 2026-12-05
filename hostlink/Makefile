@@ -100,12 +100,14 @@ lint: ## Verilator lint of the RTL
 	@$(VERILATOR) --lint-only -Wall --top-module hostlink $(RTL) && echo "lint: clean"
 
 # ---- Synthesis: resource counts for an AMD 7-series FPGA ---------------------------------------
-.PHONY: synth depth
+.PHONY: synth depth fmax
 synth: ## synthesize the hostlink with Yosys (synth_xilinx) and print what it uses
 	@../tools/synth.sh hostlink rtl/hostlink.f build/synth
 
 depth: ## gates on the longest path into every register of the hostlink (unit delay, not timing)
 	@$(PYTHON) ../tools/depth.py --top hostlink --flist rtl/hostlink.f --out build/depth
+fmax: ## place and route the hostlink for a Lattice ECP5-85 (nextpnr) and print its clock speed
+	@../tools/fmax.sh hostlink rtl/hostlink.f build/fmax
 
 .PHONY: clean
 clean: ## delete build/

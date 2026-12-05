@@ -155,7 +155,7 @@ mutant-one:
 # ---- Synthesis: resource counts for an AMD 7-series FPGA ---------------------------------------
 # The cluster without its tiles: syn/cluster_syn.f swaps the tile for a black box with its ports
 # (syn/cluster_tile_stub.sv). TILES = 2, the default. The tile's own numbers are in tile/README.md.
-.PHONY: synth depth
+.PHONY: synth depth fmax
 synth: ## synthesize the cluster without its tiles (Yosys synth_xilinx) and print what it uses
 	@SYNTH_PREP="setparam -unset LANES -unset PROG_DEPTH -unset FWD -unset TT_COPIES t:tile;" \
 	  ../tools/synth.sh cluster syn/cluster_syn.f build/synth
@@ -163,6 +163,8 @@ synth: ## synthesize the cluster without its tiles (Yosys synth_xilinx) and prin
 depth: ## gates on the longest path into every register of the cluster, 2 tiles included
 	@$(PYTHON) ../tools/depth.py --top cluster --flist rtl/cluster.f \
 	  --swap ../../tile/rtl/tile_sdp_ram.sv=../tile/syn/tile_sdp_ram_stub.sv --out build/depth
+fmax: ## place and route the cluster with 2 tiles for a Lattice ECP5-85 (nextpnr) and print its clock speed
+	@../tools/fmax.sh cluster rtl/cluster.f build/fmax -- -G TILES=2
 
 # ---- Static checks: no simulation --------------------------------------------------------------
 .PHONY: lint
