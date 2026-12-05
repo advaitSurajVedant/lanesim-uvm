@@ -27,7 +27,6 @@ at    = [1.4, 0.3]
 kind  = "memory"
 title = "command FIFO"
 text  = ["16 deep"]
-state = "planned"
 
 [[block]]
 id    = "rf"
@@ -35,7 +34,6 @@ at    = [1.4, 1.5]
 kind  = "memory"
 title = "result FIFO"
 text  = ["16 deep"]
-state = "planned"
 
 [[block]]
 id    = "ex"
@@ -44,7 +42,6 @@ size  = [1, 2.2]
 kind  = "control"
 title = "executor"
 text  = ["one command", "at a time"]
-state = "planned"
 
 [[block]]
 id    = "cluster"

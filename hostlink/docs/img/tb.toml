@@ -1,0 +1,106 @@
+# The hostlink's UVM environment (uvm/hostlink). Drawn by tools/draw.py.
+grid = [186, 100]
+pad  = [16, 16]
+
+[[block]]
+id    = "vseq"
+at    = [0, 1.2]
+kind  = "testbench"
+title = "virtual sequence"
+text  = ["commands, clocks,", "resets"]
+
+[[block]]
+id    = "cmd"
+at    = [1.2, 1.2]
+kind  = "testbench"
+title = "command agent"
+text  = ["plays the host:", "cmd, valid/ready"]
+
+[[block]]
+id    = "dut"
+at    = [2.4, 1.2]
+size  = [1, 2.2]
+kind  = "logic"
+title = "hostlink"
+text  = ["the design", "under test"]
+
+[[block]]
+id    = "model"
+at    = [3.6, 1.2]
+size  = [1, 2.2]
+kind  = "testbench"
+title = "cluster model"
+text  = ["rows, load words,", "busy, done, error,", "cycles; monitor"]
+
+[[block]]
+id    = "rsp"
+at    = [1.2, 2.4]
+kind  = "testbench"
+title = "result agent"
+text  = ["stalls rsp_ready,", "watches rsp"]
+
+[[block]]
+id    = "sb"
+at    = [0, 2.4]
+kind  = "check"
+title = "scoreboard"
+text  = ["port actions and", "results, in order"]
+
+[[block]]
+id    = "cov"
+at    = [0, 0]
+kind  = "check"
+title = "coverage"
+text  = ["what the monitors", "saw: 7 covergroups"]
+
+[[block]]
+id    = "sva"
+at    = [2.4, 0]
+kind  = "check"
+title = "hostlink_sva"
+text  = ["FIFOs and executor"]
+
+[[arrow]]
+from  = "vseq"
+to    = "cmd"
+
+[[arrow]]
+from  = "cmd"
+to    = "dut.w@0.2"
+kind  = "host"
+
+[[arrow]]
+from  = "dut.w@0.75"
+to    = "rsp"
+kind  = "host"
+
+[[arrow]]
+from  = "dut"
+to    = "model"
+kind  = "host"
+both  = true
+
+[[arrow]]
+from  = "rsp"
+to    = "sb"
+label = "seen"
+
+[[arrow]]
+from  = "cmd.s@0.2"
+to    = "sb.n@0.8"
+via   = ["y=2.15"]
+
+[[arrow]]
+from  = "model.s"
+to    = "sb.s@0.7"
+via   = ["y=3.35"]
+
+[[arrow]]
+from  = "sva.s"
+to    = "dut.n"
+kind  = "control"
+label = "bound in"
+
+[[note]]
+at    = [2.4, 3.5]
+text  = ["monitors report to the scoreboard"]

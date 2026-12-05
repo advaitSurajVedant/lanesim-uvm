@@ -36,7 +36,7 @@ So a simulated clock cycle costs one clock per instruction, whether 1 test is ru
 | [compiler](compiler/README.md) | Turns a Verilog design into a program | Works for one tile |
 | [tile](tile/README.md) | Runs a program on 64 lanes | RTL and UVM testbench. Synthesized, not placed and routed |
 | [cluster](cluster/README.md) | Several tiles running one design, and the exchange that copies rows between them | Specification. No RTL yet |
-| [hostlink](hostlink/README.md) | Lets a host on its own clock queue work for the cluster | Specification. No RTL yet |
+| [hostlink](hostlink/README.md) | Lets a host on its own clock queue work for the cluster | RTL and UVM testbench against a cluster model. Synthesized, not placed and routed |
 
 Each part's page says exactly what goes into it and what comes out.
 
