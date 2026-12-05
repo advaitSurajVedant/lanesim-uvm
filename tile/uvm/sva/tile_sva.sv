@@ -1,10 +1,12 @@
 // tile_sva: assertions and cover points on the tile, bound into every instance of it.
 //
 // Host protocol, the row port's read latency and its share of the memory banks, run length,
-// bank flips, an idle pipeline is empty, a source outside its bank raises error, and for every
-// forwarding path that is switched off, no source ever needs it. That need is worked out here
-// independently of the tile's own compare logic: a history of the last 5 issued slots and the
-// rows they wrote, checked against each source when it enters RD1.
+// bank flips, an idle pipeline is empty, a source outside its bank raises error, and the
+// read-after-write rule: a read fewer than MIN_DIST slots after its write raises error, error
+// from the check has such a read behind it, and a read MIN_DIST to 5 slots after its write takes
+// the forwarded result, only then. The distance is worked out here independently of the tile's
+// own compare logic: a history of the last 5 issued slots and the rows they wrote, checked
+// against each source in DEC2.
 `ifdef LANESIM_UVM
   `define TILE_SVA_ERR(msg) `uvm_error("TILE_SVA", msg)
 `else
@@ -17,7 +19,7 @@ module tile_sva
   import uvm_pkg::*;
 `endif
 #(
-  parameter logic [4:0] FWD = 5'b11111,
+  parameter int MIN_DIST  = DEFAULT_MIN_DIST,
   parameter int TT_COPIES = 4
 ) (
   input logic          clk,
@@ -51,8 +53,14 @@ module tile_sva
   input logic          wb_wr,
   input logic          wb_edge,
   input logic          wb_stop,
+  input logic          wb_close,
   input logic [31:0]   cycles,
-  input logic [31:0]   cycles_next
+  input logic [31:0]   cycles_next,
+  // the tile's forwarding selects, by source: rd2_hit (d = 3, 4, 5, reader in RD2), op_hit
+  // (d = 2, reader in OP), ex_hit (d = 1, reader in EX)
+  input logic [2:0]    fwd_rd2 [4],
+  input logic          fwd_op [4],
+  input logic          fwd_ex [4]
 );
 `ifdef LANESIM_UVM
   `include "uvm_macros.svh"
@@ -163,31 +171,76 @@ module tile_sva
     end
   end
 
+  // A reader in DEC2 is d slots behind a writer when hist[d-1] holds it. From DEC2, the reader
+  // reaches RD2 in 2 clocks, OP in 3, EX in 4, and error is set 6 clocks later (the check's hit
+  // reaches WB in 5, then tile_ctrl).
+  logic live;
+  assign live = dec2_valid && dec2_wr;
+  logic close_k [4];
+
   for (genvar k = 0; k < 4; k++) begin : g_src
-    // need[d-1]: the youngest in-flight write to this source's row is d slots old (d = 1..5)
-    logic [4:0] need;
+    // age: the youngest in-flight write to this source's row is age slots old (0: none)
+    int unsigned age;
     always_comb begin
-      need = '0;
-      for (int j = 0; j < 5; j++)
-        if (hist_wr[j] && hist_dst[j] == dec2_psrc[k] && need == '0) need[j] = 1'b1;
+      age = 0;
+      for (int j = 4; j >= 0; j--)
+        if (hist_wr[j] && hist_dst[j] == dec2_psrc[k]) age = j + 1;
     end
-    logic live;
-    assign live = dec2_valid && dec2_wr;
+    logic close, fwd;
+    assign close      = live && age != 0 && age < MIN_DIST;
+    assign fwd        = live && age != 0 && age >= MIN_DIST;
+    assign close_k[k] = close;
 
-    c_fwd_1: cover property (live && need[0]);
-    c_fwd_2: cover property (live && need[1]);
-    c_fwd_3: cover property (live && need[2]);
-    c_fwd_4: cover property (live && need[3]);
-    c_fwd_5: cover property (live && need[4]);
+    a_close_read_flagged: assert property (close |-> ##6 error)
+      else `TILE_SVA_ERR($sformatf("source %0d read a row fewer than MIN_DIST = %0d slots after it was written and error did not go up",
+                                 k, MIN_DIST))
 
-    a_no_hazard: assert property (!(live && |(need & ~FWD)))
-      else `TILE_SVA_ERR($sformatf("source %0d reads row %0d %0d slot(s) after it was written, and that forwarding path is off",
-                                 k, dec2_psrc[k], need[0] ? 1 : need[1] ? 2 : need[2] ? 3 : need[3] ? 4 : 5))
+    for (genvar d = 1; d <= FWD_REACH; d++) begin : g_d
+      if (d < MIN_DIST) begin : g_close
+        c_close: cover property (close && age == d);
+      end else begin : g_fwd
+        c_fwd: cover property (fwd && age == d);
+      end
+      // A legal read in forwarding reach takes the youngest write: the select for its distance
+      // is set when the reader gets to the stage with that mux. Below MIN_DIST no select is ever
+      // set.
+      if (d >= 3) begin : g_rd2
+        if (d >= MIN_DIST) begin : g_used
+          a_fwd_used: assert property (fwd && age == d |-> ##2 fwd_rd2[k][d - 3])
+            else `TILE_SVA_ERR($sformatf("source %0d: a read %0d slots after its write did not take the forwarded result", k, d))
+        end else begin : g_none
+          a_no_fwd: assert property (!fwd_rd2[k][d - 3])
+            else `TILE_SVA_ERR($sformatf("source %0d: forwarding at distance %0d, below MIN_DIST = %0d", k, d, MIN_DIST))
+        end
+      end else if (d == 2) begin : g_op
+        if (d >= MIN_DIST) begin : g_used
+          a_fwd_used: assert property (fwd && age == d |-> ##3 fwd_op[k])
+            else `TILE_SVA_ERR($sformatf("source %0d: a read 2 slots after its write did not take the forwarded result", k))
+        end else begin : g_none
+          a_no_fwd: assert property (!fwd_op[k])
+            else `TILE_SVA_ERR($sformatf("source %0d: forwarding at distance 2, below MIN_DIST = %0d", k, MIN_DIST))
+        end
+      end else begin : g_ex
+        if (d >= MIN_DIST) begin : g_used
+          a_fwd_used: assert property (fwd && age == d |-> ##4 fwd_ex[k])
+            else `TILE_SVA_ERR($sformatf("source %0d: a read 1 slot after its write did not take the forwarded result", k))
+        end else begin : g_none
+          a_no_fwd: assert property (!fwd_ex[k])
+            else `TILE_SVA_ERR($sformatf("source %0d: forwarding at distance 1, below MIN_DIST = %0d", k, MIN_DIST))
+        end
+      end
+    end
   end
+
+  // The check sets error only for a LUT that read a row too soon: never for a legal distance, a
+  // NOP, EDGE or an empty slot.
+  a_close_has_a_cause: assert property (wb_close |-> $past(close_k[0] || close_k[1] || close_k[2] || close_k[3], 5))
+    else `TILE_SVA_ERR("the read-after-write check fired for an instruction that did not read a row too soon")
 
   c_edge:       cover property (busy && wb_valid && wb_edge);
   c_ran_off:    cover property (busy && wb_valid && wb_stop);
   c_host_read:  cover property (row_rvalid);
 endmodule
 
-bind tile tile_sva #(.FWD(FWD), .TT_COPIES(TT_COPIES)) u_sva (.*);
+bind tile tile_sva #(.MIN_DIST(MIN_DIST), .TT_COPIES(TT_COPIES)) u_sva (
+  .*, .fwd_rd2(u_read.rd2_hit), .fwd_op(u_read.op_hit), .fwd_ex(u_execute.ex_hit));
