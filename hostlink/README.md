@@ -73,7 +73,7 @@ these rules:
 | 3 | A `READ` or a `RUN` is issued only if it can reserve a slot in the return buffer: results not yet in the result FIFO (in flight plus in the buffer) < `RB_DEPTH` = 8. The slot is freed when the result goes into the result FIFO. So every result has a place and none is lost |
 | 4 | `RUN` is a barrier: it is issued only when no `READ` is in flight. Each next `start` comes on the clock after `done`. After each `done` the `RUN` stops if `error` is high. Nothing else is issued during a `RUN` |
 | 5 | `WRITE` goes one per clock, also while `READ`s are in flight, also in the clock before `start` |
-| 6 | `LOAD` is a barrier too: it is issued only when no `READ` is in flight and no `WRITE` was issued in the last `ROW_LAT` clocks. `LOAD_FF_BASE` changes how the cluster translates a row address, and an access still in the row port's registers must be translated with the old value |
+| 6 | `LOAD` is a barrier too: it is issued only when no `READ` is in flight and no `WRITE` was issued in the last `ROW_LAT` clocks. `LOAD_FF_BASE` changes how the cluster translates a row address. With this rule the link does not depend on the clock in which the cluster takes that value for an access already in its row port |
 | 7 | After reset the hostlink issues nothing for `ROW_LAT` + 1 clocks, so the answer to a `READ` from before the reset cannot be taken for a new `READ` |
 
 The cluster answers every `row_re`, also for a tile at or above `TILES` (with 0), so a `READ`
@@ -229,7 +229,7 @@ make help                 # every target
 | `RUN` | N cycles from `data[31:0]`, one result for the whole `RUN` | A host runs many simulated cycles with one command: 50 cluster clocks per cycle, 48 of them running (`make perf`) |
 | Early stop | After each `done`, a `RUN` stops if `error` is high | Cycles after an error are wasted, and the result's `cycles` says where it rose |
 | `RUN` as a barrier | Issued only with no `READ` in flight; nothing issued during a `RUN` | The cluster does not promise a row read across a run. Results stay in order |
-| `LOAD` as a barrier | Issued only with no `READ` in flight and no `WRITE` in the last `ROW_LAT` clocks | `LOAD_FF_BASE` changes the row address translation under accesses still in the row port. `LOAD` comes once per design, so the wait costs nothing per simulated cycle |
+| `LOAD` as a barrier | Issued only with no `READ` in flight and no `WRITE` in the last `ROW_LAT` clocks | `LOAD_FF_BASE` changes the row address translation. The tile takes the value in the clock of the access (`tile_state`), so the cluster does not need the wait today. The link does not rely on that. `LOAD` comes once per design, so the wait costs nothing per simulated cycle |
 | `head` and `spare` registers | Between the command FIFO and the decision | `cluster_clk` stays above the tile's 165 MHz. Without them: 160 MHz |
 | Loading the design | A fourth command, `LOAD` | The host needs no port on the cluster clock |
 | Naming a tile | A tile field in every command | A command stands alone. The link keeps no state between commands |
