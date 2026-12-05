@@ -7,7 +7,8 @@
 //   [90:87] tile    the tile a WRITE, READ or LOAD names
 //   [86:75] addr    WRITE, READ: addr[10:0] is a row field. LOAD: addr[11:10] is the load kind,
 //                   addr[9:0] the load address
-//   [74:0]  data    WRITE: data[63:0] is the row. LOAD: the word
+//   [74:0]  data    WRITE: data[63:0] is the row. RUN: data[31:0] is N, the simulated cycles
+//                   to run. LOAD: the word
 //
 // One result = 64 bits: the row of a READ, or {31'b0, error, cycles[31:0]} after a RUN.
 package hostlink_pkg;
@@ -19,9 +20,14 @@ package hostlink_pkg;
   localparam int RSP_W  = 64;
   localparam int CMD_W  = 2 + TILE_W + ADDR_W + DATA_W;   // 93
 
+  // The return buffer: results of READ and RUN between the cluster and the result FIFO. A READ
+  // holds its slot for 7 cluster clocks (1 issue register, 5 in the cluster, 1 in the buffer);
+  // 8 is the next power of two.
+  localparam int RB_DEPTH = 8;
+
   typedef enum logic [1:0] {
     CMD_WRITE = 2'd0,   // write data[63:0] to row addr[10:0] of tile
-    CMD_RUN   = 2'd1,   // run one simulated cycle; result {31'b0, error, cycles}
+    CMD_RUN   = 2'd1,   // run N = data[31:0] simulated cycles; result {31'b0, error, cycles}
     CMD_READ  = 2'd2,   // read row addr[10:0] of tile; result the row
     CMD_LOAD  = 2'd3    // load word data, kind addr[11:10], address addr[9:0], for tile
   } cmd_op_e;
@@ -35,11 +41,15 @@ package hostlink_pkg;
 
   // Planted bugs, for checking that the tests catch them: bit k of the BUG parameter of hostlink
   // switches bug k on. BUG = 0 (the default) is the hostlink as specified.
-  localparam int BUG_BINARY = 0;   // FIFO pointers cross clocks in binary, not Gray code
-  localparam int BUG_FULL   = 1;   // full one word late: a DEPTH + 1st word overwrites the oldest
-  localparam int BUG_EMPTY  = 2;   // empty one word early: the last word waits for the next one
-  localparam int BUG_DONE   = 3;   // RUN: the result is taken without waiting for done
-  localparam int BUG_DROP   = 4;   // a result that finds the result FIFO full is dropped
-  localparam int N_BUGS     = 5;
+  localparam int BUG_BINARY   = 0;   // FIFO pointers cross clocks in binary, not Gray code
+  localparam int BUG_FULL     = 1;   // full one word late: a DEPTH + 1st word overwrites the oldest
+  localparam int BUG_EMPTY    = 2;   // empty one word early: the last word waits for the next one
+  localparam int BUG_DONE     = 3;   // RUN: the result is taken without waiting for the last done
+  localparam int BUG_DROP     = 4;   // the return buffer hands a result to a full result FIFO
+  localparam int BUG_SLOT     = 5;   // a READ is issued without a reserved slot in the return buffer
+  localparam int BUG_BARRIER  = 6;   // RUN: start while a READ is in flight
+  localparam int BUG_EXTRA    = 7;   // a RUN of N >= 1 runs N + 1 cycles
+  localparam int BUG_NO_STOP  = 8;   // a RUN does not stop when error is high after a cycle
+  localparam int N_BUGS       = 9;
 
 endpackage
