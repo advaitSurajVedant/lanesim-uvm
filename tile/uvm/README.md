@@ -30,11 +30,12 @@ Assertions (`sva/tile_sva.sv`) are bound into the tile and run in every test at 
 | T2 | Give a reader the newest value of a row written 1 to 5 slots earlier (forwarding), and the stored value from 6 slots on | `isa_bypass_test`, `isa_hazard_test` | Distance x source slot (28 bins); two writes in flight to one row | Model, `a_no_hazard` |
 | T3 | Run programs shorter than the pipeline | `isa_short_test` | Run length 1, 2-5, 6-40, 41+ | Model, `a_run_length` |
 | T4 | Swap every flip-flop at `EDGE`, over many cycles | `isa_ff_test` | `bank` at start x run length | Model, `a_edge_flips_bank` |
-| T5 | Let the host write and read every row, with either value of `bank` | `isa_host_test` | Directed: all 1,024 rows | Model, `a_read_latency_2` |
+| T5 | Let the host write and read every row, with either value of `bank` | `isa_host_test` | Directed: all 1,024 rows | Model, `a_read_latency` |
 | T6 | Set `error` for an unknown opcode, a source outside its memory bank, and a program with no `EDGE` | `isa_error_test` | Unknown opcode; ran off the end; error flag; `c_bad_bank` | Model, `a_bad_bank_flagged` |
-| T7 | Reach 100% of the coverage model | `isa_closure_test` | All three covergroups | The test fails below 100% |
+| T7 | Reach 100% of the coverage model | `isa_closure_test` | All four covergroups | The test fails below 100% |
 | T8 | Run a compiled design exactly as its RTL does, in 64 lanes | `acc_smoke_test`, `acc_random_test`, `acc_mixed_test`, `acc_corner_test`, `acc_reset_test` | Accumulator events | Verilator reference, design assertions |
 | T9 | Keep the host protocol and the run length (N + 9 clocks) | Every test | | Assertions |
+| T10 | Use the right `bank` for a row access in the clock before `start` and in the first clock after `busy` falls, and return a row written in the clock before its read | `isa_port_test` | `cg_port`: write and read before start, write and read after done, read after write | Model, `a_row_port_no_clash` |
 
 ## Do the tests fail when they should?
 
@@ -43,19 +44,20 @@ A passing testbench is only worth something if it fails on a broken design.
 | Planted problem | Run | Expected |
 |---|---|---|
 | The tile with one forwarding path off (5 cases), then all off | `make mutants` | Mismatches in `isa_bypass_test` and `isa_hazard_test` on all 6 |
+| The row port answers a read one clock early (`BUGS` bit 0) | `make mutants` | Mismatches in `isa_host_test` and `isa_port_test` |
 | A wrong design: reset only works when enabled | `make bug-demo` | The design's checks fire. The tile still matches the RTL |
 | One flipped bit in the program | `make fault-demo` | Scoreboard mismatches |
 
 `FWD` is a 5-bit parameter of the tile, one bit per forwarding path, so each path can be removed
-on its own.
+on its own. `BUGS` plants bugs in the row port, one bit each (`tile_pkg`).
 
 ## Instruction-level environment (`isa/`)
 
 | Component | File | Job |
 |---|---|---|
-| `host_item` | `isa/agent/host_item.sv` | One host operation: load a program, write rows, run, read rows |
+| `host_item` | `isa/agent/host_item.sv` | One host operation: load a program, write rows, run, read rows. `no_gap` starts it in the clock after the previous one; `no_wait` ends a read without waiting for the answers |
 | `tile_driver` | `isa/agent/tile_driver.sv` | Drives the host port. Reads are pipelined, one `row_re` per clock |
-| `tile_monitor` | `isa/agent/tile_monitor.sv` | Passive. Reports every program write, row write, run and row read |
+| `tile_monitor` | `isa/agent/tile_monitor.sv` | Passive. Reports every program write, row write, run and row read, and row accesses at the edges of a run. A run is reported at the top of its `done` clock |
 | `isa_model` | `isa/env/isa_model.sv` | The instruction set: rows, the `bank` bit, the memory bank rule, `LUT`, `EDGE`, errors |
 | `isa_scoreboard` | `isa/env/isa_scoreboard.sv` | Replays what the monitor saw on the model. Checks every row read, `error` and `cycles` |
 | `isa_coverage` | `isa/env/isa_coverage.sv` | Covergroups on what the tile really ran |
@@ -87,6 +89,7 @@ constraints (`isa_hazard_test`: `p_hazard >= 70`, `p_nop <= 5`).
 | `isa_hazard_test` | 60 random with dense hazards | Forwarding under load |
 | `isa_ff_test` | 31 random with many flip-flop writes, 12 runs each | `bank` across many `EDGE`s |
 | `isa_host_test` | Every row written and read, across 2 `EDGE`s | Host port and the `bank` bit |
+| `isa_port_test` | 4 flip-flop pairs, 6 rounds: current rows written in the clock before `start` and read in the first clock after `busy` falls; reads in the clock before `start`; a write after `done` and its read in the next clock | The row port at both edges of a run |
 | `isa_error_test` | A source outside its memory bank; an unknown opcode; 1,024 LUTs and no `EDGE` | `error`; stopping at the end of program memory |
 | `isa_closure_test` | All of the above in one simulation | Coverage closure |
 
@@ -99,16 +102,18 @@ constraints (`isa_hazard_test`: `p_hazard >= 70`, `p_nop <= 5`).
 | `cg_raw`, per source of every LUT | Distance back to the latest write of that row: none, 1, 2, 3, 4, 5, 6+. Source slot 0-3. Whether a second write to the same row is in flight and has to lose | Distance x slot (28 bins). Priority x slot |
 | `cg_instr` | Opcode (`NOP`, `LUT`, `EDGE`, unknown). Source kind. Destination (row, flip-flop next). Table (all 0, all 1, copy, other) | |
 | `cg_run` | `bank` at start. Length (1, 2-5, 6-40, 41+, all 1,024). Ended by `EDGE` or ran off the end. `error` | `bank` x length |
+| `cg_port` | Row write before start, row read before start, write after done, read after done, read after write | |
 
 Single tests stay below 100% by design: only `isa_error_test` can run off the end.
-`isa_closure_test` runs everything and must reach 100% on all three groups.
+`isa_closure_test` runs everything and must reach 100% on all four groups.
 
 ## Assertions (`sva/tile_sva.sv`)
 
 | Assertion | Checks |
 |---|---|
 | `a_start_only_when_idle`, `a_no_host_access_while_busy` | The host protocol |
-| `a_read_latency_2`, `a_rvalid_has_a_cause` | A read is answered exactly 2 clocks later, and never without a request |
+| `a_read_latency`, `a_rvalid_has_a_cause` | A read is answered exactly `ROW_RD_LAT` = 4 clocks later, and never without a request |
+| `a_row_port_no_clash` | Stage T of the row port never holds an access in a clock with a DEC2 read or a WB write |
 | `a_start_starts`, `a_idle_pipeline_empty` | A run begins on `start`; nothing is in flight while idle |
 | `a_run_length` | A run of N instructions is busy for exactly N + 9 clocks |
 | `a_run_ends_at_wb`, `a_done_is_one_pulse`, `a_done_means_idle` | The end of a run |
@@ -121,6 +126,7 @@ Single tests stay below 100% by design: only `isa_error_test` can run off the en
 | `a_no_hazard`, per source | A forwarding path that is switched off is never needed |
 | `c_fwd_1` to `c_fwd_5`, per source | Cover: each forwarding path is used, from each source slot |
 | `c_edge`, `c_ran_off`, `c_host_read`, `c_bad_bank` | Cover: each way a run ends, a host read, a bank error |
+| `c_access_before_start`, `c_access_after_done` | Cover: a row access in the clock before `start`, and in the `done` clock |
 
 Assertion failures are reported through `uvm_error`, so they count in the UVM summary and the
 simulation runs to the end.
@@ -241,3 +247,4 @@ Logs go to `build/isa/logs/` and `build/<design>/logs/`. The first build takes a
 |---|---|---|
 | 2026-12-04 | Before the tile was split into one module per group of stages | 9 of 9 instruction-level tests passed with 100% coverage. 5 of 5 design-level tests passed. 6 of 6 mutants caught |
 | 2026-12-04 | The tile split into one module per group of stages | 9 of 9 instruction-level tests passed with 100% coverage. 5 of 5 design-level tests passed. 6 of 6 mutants caught. Also proven equivalent to the unsplit tile with Yosys (2,852 compare points) |
+| 2026-12-05 | Two register stages on the row port, `ROW_RD_LAT` = 4 | 10 of 10 instruction-level tests passed, closure at 100% on all four groups (723 runs). 5 of 5 design-level tests passed, 48 + 26 clocks per simulated cycle. 7 of 7 mutants caught |
