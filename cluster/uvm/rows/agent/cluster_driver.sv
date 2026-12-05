@@ -75,7 +75,7 @@ class cluster_driver extends uvm_driver #(cluster_item);
     end
     @(negedge c.clk);
     c.row_re <= 1'b0;
-    repeat (4) @(negedge c.clk);           // let the last answers come back
+    repeat (HOST_RD_LAT + 1) @(negedge c.clk);   // let the last answers come back
   endtask
 
   task run();

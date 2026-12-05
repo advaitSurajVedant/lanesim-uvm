@@ -8,7 +8,7 @@ class cluster_obs extends uvm_object;
   logic [LW-1:0]  word;               // O_LOAD
   row_t           field;              // O_ROW_WRITE, O_ROW_READ
   row_val_t       value;              // O_ROW_WRITE, O_ROW_READ
-  bit             answered;           // O_ROW_READ: row_rvalid came 3 clocks after row_re
+  bit             answered;           // O_ROW_READ: row_rvalid came HOST_RD_LAT clocks after row_re
   int unsigned    clocks;             // O_RUN: clocks of busy
   logic           error;              // O_RUN: error after the run
   int unsigned    cycles;             // O_RUN: cycles after the run

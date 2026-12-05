@@ -6,7 +6,7 @@
 // number of tiles (default 3), CLUSTER_BUGS the planted bugs (`make mutants`): the tests must
 // then fail.
 `ifndef CLUSTER_BUGS
-  `define CLUSTER_BUGS 3'b000
+  `define CLUSTER_BUGS 4'b0000
 `endif
 
 module tb_rows_top;

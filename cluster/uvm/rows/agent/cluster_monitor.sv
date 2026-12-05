@@ -1,5 +1,5 @@
 // Monitor: passive. Reports every load word, row write, row read (with whether it was answered
-// exactly 3 clocks later), run and reset.
+// exactly HOST_RD_LAT clocks later), run and reset.
 class cluster_monitor extends uvm_monitor;
   `uvm_component_utils(cluster_monitor)
   uvm_analysis_port #(cluster_obs) ap;
@@ -24,10 +24,12 @@ class cluster_monitor extends uvm_monitor;
   endfunction
 
   task run_phase(uvm_phase phase);
-    // The reads of the last 3 clocks, oldest last: a read seen 3 clocks ago is answered now.
-    bit          rd_v [3] = '{0, 0, 0};
-    tile_t       rd_t [3];
-    row_t        rd_f [3];
+    // The reads of the last HOST_RD_LAT clocks, oldest last: a read seen HOST_RD_LAT clocks ago
+    // is answered now.
+    localparam int L = HOST_RD_LAT;
+    bit          rd_v [L] = '{default: 1'b0};
+    tile_t       rd_t [L];
+    row_t        rd_f [L];
     bit          running  = 1'b0;
     bit          in_reset = 1'b1;
     int unsigned clocks   = 0;
@@ -37,22 +39,23 @@ class cluster_monitor extends uvm_monitor;
         if (!in_reset) ap.write(make(O_RESET));
         in_reset = 1'b1;
         running  = 1'b0;
-        rd_v     = '{0, 0, 0};
+        rd_v     = '{default: 1'b0};
         continue;
       end
       in_reset = 1'b0;
-      if (rd_v[2]) begin
+      if (rd_v[L - 1]) begin
         cluster_obs o = make(O_ROW_READ);
-        o.tile     = rd_t[2];
-        o.field    = rd_f[2];
+        o.tile     = rd_t[L - 1];
+        o.field    = rd_f[L - 1];
         o.answered = (c.row_rvalid === 1'b1);
         o.value    = c.row_rdata;
         ap.write(o);
       end else if (c.row_rvalid === 1'b1) begin
-        `uvm_error("MON", "row_rvalid with no read 3 clocks earlier")
+        `uvm_error("MON", $sformatf("row_rvalid with no read %0d clocks earlier", L))
       end
-      rd_v[2] = rd_v[1]; rd_t[2] = rd_t[1]; rd_f[2] = rd_f[1];
-      rd_v[1] = rd_v[0]; rd_t[1] = rd_t[0]; rd_f[1] = rd_f[0];
+      for (int i = L - 1; i > 0; i--) begin
+        rd_v[i] = rd_v[i - 1]; rd_t[i] = rd_t[i - 1]; rd_f[i] = rd_f[i - 1];
+      end
       rd_v[0] = (c.row_re === 1'b1 && c.busy !== 1'b1);
       rd_t[0] = c.row_tile;
       rd_f[0] = c.row_addr;
