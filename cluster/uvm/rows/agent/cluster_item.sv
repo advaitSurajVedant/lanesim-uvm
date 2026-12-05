@@ -11,6 +11,7 @@ class cluster_item extends uvm_sequence_item;
   tile_t          tiles[$];
   row_t           fields[$];
   row_val_t       values[$];          // C_WRITE
+  bit             then_run;           // C_WRITE: start a run in the clock after the last write
 
   function new(string name = "cluster_item");
     super.new(name);
@@ -21,7 +22,7 @@ class cluster_item extends uvm_sequence_item;
     super.do_copy(rhs);
     $cast(r, rhs);
     kind = r.kind; sels = r.sels; load_tiles = r.load_tiles; addrs = r.addrs; words = r.words;
-    tiles = r.tiles; fields = r.fields; values = r.values;
+    tiles = r.tiles; fields = r.fields; values = r.values; then_run = r.then_run;
   endfunction
 
   function void add_load(load_sel_e sel, int tile, int addr, logic [LW-1:0] word);
@@ -36,7 +37,7 @@ class cluster_item extends uvm_sequence_item;
   function string convert2string();
     case (kind)
       C_LOAD:  return $sformatf("LOAD %0d words", words.size());
-      C_WRITE: return $sformatf("WRITE %0d rows", fields.size());
+      C_WRITE: return $sformatf("WRITE %0d rows%s", fields.size(), then_run ? ", then RUN" : "");
       C_READ:  return $sformatf("READ %0d rows", fields.size());
       C_RUN:   return "RUN";
       C_RESET: return "RESET";

@@ -49,10 +49,11 @@ package cluster_pkg;
   localparam int RUN_C = 2 + XCHG_LAG;
 
   // Planted bugs, one bit each, for the testbench only (parameter BUGS of cluster).
-  localparam int BUG_SKIP_LAST = 0;   // the exchange skips its last entry
-  localparam int BUG_NO_STALL  = 1;   // the exchange never stalls
-  localparam int BUG_FIRST_END = 2;   // the exchange starts when the first tile ends
-  localparam int BUG_NO_HOLD   = 3;   // the table entry in the read slot is not held on a stall
-  localparam int N_BUGS        = 4;
+  localparam int BUG_SKIP_LAST   = 0;   // the exchange skips its last entry
+  localparam int BUG_NO_STALL    = 1;   // the exchange never stalls
+  localparam int BUG_FIRST_END   = 2;   // the exchange starts when the first tile ends
+  localparam int BUG_NO_HOLD     = 3;   // the table entry in the read slot is not held on a stall
+  localparam int BUG_ERR_AT_DONE = 4;   // a tile's error is taken only in the clock of its done
+  localparam int N_BUGS          = 5;
 
 endpackage

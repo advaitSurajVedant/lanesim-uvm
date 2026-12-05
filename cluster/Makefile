@@ -69,13 +69,18 @@ regress: $(ROWS_BIN) ## run the 9 row-level tests
 
 # ---- Planted bugs in the RTL: one build each; the tests must catch every one ------------------
 # Bit 0: the exchange skips its last entry. Bit 1: no stall. Bit 2: the exchange starts when the
-# first tile ends. Bit 3: the table entry in the read slot is not held on a stall.
+# first tile ends. Bit 3: the table entry in the read slot is not held on a stall. Bit 4: a tile's
+# error is taken only in the clock of its done.
 # Each build is deleted after its run; the logs stay.
-MUTANTS   ?= 0001 0010 0100 1000
+MUTANTS   ?= 00001 00010 00100 01000 10000
 MUT_TESTS ?= rows_random_test rows_stall_test rows_length_test
+# Bit 4 needs tile errors, which random programs never raise. The run's final error is still
+# right, so the scoreboard sees nothing: an assertion must fire (--expect-bug).
+MUT_TESTS_10000  := rows_error_test rows_closure_test
+MUT_EXPECT_10000 := --expect-bug
 
 .PHONY: mutants mutant-one
-mutants: ## each of the 4 planted bugs in turn; the tests must catch every one
+mutants: ## each of the 5 planted bugs in turn; the tests must catch every one
 	@for m in $(MUTANTS); do \
 	  $(MAKE) --no-print-directory mutant-one MUT_BUGS=$$m || exit 1; \
 	done
@@ -84,9 +89,10 @@ MUT_DIR := build/rows$(TILES)_mut_$(MUT_BUGS)
 
 mutant-one:
 	@echo "planted bugs $(MUT_BUGS):"
-	$(call rows_build,$(MUT_DIR)/uvm,"+define+CLUSTER_BUGS=4'b$(MUT_BUGS)")
-	@$(PYTHON) ../tools/regress.py --expect-mismatch --bin $(MUT_DIR)/uvm/Vtb_rows_top \
-	  --logs $(MUT_DIR)/logs --seed $(SEED) $(MUT_TESTS)
+	$(call rows_build,$(MUT_DIR)/uvm,"+define+CLUSTER_BUGS=5'b$(MUT_BUGS)")
+	@$(PYTHON) ../tools/regress.py $(or $(MUT_EXPECT_$(MUT_BUGS)),--expect-mismatch) \
+	  --bin $(MUT_DIR)/uvm/Vtb_rows_top --logs $(MUT_DIR)/logs --seed $(SEED) \
+	  $(or $(MUT_TESTS_$(MUT_BUGS)),$(MUT_TESTS))
 	@rm -r $(MUT_DIR)/uvm   # about 1 GB per build; the logs stay
 
 # ---- Synthesis and timing: the cluster alone, TILES = 2 ----------------------------------------
