@@ -28,7 +28,8 @@ class rows_error_vseq extends rows_vseq_base;
     send(it);
     run_set(s, 1);
 
-    // A row write and a row read of a tile at or above TILES: ignored, the read not answered.
+    // A row write and a row read of a tile at or above TILES: the write ignored, the read
+    // answered with 0.
     do_reset();
     s = fresh("row_bad_tile");
     load(s);

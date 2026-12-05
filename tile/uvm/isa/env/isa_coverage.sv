@@ -46,6 +46,13 @@ class isa_coverage extends uvm_subscriber #(host_obs);
     x_bank_len: cross cp_bank, cp_len { ignore_bins full = binsof(cp_len.full); }
   endgroup
 
+  // The row port at the edges of a run: a write or a read in the clock before start and in
+  // the first clock after busy falls, and a read of the row written in the clock before.
+  covergroup cg_port with function sample(port_event_e e);
+    option.per_instance = 1;
+    cp_event: coverpoint e;
+  endgroup
+
   logic [AW-1:0] ff_base;
   bit            bank = 1'b0;
 
@@ -54,6 +61,7 @@ class isa_coverage extends uvm_subscriber #(host_obs);
     cg_raw   = new();
     cg_instr = new();
     cg_run   = new();
+    cg_port  = new();
     foreach (prog[i]) prog[i] = mk_op(OP_NOP);
   endfunction
 
@@ -74,6 +82,7 @@ class isa_coverage extends uvm_subscriber #(host_obs);
     case (t.kind)
       O_PROG_WRITE: prog[t.addr] = t.word;
       O_RUN:        sample_run(t);
+      O_PORT_EVENT: cg_port.sample(t.port_ev);
       default: ;
     endcase
   endfunction
@@ -118,8 +127,10 @@ class isa_coverage extends uvm_subscriber #(host_obs);
       "  read-after-write (distance x source slot, forwarding priority)  %5.1f%%\n",
       "  instructions (opcode, source kind, destination, table)      %5.1f%%\n",
       "  runs (bank x length, how the run ended, error)              %5.1f%%\n",
+      "  row port (before start, after done, read after write)       %5.1f%%\n",
       "  coverage          %0.1f%%   over %0d runs"},
-      cg_raw.get_coverage(), cg_instr.get_coverage(), cg_run.get_coverage(),
-      (cg_raw.get_coverage() + cg_instr.get_coverage() + cg_run.get_coverage()) / 3.0, runs), UVM_NONE)
+      cg_raw.get_coverage(), cg_instr.get_coverage(), cg_run.get_coverage(), cg_port.get_coverage(),
+      (cg_raw.get_coverage() + cg_instr.get_coverage() + cg_run.get_coverage() +
+       cg_port.get_coverage()) / 4.0, runs), UVM_NONE)
   endfunction
 endclass

@@ -35,19 +35,24 @@ package cluster_pkg;
 
   localparam int XW = $bits(xchg_entry_t);   // 30
 
-  // Clocks from an exchange read to the write of the same row: 2 in the tile, 1 in the
-  // exchange's data register.
-  localparam int XCHG_LAG = 3;
+  // Clocks from an exchange read to the write of the same row: the tile's row read latency
+  // (tile_pkg::ROW_RD_LAT), then 1 in the exchange's data register.
+  localparam int XCHG_LAG = ROW_RD_LAT + 1;
+
+  // Clocks from the host's row_re to row_rvalid: the tile's row read latency, then 1 in the
+  // exchange's output register.
+  localparam int HOST_RD_LAT = ROW_RD_LAT + 1;
 
   // The fixed part C of a run's length, L + 9 + X + S + C clocks of busy: 1 clock in which the
-  // last tile's done is seen, then after the X + S read slots 4 for the end marker (its own slot
-  // and the 3 clocks of the copy pipeline).
-  localparam int RUN_C = 5;
+  // last tile's done is seen, then after the X + S read slots 1 + XCHG_LAG for the end marker
+  // (its own slot and the XCHG_LAG clocks of the copy pipeline).
+  localparam int RUN_C = 2 + XCHG_LAG;
 
   // Planted bugs, one bit each, for the testbench only (parameter BUGS of cluster).
   localparam int BUG_SKIP_LAST = 0;   // the exchange skips its last entry
   localparam int BUG_NO_STALL  = 1;   // the exchange never stalls
   localparam int BUG_FIRST_END = 2;   // the exchange starts when the first tile ends
-  localparam int N_BUGS        = 3;
+  localparam int BUG_NO_HOLD   = 3;   // the table entry in the read slot is not held on a stall
+  localparam int N_BUGS        = 4;
 
 endpackage

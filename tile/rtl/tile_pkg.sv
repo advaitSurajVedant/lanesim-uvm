@@ -73,4 +73,13 @@ package tile_pkg;
     return {p[AW-1:3], p[0]};
   endfunction
 
+  // The host's row port (tile_state). A read is answered ROW_RD_LAT clocks after row_re: stage P
+  // registers the port, stage T the translated row, then the memory bank takes 2 clocks (its
+  // array and its output register). A write lands in its memory bank 2 clocks after row_we.
+  localparam int ROW_RD_LAT = 4;
+
+  // Planted bugs in the row port, one bit each, for testbenches only (parameter BUGS of tile).
+  localparam int TILE_BUG_RD_EARLY = 0;   // row_rvalid and row_rdata one clock early
+  localparam int TILE_N_BUGS       = 1;
+
 endpackage

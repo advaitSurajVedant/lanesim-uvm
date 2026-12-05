@@ -43,7 +43,7 @@ ROWS_SRCS  := $(RTL) ../tile/uvm/sva/tile_sva.sv uvm/sva/cluster_sva.sv uvm/clus
               uvm/rows/tb_rows_top.sv
 ROWS_DEPS  := $(ROWS_SRCS) $(shell find uvm/rows -name "*.sv") ../tile/uvm/isa/env/isa_model.sv
 ROWS_TESTS := rows_smoke_test rows_random_test rows_host_test rows_length_test rows_xchg_test \
-              rows_stall_test rows_error_test rows_closure_test
+              rows_stall_test rows_error_test rows_missing_test rows_closure_test
 TEST       ?= rows_smoke_test
 
 define rows_build   # $(1) = output directory, $(2) = extra defines
@@ -133,8 +133,8 @@ fault-demo: $(DESIGN_BIN) ## change one exchange entry of the split and show the
 
 # ---- Planted bugs in the RTL: one build each; the tests must catch every one ------------------
 # Bit 0: the exchange skips its last entry. Bit 1: no stall. Bit 2: the exchange starts when the
-# first tile ends.
-MUTANTS ?= 001 010 100
+# first tile ends. Bit 3: the table entry in the read slot is not held on a stall.
+MUTANTS ?= 0001 0010 0100 1000
 
 .PHONY: mutants mutant-one
 mutants: ## each planted RTL bug in turn, then a changed exchange entry; the tests must catch all
@@ -148,7 +148,7 @@ MUT_DIR := build/rows$(TILES)_mut_$(MUT_BUGS)
 
 mutant-one:
 	@echo "planted bugs $(MUT_BUGS):"
-	$(call rows_build,$(MUT_DIR)/uvm,"+define+CLUSTER_BUGS=3'b$(MUT_BUGS)")
+	$(call rows_build,$(MUT_DIR)/uvm,"+define+CLUSTER_BUGS=4'b$(MUT_BUGS)")
 	@$(PYTHON) ../tools/regress.py --expect-mismatch --bin $(MUT_DIR)/uvm/Vtb_rows_top \
 	  --logs $(MUT_DIR)/logs --seed $(SEED) rows_random_test rows_stall_test rows_length_test
 

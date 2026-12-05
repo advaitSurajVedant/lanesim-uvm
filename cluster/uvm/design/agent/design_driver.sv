@@ -109,7 +109,8 @@ class design_driver extends uvm_driver #(cycle_item);
     run_clocks += clocks_now() - t_start;
     if (c.error === 1'b1) `uvm_error("CLUSTER", $sformatf("error is set after run %0d", n_cycles))
 
-    // The output rows, one per clock; each answer comes back 3 clocks later with row_rvalid.
+    // The output rows, one per clock; each answer comes back HOST_RD_LAT clocks later with
+    // row_rvalid.
     for (int k = 0; k < N_OUT; k++) begin
       @(negedge c.clk);
       c.row_tile <= TW'(OUT_TILE[k]);
@@ -121,7 +122,7 @@ class design_driver extends uvm_driver #(cycle_item);
     @(negedge c.clk);
     c.row_re    <= 1'b0;
     c.out_re    <= 1'b0;
-    repeat (3) @(negedge c.clk);
+    repeat (HOST_RD_LAT) @(negedge c.clk);
     c.cycle_end <= 1'b1;
     all_clocks += clocks_now() - t0;
     n_cycles++;

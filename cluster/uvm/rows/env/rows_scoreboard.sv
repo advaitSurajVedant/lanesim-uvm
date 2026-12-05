@@ -52,8 +52,8 @@ class rows_scoreboard extends uvm_component;
           rows_bad++;
           err("ANSWER", $sformatf("%s: a read of tile %0d row %0d%s was %s, it must %s", set_name,
                                   o.tile, o.field.addr, o.field.nb ? "n" : "",
-                                  o.answered ? "answered" : "not answered 3 clocks later",
-                                  answer ? "be answered 3 clocks later" : "not be answered"));
+                                  o.answered ? "answered" : $sformatf("not answered %0d clocks later", HOST_RD_LAT),
+                                  answer ? $sformatf("be answered %0d clocks later", HOST_RD_LAT) : "not be answered"));
         end else if (answer && o.value !== want && !$isunknown(want)) begin
           row_val_t diff = o.value ^ want;
           rows_bad++;

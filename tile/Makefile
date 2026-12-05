@@ -75,7 +75,7 @@ ISA_BIN   := build/isa/uvm/Vtb_isa_top
 ISA_SRCS  := $(RTL) uvm/tile_if.sv uvm/sva/tile_sva.sv uvm/isa/isa_gen_pkg.sv uvm/isa/isa_uvm_pkg.sv \
              uvm/isa/isa_tests_pkg.sv uvm/isa/tb_isa_top.sv
 ISA_TESTS := isa_smoke_test isa_bypass_test isa_short_test isa_random_test isa_hazard_test \
-             isa_ff_test isa_host_test isa_error_test isa_closure_test
+             isa_ff_test isa_host_test isa_port_test isa_error_test isa_closure_test
 ISA_TEST  ?= isa_bypass_test
 
 define isa_build   # $(1) = output directory, $(2) = extra defines
@@ -102,13 +102,15 @@ isa-regress: $(ISA_BIN) ## run every instruction-level test
 
 # Planted bugs. Each mutant is the tile built with one forwarding path switched off (bit d-1
 # forwards results d slots old, d = 1..5), then all of them off. The bypass and hazard tests must
-# report mismatches on every one.
+# report mismatches on every one. Then the row port's planted bug (BUGS bit 0, tile_pkg): row
+# reads answered one clock early. The host and port tests must report mismatches.
 MUTANTS ?= 11110 11101 11011 10111 01111 00000
 
-mutants: ## the tile with each forwarding path switched off in turn; the tests must catch every one
+mutants: ## each forwarding path switched off in turn, then the row port bug; the tests must catch every one
 	@for m in $(MUTANTS); do \
 	  $(MAKE) --no-print-directory mutant-one MUT_MASK=$$m || exit 1; \
 	done
+	@$(MAKE) --no-print-directory mutant-row
 
 MUT_DIR := build/isa_mut_$(MUT_MASK)
 
@@ -117,6 +119,13 @@ mutant-one:
 	$(call isa_build,$(MUT_DIR)/uvm,"+define+TILE_FWD=5'b$(MUT_MASK)")
 	@$(PYTHON) ../tools/regress.py --expect-mismatch --bin $(MUT_DIR)/uvm/Vtb_isa_top \
 	  --logs $(MUT_DIR)/logs --seed $(SEED) isa_bypass_test isa_hazard_test
+
+.PHONY: mutant-row
+mutant-row:
+	@echo "row port bug, read answered one clock early:"
+	$(call isa_build,build/isa_mut_rd_early/uvm,"+define+TILE_BUGS=1'b1")
+	@$(PYTHON) ../tools/regress.py --expect-mismatch --bin build/isa_mut_rd_early/uvm/Vtb_isa_top \
+	  --logs build/isa_mut_rd_early/logs --seed $(SEED) isa_host_test isa_port_test
 
 # ---- Planted bug in a design: its checks must catch it, and the tile must still match the RTL --
 .PHONY: bug-demo

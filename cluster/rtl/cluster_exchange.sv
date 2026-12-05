@@ -3,22 +3,28 @@
 // The row port of each tile is driven by the host while the cluster is idle and by the exchange
 // while it runs. One exchange entry copies one row (cluster/README.md):
 //
-//   XR    read slot: the entry at the table output names src_tile and src_row; that tile's
-//         row_re goes high. The next entry is fetched from the table in the same clock
-//   X1    the tile's state memory is read
-//   X2    the row arrives from the tile and is registered (w_data)
-//   XW    write slot: dst_row of dst_tile is written from w_data
+//   XR        read slot: the holding register (xr_entry) names src_tile and src_row; that
+//             tile's row_re goes high. The table output already holds the next entry, and the
+//             table reads the one after it
+//   X1 .. XL  the tile's row port and state memory, L = ROW_RD_LAT (tile_pkg); in XL the row
+//             arrives from the tile and is registered (w_data)
+//   XW        write slot: dst_row of dst_tile is written from w_data
 //
-// So a row is written 3 clocks after it is read (XCHG_LAG). A tile's row port takes one access
-// per clock, so the read slot waits (a stall) when its entry reads the tile that XW writes in
-// the same clock. An entry that names a tile at or above TILES is skipped: it uses its read slot,
-// reads and writes nothing, and raises xchg_skip.
+// So a row is written XCHG_LAG = ROW_RD_LAT + 1 clocks after it is read. A tile's row port takes
+// one access per clock, so the read slot waits (a stall) when its entry reads the tile that XW
+// writes in the same clock. An entry that names a tile at or above TILES is skipped: it uses its
+// read slot, reads and writes nothing, and raises xchg_skip.
 //
-// After the last entry an end marker takes one read slot and follows the entries through X1, X2
-// and XW; when it reaches XW every write is done and xchg_fin goes high.
+// The table's block RAM output goes only into the holding register, through one mux (load or
+// hold). The stall, the read slot, the tile select and the next table address are decided from
+// registers: the holding register, the count of entries left, the write slot.
+//
+// After the last entry an end marker takes one read slot and follows the entries through the
+// copy pipeline; when it reaches XW every write is done and xchg_fin goes high.
 //
 // The host's row reads pass one more register than the tile's (row_rdata, row_rvalid), so the
-// host sees its row 3 clocks after row_re.
+// host sees its row HOST_RD_LAT = ROW_RD_LAT + 1 clocks after row_re. A read of a tile at or
+// above TILES is answered as well, with 0.
 //
 // Datapath registers (the table output, row values, row fields, tile numbers) have no reset:
 // they only matter under a valid bit that has one.
@@ -67,6 +73,12 @@ module cluster_exchange
 );
 
   localparam int XAW = $clog2(XCHG_DEPTH);
+  localparam int TL  = ROW_RD_LAT;               // the tile's row read latency
+
+  // A tile number below TILES (a 5-bit compare, so that TILES = 16 works).
+  function automatic logic tile_ok(tile_t t);
+    return {1'b0, t} < (TW + 1)'(TILES);
+  endfunction
 
   // The row a tile answers with; 0 for a tile number at or above TILES.
   function automatic logic [LANES-1:0] row_of(tile_t t, logic [LANES-1:0] rdata [TILES]);
@@ -75,12 +87,16 @@ module cluster_exchange
       if (t == TW'(k)) row_of = rdata[k];
   endfunction
 
-  // ---- The table -----------------------------------------------------------------------------
+  // ---- The table and the holding register ----------------------------------------------------
   logic [10:0]    len, len_run;
-  logic [10:0]    idx;                       // the entry at the table output (xr_entry)
-  logic [XAW-1:0] raddr;
-  xchg_entry_t    xr_entry;
-  logic           xr_more, xr_ok, xr_slot, end_slot, end_sent;
+  logic [10:0]    rem;                       // entries left, the one in the read slot included
+  logic           xr_more, xr_last;          // rem != 0, rem == 1
+  logic [10:0]    fa;                        // the next entry to read from the table
+  xchg_entry_t    tb_entry;                  // the table output: entry fa - 1
+  xchg_entry_t    xr_entry;                  // the holding register: the entry in the read slot
+  logic           tb_re, xr_load;
+  logic [1:0]     prime;                     // clocks of busy so far, up to 2 (thermometer)
+  logic           xr_ok, xr_slot, end_slot, end_sent;
 
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n)           len <= '0;
@@ -95,81 +111,124 @@ module cluster_exchange
     .we   (ctrl_xchg_we),
     .waddr(XAW'(load_addr)),
     .wdata(load_entry),
-    .re   (1'b1),
-    .raddr(raddr),
-    .rdata(xr_entry)
+    .re   (tb_re),
+    .raddr(XAW'(fa)),
+    .rdata(tb_entry)
   );
 
+  // In the first two clocks of busy (the tiles run then, and the table cannot be loaded) the
+  // table is read twice: entry 0 goes into the holding register, entry 1 stays at the table
+  // output. Both hold until the first read slot.
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n)     prime <= '0;
+    else if (!busy) prime <= '0;
+    else            prime <= {prime[0], 1'b1};
+  end
+
+  // The holding register takes the table output when its read slot is used, and holds on a
+  // stall. The planted bug BUG_NO_HOLD loads it on a stall as well.
+  assign tb_re   = (busy && !prime[1]) || xr_slot;
+  assign xr_load = (busy && prime == 2'b01) ||
+                   (BUGS[BUG_NO_HOLD] ? ctrl_xchg_run && xr_more : xr_slot);
+
+  always_ff @(posedge clk) begin
+    if (xr_load) xr_entry <= tb_entry;
+  end
+
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n)        fa <= '0;
+    else if (!busy)    fa <= '0;
+    else if (tb_re)    fa <= fa + 11'd1;
+  end
+
   // ---- XR: the read slot ---------------------------------------------------------------------
+  // Every decision here is made from registers: the holding register, the count of entries
+  // left (with its two flags), the copy pipeline's write slot.
   logic             w_valid, w_end;
   tile_t            w_tile;
   row_t             w_row;
   logic [LANES-1:0] w_data;
+  logic             w_hit;                   // the write in this clock is for the slot's tile
 
-  assign xr_more    = ctrl_xchg_run && idx < len_run;
-  assign xr_ok      = int'(xr_entry.src_tile) < TILES && int'(xr_entry.dst_tile) < TILES;
-  assign xchg_stall = xr_more && xr_ok && w_valid && w_tile == xr_entry.src_tile &&
-                      !BUGS[BUG_NO_STALL];
-  assign xr_slot    = xr_more && !xchg_stall;
-  assign xchg_rd    = xr_slot && xr_ok;
-  assign xchg_skip  = xr_slot && !xr_ok;
+  // Written so the stall decision (w_hit) is one gate from each use.
+  assign w_hit      = w_valid && w_tile == xr_entry.src_tile && !BUGS[BUG_NO_STALL];
+  assign xr_ok      = tile_ok(xr_entry.src_tile) && tile_ok(xr_entry.dst_tile);
+  assign xchg_stall = ctrl_xchg_run && xr_more && xr_ok && w_hit;
+  assign xr_slot    = ctrl_xchg_run && xr_more && !(xr_ok && w_hit);
+  assign xchg_rd    = ctrl_xchg_run && xr_more && xr_ok && !w_hit;
+  assign xchg_skip  = ctrl_xchg_run && xr_more && !xr_ok;
   assign end_slot   = ctrl_xchg_run && !xr_more && !end_sent;
 
-  // While the exchange is off, the table output shows entry 0, ready for the first read slot.
-  assign raddr = XAW'(xr_slot ? idx + 11'd1 : idx);
-
+  // While the exchange is off, the count is set from the length; each used read slot takes one.
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
-      idx      <= '0;
+      rem      <= '0;
+      xr_more  <= 1'b0;
+      xr_last  <= 1'b0;
       end_sent <= 1'b0;
     end else if (!ctrl_xchg_run) begin
-      idx      <= '0;
+      rem      <= len_run;
+      xr_more  <= len_run != '0;
+      xr_last  <= len_run == 11'd1;
       end_sent <= 1'b0;
     end else begin
-      if (xr_slot)  idx      <= idx + 11'd1;
+      if (xr_slot) begin
+        rem     <= rem - 11'd1;
+        xr_more <= !xr_last;
+        xr_last <= rem == 11'd2;
+      end
       if (end_slot) end_sent <= 1'b1;
     end
   end
 
-  // ---- X1, X2, XW: the copy pipeline ---------------------------------------------------------
-  logic  x1_valid, x1_end, x2_valid, x2_end;
-  tile_t x1_src, x1_dst, x2_src, x2_dst;
-  row_t  x1_row, x2_row;
+  // ---- X1 .. X<TL>, XW: the copy pipeline ----------------------------------------------------
+  // x_*[i] is the entry read i + 1 clocks ago. The tile answers in the last of them; the row is
+  // registered (w_data) and written in XW.
+  logic  x_valid [TL];
+  logic  x_end   [TL];
+  tile_t x_src   [TL];
+  tile_t x_dst   [TL];
+  row_t  x_row   [TL];
 
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
-      x1_valid <= 1'b0; x1_end <= 1'b0;
-      x2_valid <= 1'b0; x2_end <= 1'b0;
-      w_valid  <= 1'b0; w_end  <= 1'b0;
+      x_valid <= '{default: 1'b0};
+      x_end   <= '{default: 1'b0};
+      w_valid <= 1'b0;
+      w_end   <= 1'b0;
     end else begin
-      x1_valid <= xchg_rd;  x1_end <= end_slot;
-      x2_valid <= x1_valid; x2_end <= x1_end;
-      w_valid  <= x2_valid; w_end  <= x2_end;
+      x_valid[0] <= xchg_rd;
+      x_end[0]   <= end_slot;
+      for (int i = 1; i < TL; i++) begin
+        x_valid[i] <= x_valid[i - 1];
+        x_end[i]   <= x_end[i - 1];
+      end
+      w_valid <= x_valid[TL - 1];
+      w_end   <= x_end[TL - 1];
     end
   end
 
   always_ff @(posedge clk) begin
-    x1_src <= xr_entry.src_tile;
-    x1_dst <= xr_entry.dst_tile;
-    x1_row <= xr_entry.dst_row;
-    x2_src <= x1_src;
-    x2_dst <= x1_dst;
-    x2_row <= x1_row;
-    w_tile <= x2_dst;
-    w_row  <= x2_row;
-    w_data <= row_of(x2_src, tile_row_rdata);
+    x_src[0] <= xr_entry.src_tile;
+    x_dst[0] <= xr_entry.dst_tile;
+    x_row[0] <= xr_entry.dst_row;
+    for (int i = 1; i < TL; i++) begin
+      x_src[i] <= x_src[i - 1];
+      x_dst[i] <= x_dst[i - 1];
+      x_row[i] <= x_row[i - 1];
+    end
+    w_tile <= x_dst[TL - 1];
+    w_row  <= x_row[TL - 1];
+    w_data <= row_of(x_src[TL - 1], tile_row_rdata);
   end
 
   assign xchg_fin = w_end;
 
   // ---- The row port of every tile ------------------------------------------------------------
-  logic host_rd;
-  assign host_rd = row_re && !busy && int'(row_tile) < TILES;
-
   for (genvar k = 0; k < TILES; k++) begin : g_port
     logic host_k, xr_k, xw_k;
     assign host_k = !busy && row_tile == TW'(k);
-    assign xr_k   = xchg_rd && xr_entry.src_tile == TW'(k);
+    assign xr_k   = ctrl_xchg_run && xr_more && xr_ok && xr_entry.src_tile == TW'(k) && !w_hit;
     assign xw_k   = w_valid && w_tile == TW'(k);
     always_comb begin
       if (busy) begin
@@ -185,23 +244,26 @@ module cluster_exchange
   end
   assign xc_row_wdata = busy ? w_data : row_wdata;
 
-  // ---- Host reads: the tile answers after 2 clocks, the register here adds 1 -----------------
-  logic [1:0] h_re_q;
-  tile_t      h_tile_q [2];
+  // ---- Host reads: the tile answers after TL clocks, the register here adds 1 ----------------
+  // A read of a tile at or above TILES is answered as well, with 0.
+  logic  h_re_q   [TL];
+  tile_t h_tile_q [TL];
 
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
-      h_re_q     <= '0;
+      h_re_q     <= '{default: 1'b0};
       row_rvalid <= 1'b0;
     end else begin
-      h_re_q     <= {h_re_q[0], host_rd};
-      row_rvalid <= h_re_q[1];
+      h_re_q[0] <= row_re && !busy;
+      for (int i = 1; i < TL; i++) h_re_q[i] <= h_re_q[i - 1];
+      row_rvalid <= h_re_q[TL - 1];
     end
   end
 
   always_ff @(posedge clk) begin
-    h_tile_q  <= '{row_tile, h_tile_q[0]};
-    row_rdata <= row_of(h_tile_q[1], tile_row_rdata);
+    h_tile_q[0] <= row_tile;
+    for (int i = 1; i < TL; i++) h_tile_q[i] <= h_tile_q[i - 1];
+    row_rdata <= row_of(h_tile_q[TL - 1], tile_row_rdata);
   end
 
 endmodule

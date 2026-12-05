@@ -29,6 +29,7 @@ module cluster_sva
   input logic        row_re,
   input tile_t       row_tile,
   input logic        row_rvalid,
+  input logic [DEFAULT_LANES-1:0] row_rdata,
   input logic        start,
   input logic        busy,
   input logic        done,
@@ -53,11 +54,14 @@ module cluster_sva
     else `CLUSTER_SVA_ERR("start pulsed while the cluster was running")
   a_no_host_access_while_busy: assert property (busy |-> !row_we && !row_re && !load_we)
     else `CLUSTER_SVA_ERR("the host loaded or touched a row while the cluster was running")
-  a_read_latency_3: assert property (row_re && !busy && int'(row_tile) < TILES |-> ##3 row_rvalid)
-    else `CLUSTER_SVA_ERR("row_rvalid did not follow row_re by exactly 3 clocks")
-  a_rvalid_has_a_cause: assert property (row_rvalid |->
-                                         $past(row_re && !busy && int'(row_tile) < TILES, 3))
-    else `CLUSTER_SVA_ERR("row_rvalid without a read of a real tile 3 clocks earlier")
+  // Every read is answered, also one of a tile at or above TILES (with 0).
+  a_read_latency: assert property (row_re && !busy |-> ##HOST_RD_LAT row_rvalid)
+    else `CLUSTER_SVA_ERR($sformatf("row_rvalid did not follow row_re by exactly %0d clocks", HOST_RD_LAT))
+  a_rvalid_has_a_cause: assert property (row_rvalid |-> $past(row_re && !busy, HOST_RD_LAT))
+    else `CLUSTER_SVA_ERR($sformatf("row_rvalid without a read %0d clocks earlier", HOST_RD_LAT))
+  a_missing_tile_reads_0: assert property (row_re && !busy && int'(row_tile) >= TILES
+                                           |-> ##HOST_RD_LAT row_rdata == '0)
+    else `CLUSTER_SVA_ERR("a read of a tile at or above TILES was not answered with 0")
 
   // ---- Run control ---------------------------------------------------------------------------
   a_done_is_one_pulse: assert property (done |=> !done)

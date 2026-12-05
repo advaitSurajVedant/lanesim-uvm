@@ -1,4 +1,4 @@
-// rows_stall_test: tables that turn round between two tiles every 1 to 4 entries
+// rows_stall_test: tables that turn round between two tiles every 1 to XCHG_LAG + 1 entries
 class rows_stall_vseq extends rows_vseq_base;
   `uvm_object_utils(rows_stall_vseq)
   int unsigned n_sets = 6;

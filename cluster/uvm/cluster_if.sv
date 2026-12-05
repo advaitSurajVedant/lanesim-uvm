@@ -2,7 +2,7 @@
 //
 // Everything is driven on the falling edge of clk and sampled on the rising edge, so values are
 // always stable when the cluster or a monitor looks at them. A row read is answered with
-// row_rvalid 3 clocks after row_re. cluster/README.md defines the ports.
+// row_rvalid HOST_RD_LAT clocks after row_re (cluster_pkg). cluster/README.md defines the ports.
 interface cluster_if (input logic clk);
   import tile_pkg::*;
   import cluster_pkg::*;
@@ -32,7 +32,7 @@ interface cluster_if (input logic clk);
   logic [31:0]      cycles;
 
   // Testbench-only markers (not cluster ports), so a design-level monitor can stay passive:
-  logic             out_re;      // this clock asks for output bit out_idx (answered 3 clocks later)
+  logic             out_re;      // this clock asks for output bit out_idx (answered HOST_RD_LAT clocks later)
   logic [15:0]      out_idx;
   logic             cycle_end;   // all outputs of this simulated cycle have been read
 endinterface

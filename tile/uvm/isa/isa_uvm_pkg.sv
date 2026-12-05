@@ -34,7 +34,16 @@ package isa_uvm_pkg;
   `include "uvm/isa/agent/host_item.sv"
 
   // One thing a monitor saw on a tile's host port.
-  typedef enum {O_PROG_WRITE, O_ROW_WRITE, O_RUN, O_ROW_READ} obs_kind_e;
+  typedef enum {O_PROG_WRITE, O_ROW_WRITE, O_RUN, O_ROW_READ, O_PORT_EVENT} obs_kind_e;
+
+  // A row access at the edge of a run, or right after a write (O_PORT_EVENT, for coverage).
+  typedef enum {
+    PE_WR_BEFORE_START,   // a row write in the clock before start
+    PE_RD_BEFORE_START,   // a row read in the clock before start
+    PE_WR_AFTER_DONE,     // a row write in the first clock after busy falls (done is high)
+    PE_RD_AFTER_DONE,     // a row read in the same clock
+    PE_RD_AFTER_WR        // a read of the row written in the clock before
+  } port_event_e;
 
   `include "uvm/isa/agent/host_obs.sv"
   `include "uvm/isa/env/isa_model.sv"

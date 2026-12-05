@@ -4,7 +4,8 @@
 //   load_we    stores the word, by kind: LOAD_PROG by tile and address, LOAD_FF_BASE by tile,
 //              LOAD_XCHG by address, LOAD_XCHG_LEN once
 //   row_we     stores the row of tile row_tile at row field row_addr (any 11-bit field)
-//   row_re     answers row_rvalid with the row 3 clocks later; a row never written reads 0
+//   row_re     answers row_rvalid with the row CLUSTER_RD_LAT clocks later; a row never written
+//              reads 0
 //   start      busy goes high for run_min to run_max clocks (cfg), then done pulses once, with
 //              busy low, and cycles counts the run
 //   tile >= TILES (cfg.tiles), on a load that names a tile or a row access: ignored, error is
@@ -23,7 +24,7 @@ class hostlink_cluster_model extends uvm_component;
   bit           error  = 1'b0;
   logic [31:0]  cycles = '0;
   int unsigned  busy_left = 0;
-  logic [64:0]  pipe [3];          // pending reads: {valid, row}, 3 clocks deep
+  logic [64:0]  pipe [CLUSTER_RD_LAT];   // pending reads: {valid, row}, oldest last
   int unsigned  check_failures = 0;
   // for measurements: cluster clocks since time 0, and the clock of every start
   longint unsigned clocks = 0;
@@ -103,12 +104,12 @@ class hostlink_cluster_model extends uvm_component;
       else if (rows.exists({v.row_tile, v.row_addr})) answer[63:0] = rows[{v.row_tile, v.row_addr}];
     end
 
-    // reads: asked at this edge, driven 2 edges later, so seen at the 3rd edge
-    pipe[2] = pipe[1];
-    pipe[1] = pipe[0];
+    // reads: asked at this edge, driven CLUSTER_RD_LAT - 1 edges later, so seen at the
+    // CLUSTER_RD_LAT-th edge
+    for (int i = CLUSTER_RD_LAT - 1; i > 0; i--) pipe[i] = pipe[i - 1];
     pipe[0] = answer;
-    v.row_rvalid <= pipe[2][64];
-    v.row_rdata  <= pipe[2][63:0];
+    v.row_rvalid <= pipe[CLUSTER_RD_LAT - 1][64];
+    v.row_rdata  <= pipe[CLUSTER_RD_LAT - 1][63:0];
 
     // runs
     v.done <= 1'b0;

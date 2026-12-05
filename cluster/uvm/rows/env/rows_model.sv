@@ -63,12 +63,13 @@ class rows_model;
     else t[k].rows[t[k].phys(f, ff_base[k])] = v;
   endfunction
 
-  // Returns 1 if the cluster must answer the read; v is the row.
+  // Returns 1 if the cluster must answer the read (it answers every read); v is the row, 0 for a
+  // tile at or above TILES.
   function bit read(tile_t k, row_t f, output row_val_t v);
-    v = 'x;
     if (!tile_ok(k)) begin
       flag(E_ROW_TILE);
-      return 1'b0;
+      v = '0;
+      return 1'b1;
     end
     v = t[k].rows[t[k].phys(f, ff_base[k])];
     return 1'b1;

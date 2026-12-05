@@ -2,7 +2,7 @@
 
 **Several [tiles](../tile/README.md) that run one design together, and the exchange that copies rows between them.**
 
-**State: RTL and UVM testbench. 8 of 8 row-level tests pass with 2 and with 3 tiles, coverage
+**State: RTL and UVM testbench. 9 of 9 row-level tests pass with 2 and with 3 tiles, coverage
 100%. The accumulator split over 2 and over 3 tiles passes 5 of 5 design-level tests. Synthesized
 without the tiles. Placed and routed with 2 tiles by an open tool, as an estimate; not run on a board.** The test plan and results are in
 [uvm/README.md](uvm/README.md).
@@ -28,7 +28,7 @@ All ports are on one clock.
 | `load_wdata` | in | 75 | The word |
 | `row_we`, `row_re` | in | 1, 1 | Write or read one row of tile `row_tile` |
 | `row_tile`, `row_addr`, `row_wdata` | in | 4, 11, 64 | The tile, the [row field](../tile/README.md#rows-and-lanes) and the value to write |
-| `row_rdata`, `row_rvalid` | out | 64, 1 | The row asked for 3 clocks earlier |
+| `row_rdata`, `row_rvalid` | out | 64, 1 | The row asked for `HOST_RD_LAT` = 5 clocks earlier |
 | `start` | in | 1 | One-clock pulse: run one simulated cycle |
 | `busy` | out | 1 | A run or its exchange is in progress |
 | `done` | out | 1 | One-clock pulse when the exchange has ended |
@@ -46,7 +46,7 @@ output rows.
 | `XCHG_DEPTH` | 1,024 | Entries in the exchange table |
 | `LANES` | 64 | Passed to every tile |
 | `PROG_DEPTH` | 1,024 | Passed to every tile |
-| `BUGS` | `3'b000` | One bit per planted bug. Only testbenches change it. See [uvm/README.md](uvm/README.md) |
+| `BUGS` | `4'b0000` | One bit per planted bug. Only testbenches change it. See [uvm/README.md](uvm/README.md) |
 
 A tile number is 4 bits on every port, whatever `TILES` is.
 
@@ -90,7 +90,7 @@ A run has three steps:
 |---|---|
 | 1. Run | Every tile starts its program on the same clock |
 | 2. Wait | Until every tile has ended its run. The flip-flops now hold their new values |
-| 3. Exchange | Entries 0 to length - 1, in order: read `src_row` of `src_tile`, write it to `dst_row` of `dst_tile` 3 clocks later. Then `done` pulses |
+| 3. Exchange | Entries 0 to length - 1, in order: read `src_row` of `src_tile`, write it to `dst_row` of `dst_tile` `XCHG_LAG` = 5 clocks later. Then `done` pulses |
 
 A table must keep two rules. The cluster does not check them; the compiler does.
 
@@ -104,25 +104,25 @@ A table must keep two rules. The cluster does not check them; the compiler does.
 | What happens | The cluster |
 |---|---|
 | A tile sets its `error` | Sets `error` |
-| A load or a row access names a tile at or above `TILES` | Ignores it and sets `error` |
+| A load or a row write names a tile at or above `TILES` | Ignores it and sets `error` |
+| A row read names a tile at or above `TILES` | Answers it with 0 after 5 clocks, like any read, and sets `error` |
 | An exchange entry names a tile at or above `TILES` | Skips the entry and sets `error`. The entry still takes its clock |
 | `LOAD_XCHG_LEN` above `XCHG_DEPTH` | Ignores it and sets `error` |
-
-A row read of a tile at or above `TILES` is not answered: `row_rvalid` stays low.
 
 ## Timing
 
 | | Clocks |
 |---|---:|
 | A run: `busy` is high for | L + 9 + X + S + C |
-| `row_re` to `row_rvalid` | 3 |
+| `row_re` to `row_rvalid` (`HOST_RD_LAT` = `ROW_RD_LAT` + 1) | 5 |
 
 L is the longest program of any tile, in instructions. X is the number of exchange entries. S
 is the number of stalls: the exchange waits one clock when its next read is for the tile that
 an earlier entry's write reaches in that clock, because a tile's row port takes one access per
-clock. A write reaches its tile 3 clocks after its read. **C = 5**: 1 clock in which the last
-tile's `done` is seen, and 4 for an end marker that follows the last entry through the copy
-pipeline (`RUN_C` in [`rtl/cluster_pkg.sv`](rtl/cluster_pkg.sv)).
+clock. A write reaches its tile `XCHG_LAG` = `ROW_RD_LAT` + 1 = 5 clocks after its read. **C = 7**:
+1 clock in which the last tile's `done` is seen, and 6 for an end marker that follows the last
+entry through the copy pipeline (`RUN_C` = 2 + `XCHG_LAG` in [`rtl/cluster_pkg.sv`](rtl/cluster_pkg.sv)).
+`ROW_RD_LAT` is the tile's row read latency ([tile timing](../tile/README.md#timing)).
 
 ## Architecture
 
@@ -130,49 +130,53 @@ The figure is the one under [Interface](#interface).
 
 | Module | Job |
 |---|---|
-| [`cluster_pkg`](rtl/cluster_pkg.sv) | The load kinds, the exchange entry, the tile number width, C |
+| [`cluster_pkg`](rtl/cluster_pkg.sv) | The load kinds, the exchange entry, the tile number width, `XCHG_LAG`, `HOST_RD_LAT`, C |
 | [`cluster_ctrl`](rtl/cluster_ctrl.sv) | `busy`, `done`, `error`, `cycles`. Starts the tiles, waits for all of them, starts the exchange. Decodes the load port; holds each tile's first flip-flop row |
 | [`cluster_exchange`](rtl/cluster_exchange.sv) | The exchange table and the copy pipeline. The row port mux of every tile |
 | [`cluster`](rtl/cluster.sv) | The tiles and the two modules above. Only wiring |
 
 The row port of each tile is driven by the host while `busy` is low and by the exchange during
-step 3. A host read passes one register more than in the tile, so it is answered after 3
-clocks. The exchange table is one block RAM read one entry ahead.
+step 3. A host read passes one register more than in the tile, so it is answered after 5
+clocks.
 
-**The copy pipeline.** An entry's read slot raises `row_re` of `src_tile`. The tile answers 2
-clocks later; the row is registered, and in the next clock written to `dst_row` of `dst_tile`.
-So reads run 3 clocks ahead of writes. A read slot waits while the write in that clock is for
-its tile. After the last entry an end marker takes one read slot and passes the same 3 stages;
-when it leaves, every write is done and `done` pulses.
+**The copy pipeline.** The exchange table is one block RAM. Its output goes only into a holding
+register, through one mux (load or hold), and the table reads the entry after it. The entry in
+the holding register has the read slot: it raises `row_re` of `src_tile`. The tile answers
+`ROW_RD_LAT` = 4 clocks later; the row is registered, and in the next clock written to `dst_row`
+of `dst_tile`. So reads run 5 clocks ahead of writes, and one row moves per clock. A read slot
+waits while the write in that clock is for its tile. The stall, the read, the skip, the tile
+select and the next table address come from registers only: the holding register, a count of
+entries left and the write slot. After the last entry an end marker takes one read slot and
+passes the same 5 stages; when it leaves, every write is done and `done` pulses.
 
 ## Numbers
 
-All on 2026-12-04. The design is the tile's accumulator test design, `acc_checked` (38
-instructions on one tile).
+All on 2026-12-05. The design is the tile's accumulator test design, `acc_checked` (38
+instructions on one tile). Before → after is without and with the registers on the row port.
 
 | | Value | From |
 |---|---|---|
-| Clocks per simulated cycle, one tile | 48 running + 24 host I/O = 72 | `make perf` in `../tile` (counted by the UVM driver) |
-| Clocks per simulated cycle, split over 2 tiles (`acc2`) | 51 running + 37 host I/O = 88 | `make perf SPLIT=2` |
-| Clocks per simulated cycle, split over 3 tiles (`acc3`) | 59 running + 37 host I/O = 96 | `make perf SPLIT=3` |
-| LUTs, cluster without its tiles, 2 tiles | 286 (+ 15 SRL) | `make synth` (Yosys `synth_xilinx`, AMD 7 series; each tile a black box with its ports) |
-| Flip-flops, same | 234 | `make synth` |
+| Clocks per simulated cycle, one tile | 72 → 48 running + 26 host I/O = 74 | `make perf` in `../tile` (counted by the UVM driver) |
+| Clocks per simulated cycle, split over 2 tiles (`acc2`) | 88 → 53 running + 39 host I/O = 92 | `make perf SPLIT=2` |
+| Clocks per simulated cycle, split over 3 tiles (`acc3`) | 96 → 61 running + 39 host I/O = 100 | `make perf SPLIT=3` |
+| LUTs, cluster without its tiles, 2 tiles | 286 (+ 15 SRL) → 290 (+ 23 SRL) | `make synth` (Yosys `synth_xilinx`, AMD 7 series; each tile a black box with its ports) |
+| Flip-flops, same | 234 → 269 | `make synth` |
 | Block RAM, same | 1 RAMB36 (the exchange table) | `make synth` |
-| Longest path between registers, 2 tiles included | 20 gates | `make depth` (unit delay per gate, not timing) |
-| Clock speed, placed and routed, 2 tiles (estimate) | 83 MHz (82.8 to 83.5) | `make fmax`, 2026-12-05, 2 seeds |
-| Slowest path | exchange table block RAM output, row port, the tile's row translation, row memory address: 11.98 ns | `make fmax` |
+| Longest path between registers, 2 tiles included | 20 → 10 gates | `make depth` (unit delay per gate, not timing) |
+| Clock speed, placed and routed, 2 tiles (estimate) | 83 MHz (82.8 to 83.5) → 148 to 157 MHz (147.8 to 156.5) | `make fmax`, 2 seeds |
+| Slowest path | a tile's memory bank block RAM output, one LUT, a flip-flop in the tile's `tile_read`: 6.39 ns (seed 1), 6.77 ns (seed 2) | `make fmax` |
 
 The clock speed comes from nextpnr for a Lattice ECP5-85 (speed grade 8) with no I/O pads, so paths to and from the ports are not counted. It is the tool's estimate, not a measurement on a board.
 
-The cluster runs at about half the tile's clock speed because of that path. Registers on the row port are the next change.
+On both seeds the slowest path is inside a tile, in its pipeline. Seed 2 is below the tile
+alone (165 to 167 MHz) because that path is routed farther in the cluster.
 
 A design this small is slower split than on one tile: the exchange adds its clocks and the host
 writes every input to each tile that reads it. A split pays off only for a design that does
 not fit one tile.
 
-The 20-gate path runs from the exchange's registers through the row port mux into the tile's
-row address, which is 16 gates inside the tile. The tile measured alone shows 6 gates because
-nothing drives its row port from a register there.
+The 10-gate paths end in a tile's stage P (the exchange's read slot through the row port mux)
+and in the exchange's count of entries left.
 
 ## Run it
 
@@ -193,6 +197,7 @@ make help                 # every target
 - **Flip-flops only.** A signal that is not a flip-flop cannot cross. The compiler computes it
   on every tile that needs it.
 - **One row per clock.** The exchange copies one row per clock for the whole cluster.
+- **A row read takes 5 clocks.** A host that waits for each answer pays 5 clocks per read.
 - **The table rules are not checked in hardware.**
 - **Clock speed is an estimate.** Placed and routed by an open tool (nextpnr) with no I/O pads. Not run on a board.
 
@@ -206,6 +211,8 @@ make help                 # every target
 | How many tiles | `TILES`, 1 to 16 | 4 bits name a tile |
 | How a design is split | By flip-flop, tiles filled in order. See the [compiler](../compiler/README.md) | The simplest split that keeps the mailbox rule |
 | Start and end | One `start` and one `done` for the whole cluster | The host sees one machine |
+| Registers between the exchange table and the tiles | A holding register on the table output; the tile's row port in two stages. `XCHG_LAG` = 5, C = 7 | Cost: 2 clocks per run and 2 of host I/O, 88 → 92 clocks per simulated cycle on `acc2`, 96 → 100 on `acc3`. Benefit: 83 → 148 to 157 MHz with 2 tiles (`make fmax`, 2026-12-05) |
+| A row read of a tile at or above `TILES` | Answered with 0, and `error` is set | A host that waits for every `row_rvalid` never hangs |
 
 ## Stages
 

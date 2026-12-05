@@ -16,7 +16,8 @@
 //   EX     tile_execute   forward the result 1 slot old; 16-to-1 mux per lane
 //   WB                    the result, written into the state memory
 //
-//          tile_state     the state memory: 4 RAMs of 256 rows, and the host's row port
+//          tile_state     the state memory: 4 RAMs of 256 rows, and the host's row port with
+//                         its two register stages (P, T): a row read takes ROW_RD_LAT clocks
 //          tile_ctrl      start, busy, done, error, the flip-flop bank, the cycle counter
 //
 // One clock per stage, one instruction per clock. Every RAM access has a stage of its own,
@@ -28,10 +29,11 @@
 module tile
   import tile_pkg::*;
 #(
-  parameter int         LANES      = DEFAULT_LANES,
-  parameter int         PROG_DEPTH = 1024,
-  parameter logic [4:0] FWD        = 5'b11111,     // one bit per forwarding path, for planted bugs
-  parameter int         TT_COPIES  = 4             // copies of the truth-table register in EX
+  parameter int                     LANES      = DEFAULT_LANES,
+  parameter int                     PROG_DEPTH = 1024,
+  parameter logic [4:0]             FWD        = 5'b11111,  // one bit per forwarding path, for planted bugs
+  parameter int                     TT_COPIES  = 4,         // copies of the truth-table register in EX
+  parameter logic [TILE_N_BUGS-1:0] BUGS       = '0         // planted bugs in the row port (tile_pkg)
 ) (
   input  logic                          clk,
   input  logic                          rst_n,
@@ -75,9 +77,11 @@ module tile
   logic [15:0] dec2_tt;
   phys_t       dec2_psrc [4];
   phys_t       dec2_pdst;
+  logic [31:0] dec_gt_hi_tab, dec_eq_hi_tab, dec_ge_lo_tab;
 
   // tile_state
   lanes_t      bk_rdata [N_BANKS];
+  logic        row_t_host;
 
   // tile_read
   logic        rd1_valid, rd2_valid;
@@ -154,27 +158,33 @@ module tile
     .dec2_bad_bank(dec2_bad_bank),
     .dec2_tt      (dec2_tt),
     .dec2_psrc    (dec2_psrc),
-    .dec2_pdst    (dec2_pdst)
+    .dec2_pdst    (dec2_pdst),
+    .dec_gt_hi_tab(dec_gt_hi_tab),
+    .dec_eq_hi_tab(dec_eq_hi_tab),
+    .dec_ge_lo_tab(dec_ge_lo_tab)
   );
 
-  tile_state #(.LANES(LANES)) u_state (
-    .clk        (clk),
-    .rst_n      (rst_n),
-    .busy       (busy),
-    .bank       (bank),
-    .cfg_ff_base(cfg_ff_base),
-    .row_we     (row_we),
-    .row_re     (row_re),
-    .row_addr   (row_addr),
-    .row_wdata  (row_wdata),
-    .row_rdata  (row_rdata),
-    .row_rvalid (row_rvalid),
-    .dec2_psrc  (dec2_psrc),
-    .bk_rdata   (bk_rdata),
-    .wb_valid   (wb_valid),
-    .wb_wr      (wb_wr),
-    .wb_dst     (wb_dst),
-    .wb_y       (wb_y)
+  tile_state #(.LANES(LANES), .BUGS(BUGS)) u_state (
+    .clk          (clk),
+    .rst_n        (rst_n),
+    .busy         (busy),
+    .bank         (bank),
+    .dec_gt_hi_tab(dec_gt_hi_tab),
+    .dec_eq_hi_tab(dec_eq_hi_tab),
+    .dec_ge_lo_tab(dec_ge_lo_tab),
+    .row_we       (row_we),
+    .row_re       (row_re),
+    .row_addr     (row_addr),
+    .row_wdata    (row_wdata),
+    .row_rdata    (row_rdata),
+    .row_rvalid   (row_rvalid),
+    .row_t_host   (row_t_host),
+    .dec2_psrc    (dec2_psrc),
+    .bk_rdata     (bk_rdata),
+    .wb_valid     (wb_valid),
+    .wb_wr        (wb_wr),
+    .wb_dst       (wb_dst),
+    .wb_y         (wb_y)
   );
 
   tile_read #(.LANES(LANES), .FWD(FWD)) u_read (

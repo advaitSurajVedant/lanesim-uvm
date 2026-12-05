@@ -10,7 +10,8 @@
 // otherwise be the longest path in the tile. ff_base does not change during a run, so part 1 is
 // a table lookup: for each value v of a 5-bit half, the tables hold v > ff_base[9:5],
 // v == ff_base[9:5] and v >= ff_base[4:0] (a 32-to-1 mux instead of a comparator). The tables
-// are loaded from cfg_ff_base on every clock while the tile is idle.
+// are loaded from cfg_ff_base on every clock while the tile is idle. The host's row port
+// (tile_state) splits the bank rule the same way and looks up the same tables.
 module tile_decode
   import tile_pkg::*;
 (
@@ -41,18 +42,21 @@ module tile_decode
   output logic          dec2_bad_bank,    // a LUT with a source outside its memory bank
   output logic [15:0]   dec2_tt,
   output phys_t         dec2_psrc [4],
-  output phys_t         dec2_pdst
+  output phys_t         dec2_pdst,
+
+  // the compare tables, to the host's row port in tile_state
+  output logic [31:0]   dec_gt_hi_tab,
+  output logic [31:0]   dec_eq_hi_tab,
+  output logic [31:0]   dec_ge_lo_tab
 );
 
   typedef struct packed { logic gt_hi, eq_hi, ge_lo; } ffcmp_t;
 
-  logic [31:0] gt_hi_tab, eq_hi_tab, ge_lo_tab;
-
   function automatic ffcmp_t ff_compare(row_t r);
     ffcmp_t c;
-    c.gt_hi = gt_hi_tab[r.addr[AW-1:5]];
-    c.eq_hi = eq_hi_tab[r.addr[AW-1:5]];
-    c.ge_lo = ge_lo_tab[r.addr[4:0]];
+    c.gt_hi = dec_gt_hi_tab[r.addr[AW-1:5]];
+    c.eq_hi = dec_eq_hi_tab[r.addr[AW-1:5]];
+    c.ge_lo = dec_ge_lo_tab[r.addr[4:0]];
     return c;
   endfunction
 
@@ -89,9 +93,9 @@ module tile_decode
   always_ff @(posedge clk) begin
     if (!busy)
       for (int v = 0; v < 32; v++) begin
-        gt_hi_tab[v] <= 5'(v) >  cfg_ff_base[AW-1:5];
-        eq_hi_tab[v] <= 5'(v) == cfg_ff_base[AW-1:5];
-        ge_lo_tab[v] <= 5'(v) >= cfg_ff_base[4:0];
+        dec_gt_hi_tab[v] <= 5'(v) >  cfg_ff_base[AW-1:5];
+        dec_eq_hi_tab[v] <= 5'(v) == cfg_ff_base[AW-1:5];
+        dec_ge_lo_tab[v] <= 5'(v) >= cfg_ff_base[4:0];
       end
   end
 

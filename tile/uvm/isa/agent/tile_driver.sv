@@ -26,7 +26,7 @@ class tile_driver extends uvm_driver #(host_item);
       case (it.kind)
         H_PROG:  load(it);
         H_WRITE: write_rows(it);
-        H_RUN:   run();
+        H_RUN:   run(it);
         H_READ:  read_rows(it);
       endcase
       seq_item_port.item_done();
@@ -45,8 +45,9 @@ class tile_driver extends uvm_driver #(host_item);
     t.prog_we <= 1'b0;
   endtask
 
+  // An item with no_gap starts in the clock right after the previous one: no first wait.
   task write_rows(host_item it);
-    @(negedge t.clk);
+    if (!it.no_gap) @(negedge t.clk);
     foreach (it.fields[i]) begin
       t.row_we    <= 1'b1;
       t.row_addr  <= it.fields[i];
@@ -56,21 +57,24 @@ class tile_driver extends uvm_driver #(host_item);
     t.row_we <= 1'b0;
   endtask
 
-  task run();
-    @(negedge t.clk) t.start <= 1'b1;
+  task run(host_item it);
+    if (!it.no_gap) @(negedge t.clk);
+    t.start <= 1'b1;
     @(negedge t.clk) t.start <= 1'b0;
     while (t.done !== 1'b1) @(negedge t.clk);
   endtask
 
   // Reads are pipelined: one row_re per clock; the monitor pairs each with its row_rvalid.
+  // With no_wait it returns at once, so the next item can start in the next clock while the
+  // answers are still on their way.
   task read_rows(host_item it);
-    @(negedge t.clk);
+    if (!it.no_gap) @(negedge t.clk);
     foreach (it.fields[i]) begin
       t.row_re   <= 1'b1;
       t.row_addr <= it.fields[i];
       @(negedge t.clk);
     end
     t.row_re <= 1'b0;
-    repeat (3) @(negedge t.clk);           // let the last answers come back
+    if (!it.no_wait) repeat (ROW_RD_LAT + 1) @(negedge t.clk);   // let the last answers come back
   endtask
 endclass

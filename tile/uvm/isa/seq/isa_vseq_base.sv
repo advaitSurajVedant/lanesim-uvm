@@ -21,21 +21,23 @@ class isa_vseq_base extends uvm_sequence;
     write(p.init_fields, p.init_values);
   endtask
 
-  task write(row_t fields[$], row_val_t values[$]);
+  // no_gap: start in the clock right after the previous operation. no_wait (read): do not wait
+  // for the answers, so the next operation can follow at once.
+  task write(row_t fields[$], row_val_t values[$], bit no_gap = 1'b0);
     host_item it = host_item::type_id::create("write");
-    it.kind = H_WRITE; it.fields = fields; it.values = values;
+    it.kind = H_WRITE; it.fields = fields; it.values = values; it.no_gap = no_gap;
     if (fields.size() > 0) send(it);
   endtask
 
-  task run();
+  task run(bit no_gap = 1'b0);
     host_item it = host_item::type_id::create("run");
-    it.kind = H_RUN;
+    it.kind = H_RUN; it.no_gap = no_gap;
     send(it);
   endtask
 
-  task read(row_t fields[$]);
+  task read(row_t fields[$], bit no_gap = 1'b0, bit no_wait = 1'b0);
     host_item it = host_item::type_id::create("read");
-    it.kind = H_READ; it.fields = fields;
+    it.kind = H_READ; it.fields = fields; it.no_gap = no_gap; it.no_wait = no_wait;
     if (fields.size() > 0) send(it);
   endtask
 

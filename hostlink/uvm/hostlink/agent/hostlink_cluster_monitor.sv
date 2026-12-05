@@ -1,6 +1,6 @@
 // Cluster monitor: passive, on the cluster clock. Reports every load, row write, row read and
 // start the hostlink drives, and every answer the cluster gives (row_rvalid, done). It also
-// checks the cluster model's own timing: row_rvalid exactly 3 clocks after row_re.
+// checks the cluster model's own timing: row_rvalid exactly CLUSTER_RD_LAT clocks after row_re.
 class hostlink_cluster_monitor extends uvm_monitor;
   `uvm_component_utils(hostlink_cluster_monitor)
   uvm_analysis_port #(hostlink_obs) ap;
@@ -30,17 +30,17 @@ class hostlink_cluster_monitor extends uvm_monitor;
   endfunction
 
   task run_phase(uvm_phase phase);
-    bit asked [3] = '{1'b0, 1'b0, 1'b0};          // row_re 1, 2, 3 clocks ago
+    bit asked [CLUSTER_RD_LAT] = '{default: 1'b0};  // asked[i]: row_re i + 1 clocks ago
     forever begin
       @(posedge v.cluster_clk);
       if (v.rst_n !== 1'b1) begin
-        asked = '{1'b0, 1'b0, 1'b0};
+        asked = '{default: 1'b0};
         continue;
       end
-      if ((v.row_rvalid === 1'b1) != asked[2])
-        `uvm_error("CLUSTER_MODEL", "row_rvalid did not come exactly 3 clocks after row_re")
-      asked[2] = asked[1];
-      asked[1] = asked[0];
+      if ((v.row_rvalid === 1'b1) != asked[CLUSTER_RD_LAT - 1])
+        `uvm_error("CLUSTER_MODEL", $sformatf("row_rvalid did not come exactly %0d clocks after row_re",
+                                              CLUSTER_RD_LAT))
+      for (int i = CLUSTER_RD_LAT - 1; i > 0; i--) asked[i] = asked[i - 1];
       asked[0] = v.row_re === 1'b1 && v.busy !== 1'b1;
       if (v.load_we === 1'b1) begin
         hostlink_obs o = make(OBS_LOAD);

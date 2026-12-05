@@ -1,9 +1,10 @@
 // tile_sva: assertions and cover points on the tile, bound into every instance of it.
 //
-// Host protocol, run length, bank flips, an idle pipeline is empty, a source outside its bank
-// raises error, and for every forwarding path that is switched off, no source ever needs it. That
-// need is worked out here independently of the tile's own compare logic: a history of the last 5
-// issued slots and the rows they wrote, checked against each source when it enters RD1.
+// Host protocol, the row port's read latency and its share of the memory banks, run length,
+// bank flips, an idle pipeline is empty, a source outside its bank raises error, and for every
+// forwarding path that is switched off, no source ever needs it. That need is worked out here
+// independently of the tile's own compare logic: a history of the last 5 issued slots and the
+// rows they wrote, checked against each source when it enters RD1.
 `ifdef LANESIM_UVM
   `define TILE_SVA_ERR(msg) `uvm_error("TILE_SVA", msg)
 `else
@@ -26,6 +27,7 @@ module tile_sva
   input logic          row_we,
   input logic          row_re,
   input logic          row_rvalid,
+  input logic          row_t_host,
   input logic          start,
   input logic          busy,
   input logic          done,
@@ -46,6 +48,7 @@ module tile_sva
   input logic          ex_valid,
   input logic [15:0]   ex_tt [TT_COPIES],
   input logic          wb_valid,
+  input logic          wb_wr,
   input logic          wb_edge,
   input logic          wb_stop,
   input logic [31:0]   cycles,
@@ -63,10 +66,19 @@ module tile_sva
     else `TILE_SVA_ERR("start pulsed while the tile was running")
   a_no_host_access_while_busy: assert property (busy |-> !row_we && !row_re && !prog_we)
     else `TILE_SVA_ERR("the host touched a row or the program while the tile was running")
-  a_read_latency_2: assert property (row_re && !busy |-> ##2 row_rvalid)
-    else `TILE_SVA_ERR("row_rvalid did not follow row_re by exactly 2 clocks")
-  a_rvalid_has_a_cause: assert property (row_rvalid |-> $past(row_re && !busy, 2))
-    else `TILE_SVA_ERR("row_rvalid without a read 2 clocks earlier")
+  a_read_latency: assert property (row_re && !busy |-> ##ROW_RD_LAT row_rvalid)
+    else `TILE_SVA_ERR($sformatf("row_rvalid did not follow row_re by exactly %0d clocks", ROW_RD_LAT))
+  a_rvalid_has_a_cause: assert property (row_rvalid |-> $past(row_re && !busy, ROW_RD_LAT))
+    else `TILE_SVA_ERR($sformatf("row_rvalid without a read %0d clocks earlier", ROW_RD_LAT))
+
+  // The row port's stage T and the pipeline share the memory banks. A host access taken in the
+  // clock before start reaches T before the first instruction reaches DEC2, and one taken after
+  // done finds the pipeline empty: T never holds an access while the pipeline reads (DEC2) or
+  // writes (WB).
+  a_row_port_no_clash: assert property (!(row_t_host && (dec2_valid || (wb_valid && wb_wr))))
+    else `TILE_SVA_ERR("the row port's stage T and the pipeline used the memory banks in the same clock")
+  c_access_before_start: cover property ((row_we || row_re) && !busy ##1 start && !busy);
+  c_access_after_done:   cover property (done && (row_we || row_re));
 
   // ---- Run control ---------------------------------------------------------------------------
   a_done_is_one_pulse: assert property (done |=> !done)
