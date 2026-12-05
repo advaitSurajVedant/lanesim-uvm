@@ -64,6 +64,7 @@ class cluster_driver extends uvm_driver #(cluster_item);
     end
     @(negedge c.clk);
     c.row_we <= 1'b0;
+    if (it.then_run) run_now();   // the run starts in the clock after the last write
   endtask
 
   task read_rows(cluster_item it);
@@ -79,7 +80,13 @@ class cluster_driver extends uvm_driver #(cluster_item);
   endtask
 
   task run();
-    @(negedge c.clk) c.start <= 1'b1;
+    @(negedge c.clk);
+    run_now();
+  endtask
+
+  // start in this clock, then wait for done
+  task run_now();
+    c.start <= 1'b1;
     @(negedge c.clk) c.start <= 1'b0;
     while (c.done !== 1'b1) @(negedge c.clk);
   endtask

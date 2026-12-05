@@ -40,11 +40,15 @@ class rows_vseq_base extends uvm_sequence;
     send(it);
   endtask
 
-  task write_inputs(rows_set s);
+  // New random inputs. With then_run, the run starts in the clock after the last write, as the
+  // tile allows (c_tile_access_before_start in cluster_sva).
+  task write_inputs(rows_set s, bit then_run = 0);
     cluster_item it = make(C_WRITE);
     foreach (s.progs[k])
       foreach (s.progs[k].in_fields[i]) it.add_row(k, s.progs[k].in_fields[i], isa_prog::rand_row());
+    it.then_run = then_run;
     if (it.fields.size() > 0) send(it);
+    else if (then_run)        do_run();
   endtask
 
   task read_back(rows_set s);
@@ -55,12 +59,14 @@ class rows_vseq_base extends uvm_sequence;
   endtask
 
   // Load a set, then n_runs times: new random inputs, run, read back every row of every tile.
+  // back_to_back: each run starts in the clock after the last input write.
+  bit back_to_back = 0;
   task run_set(rows_set s, int unsigned n_runs);
     `uvm_info("SET", s.summary(), UVM_MEDIUM)
     load(s);
     repeat (n_runs) begin
-      write_inputs(s);
-      do_run();
+      write_inputs(s, back_to_back);
+      if (!back_to_back) do_run();
       read_back(s);
     end
   endtask

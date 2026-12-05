@@ -16,6 +16,11 @@
 //                          busy clock
 //   a_tile_ff_base_even    tile_cfg_ff_base even
 //   a_tile_start_idle      tile_start only while the tile is idle
+//   a_tile_error_seen      a tile's error high sets the cluster's error in the next clock
+//
+// Cover points the test plan lists are also counted here (n_* below). Under UVM each count goes
+// into uvm_config_db (scope "cluster_sva", the cover point's name) when it changes; the tests
+// print the counts and rows_closure_test fails if one is 0.
 `ifdef LANESIM_UVM
   `define CLUSTER_SVA_ERR(msg) `uvm_error("CLUSTER_SVA", msg)
 `else
@@ -53,7 +58,8 @@ module cluster_sva
   input logic [AW-1:0] tile_cfg_ff_base [TILES],
   input logic        tile_row_we [TILES],
   input logic        tile_row_re [TILES],
-  input logic        tile_done [TILES]
+  input logic        tile_done [TILES],
+  input logic        tile_error [TILES]
 );
 `ifdef LANESIM_UVM
   `include "uvm_macros.svh"
@@ -117,9 +123,48 @@ module cluster_sva
     a_tile_start_idle: assert property (tile_start |-> !t_busy[k])
       else `CLUSTER_SVA_ERR($sformatf("tile %0d got tile_start while it ran", k))
 
+    // cluster_ctrl registers the OR of every tile_error into error: one clock later.
+    a_tile_error_seen: assert property (tile_error[k] |=> error)
+      else `CLUSTER_SVA_ERR($sformatf("tile %0d raised error and the cluster's error was not high in the next clock", k))
+
     c_tile_access_before_start: cover property ((tile_row_we[k] || tile_row_re[k]) ##1 tile_start);
-    c_tile_access_at_done:      cover property (tile_done[k] && (tile_row_we[k] || tile_row_re[k]));
+    c_tile_error_in_run:        cover property ($rose(tile_error[k]) && t_busy[k]);
   end
+
+  // ---- Counts of the cover points the test plan lists ---------------------------------------
+  // Not cleared by reset: they count over the whole test.
+  logic        acc_q [TILES], err_q [TILES];
+  int unsigned hit_before_start, hit_error_in_run;
+  int unsigned n_tile_access_before_start = 0, n_tile_error_in_run = 0;
+  always_comb begin
+    hit_before_start = 0;
+    hit_error_in_run = 0;
+    for (int k = 0; k < TILES; k++) begin
+      if (acc_q[k] && tile_start)                   hit_before_start++;
+      if (tile_error[k] && !err_q[k] && t_busy[k])  hit_error_in_run++;
+    end
+  end
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      for (int k = 0; k < TILES; k++) begin
+        acc_q[k] <= 1'b0;
+        err_q[k] <= 1'b0;
+      end
+    end else begin
+      for (int k = 0; k < TILES; k++) begin
+        acc_q[k] <= tile_row_we[k] || tile_row_re[k];
+        err_q[k] <= tile_error[k];
+      end
+      n_tile_access_before_start <= n_tile_access_before_start + hit_before_start;
+      n_tile_error_in_run        <= n_tile_error_in_run + hit_error_in_run;
+    end
+  end
+`ifdef LANESIM_UVM
+  always @(n_tile_access_before_start)
+    uvm_config_db #(int unsigned)::set(null, "cluster_sva", "c_tile_access_before_start", n_tile_access_before_start);
+  always @(n_tile_error_in_run)
+    uvm_config_db #(int unsigned)::set(null, "cluster_sva", "c_tile_error_in_run", n_tile_error_in_run);
+`endif
 
   // ---- The wait: no exchange read before every tile has ended its run ------------------------
   logic [TILES-1:0] ended;

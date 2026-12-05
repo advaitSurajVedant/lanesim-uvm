@@ -138,6 +138,9 @@ A table must keep two rules. The cluster does not check them; the compiler does.
 | An exchange entry names a tile at or above `TILES` | Skips the entry and sets `error`. The entry still takes its clock |
 | `LOAD_XCHG_LEN` above `XCHG_DEPTH` | Ignores it and sets `error` |
 
+`error` is a register. It rises in the clock after its cause. For a tile, that is the clock
+after its `tile_error` is first high, at any clock of the run. It stays high until reset.
+
 ## Timing
 
 | | Clocks |

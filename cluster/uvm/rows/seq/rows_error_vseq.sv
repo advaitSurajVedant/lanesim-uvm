@@ -61,23 +61,27 @@ class rows_error_vseq extends rows_vseq_base;
     do_run();
     read_back(s);
 
-    // A tile error: tile 1 runs a LUT that reads source 1 from memory bank 2. Its result is
-    // undefined, so its row is read by nothing, not copied and not compared. Everything else must
-    // still hold.
-    do_reset();
-    s = fresh("tile_error");
-    p = s.progs[1];
-    p.words.delete();
-    p.lut(16'h6996, fld(8), fld(10), fld(12), fld(14), fld(p.comb_lo()));
-    p.lut(16'h6996, fld(8), fld(12), fld(12), fld(14), fld(p.comb_hi()));
-    p.edge_();
-    foreach (p.check_fields[i])
-      if (p.check_fields[i] == fld(p.comb_hi())) begin
-        p.check_fields.delete(i);
-        break;
-      end
-    s.random_table(10);
-    run_set(s, 2);
+    // A tile error, 3 times, each on the next tile: the tile runs a LUT that reads source 1 from
+    // memory bank 2. Its result is undefined, so its row is read by nothing, not copied and not
+    // compared. Everything else must still hold. The responder raises tile_error at a random
+    // clock of the first run, 1 in 13 in its last clock: 3 errors make a hit before the last
+    // clock (c_tile_error_in_run) all but certain.
+    for (int r = 0; r < 3; r++) begin
+      do_reset();
+      s = fresh($sformatf("tile_error%0d", r));
+      p = s.progs[(r + 1) % TILES];
+      p.words.delete();
+      p.lut(16'h6996, fld(8), fld(10), fld(12), fld(14), fld(p.comb_lo()));
+      p.lut(16'h6996, fld(8), fld(12), fld(12), fld(14), fld(p.comb_hi()));
+      p.edge_();
+      foreach (p.check_fields[i])
+        if (p.check_fields[i] == fld(p.comb_hi())) begin
+          p.check_fields.delete(i);
+          break;
+        end
+      s.random_table(10);
+      run_set(s, 2);
+    end
     do_reset();
   endtask
 endclass

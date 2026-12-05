@@ -13,8 +13,15 @@
 //   tile_start     every tile runs its program from address 0 with its first flip-flop row of
 //                  clock e (isa_model::run, N instructions, EDGE included), after the writes of
 //                  clocks e - 1 and e have landed. The tile is busy for clocks e + 1 to
-//                  e + N + 9; tile_done is high in clock e + N + 10 only, and tile_error then
-//                  shows the run's error (sticky, as the tile's). The bank flips with the run
+//                  e + N + 9; tile_done is high in clock e + N + 10 only. The bank flips with
+//                  the run
+//   tile_error     in a run the model ends with error set (and it was not set before), rises at
+//                  a random clock from e + 1 to e + N + 10, both included, and stays high until
+//                  reset, as the tile's. A real tile raises it in the clock of the faulty
+//                  instruction. The model's run takes place at edge e + 3, too late for clocks
+//                  e + 1 to e + 3, so at edge e a second isa_model per tile (probe) runs the same
+//                  program to learn N and the error: both depend only on the program, the first
+//                  flip-flop row and the bank, never on row values. The run at e + 3 must agree
 //   rst_n low      clears busy, done, error, the bank, the cycle count and the accesses in
 //                  flight; the programs and the rows stay (they are memories)
 //
@@ -35,6 +42,7 @@ class cluster_tile_responder extends uvm_component;
   } access_t;
 
   isa_model        m [TILES];
+  isa_model        probe [TILES];           // runs the program at tile_start for N and the error
   access_t         writes [TILES][$];
   access_t         reads  [TILES][$];
   access_t         answers [TILES][$];      // rows taken from memory, to drive at edge .at
@@ -42,14 +50,22 @@ class cluster_tile_responder extends uvm_component;
   bit              running [TILES];         // busy, or done not yet driven
   longint unsigned start_at [TILES];
   longint unsigned done_at [TILES];         // the edge that sees tile_done
+  bit              err_due [TILES];         // tile_error is to rise in this run
+  longint unsigned err_at [TILES];          // the edge that first sees tile_error
+  int unsigned     probe_n [TILES];
+  bit              probe_err [TILES];
   logic [AW-1:0]   ff_run [TILES];
   logic [AW-1:0]   ff_prev [TILES];
   longint unsigned clocks = 0;
   int unsigned     n_starts = 0, n_writes = 0, n_reads = 0, n_prog = 0, rule_breaks = 0;
+  int unsigned     n_errors = 0, n_errors_before_done = 0;
 
   function new(string name, uvm_component parent);
     super.new(name, parent);
-    foreach (m[k]) m[k] = new();
+    foreach (m[k]) begin
+      m[k]     = new();
+      probe[k] = new();
+    end
   endfunction
 
   function void build_phase(uvm_phase phase);
@@ -73,6 +89,7 @@ class cluster_tile_responder extends uvm_component;
       answers[k].delete();
       started[k]  = 1'b0;
       running[k]  = 1'b0;
+      err_due[k]  = 1'b0;
       v.tile_row_rdata[k] <= '0;
       v.tile_done[k]      <= 1'b0;
       v.tile_error[k]     <= 1'b0;
@@ -120,6 +137,9 @@ class cluster_tile_responder extends uvm_component;
       int unsigned n = m[k].run(ff_run[k]);
       started[k] = 1'b0;
       done_at[k] = start_at[k] + n + 10;
+      if (n != probe_n[k] || m[k].error != probe_err[k])
+        `uvm_fatal("TILE_RESPONDER", $sformatf("tile %0d: the run gave %0d instructions, error %0b; the probe at tile_start gave %0d, %0b",
+                                               k, n, m[k].error, probe_n[k], probe_err[k]))
     end
 
     // outputs, seen at the next edge
@@ -130,6 +150,10 @@ class cluster_tile_responder extends uvm_component;
       v.tile_row_rdata[k] <= {$urandom, $urandom};
     end
     v.tile_done[k]      <= 1'b0;
+    if (err_due[k] && clocks + 1 == err_at[k]) begin
+      v.tile_error[k] <= 1'b1;
+      err_due[k]      = 1'b0;
+    end
     if (running[k] && !started[k] && clocks + 1 == done_at[k]) begin
       v.tile_done[k]  <= 1'b1;
       v.tile_error[k] <= m[k].error;
@@ -168,11 +192,25 @@ class cluster_tile_responder extends uvm_component;
       start_at[k] = clocks;
       ff_run[k]   = ff;
       if (k == 0) n_starts++;
+      // N and the error of this run, from the program as it is now (a program write in this
+      // clock is in), to place tile_error
+      probe[k].prog  = m[k].prog;
+      probe[k].bank  = m[k].bank;
+      probe[k].error = m[k].error;
+      probe_n[k]     = probe[k].run(ff);
+      probe_err[k]   = probe[k].error;
+      if (probe_err[k] && !m[k].error) begin
+        err_at[k] = clocks + 1 + $urandom_range(0, probe_n[k] + 9);
+        n_errors++;
+        if (err_at[k] < clocks + probe_n[k] + 10) n_errors_before_done++;
+        if (err_at[k] == clocks + 1) v.tile_error[k] <= 1'b1;
+        else                          err_due[k] = 1'b1;
+      end
     end
   endtask
 
   function void report_phase(uvm_phase phase);
-    `uvm_info("TILE_RESPONDER", $sformatf("%0d tiles: %0d starts, %0d row writes, %0d row reads, %0d program words, %0d rule breaks",
-                                          TILES, n_starts, n_writes, n_reads, n_prog, rule_breaks), UVM_LOW)
+    `uvm_info("TILE_RESPONDER", $sformatf("%0d tiles: %0d starts, %0d row writes, %0d row reads, %0d program words, %0d runs that raise tile_error (%0d before tile_done), %0d rule breaks",
+                                          TILES, n_starts, n_writes, n_reads, n_prog, n_errors, n_errors_before_done, rule_breaks), UVM_LOW)
   endfunction
 endclass

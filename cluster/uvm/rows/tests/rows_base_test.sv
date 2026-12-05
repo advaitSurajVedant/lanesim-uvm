@@ -31,4 +31,16 @@ class rows_base_test extends uvm_test;
     #100;
     phase.drop_objection(this);
   endtask
+
+  // Hit count of a cover point of cluster_sva, the bound assertions (0 if never hit).
+  function int unsigned sva_count(string name);
+    int unsigned n = 0;
+    void'(uvm_config_db #(int unsigned)::get(null, "cluster_sva", name, n));
+    return n;
+  endfunction
+
+  function void report_phase(uvm_phase phase);
+    `uvm_info("SVA_COVERS", $sformatf("cluster_sva cover hits: c_tile_access_before_start %0d, c_tile_error_in_run %0d",
+                                      sva_count("c_tile_access_before_start"), sva_count("c_tile_error_in_run")), UVM_LOW)
+  endfunction
 endclass
