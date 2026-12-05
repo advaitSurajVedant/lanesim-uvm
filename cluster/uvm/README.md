@@ -3,6 +3,10 @@
 **What the cluster must do, which test shows it, and what decides pass or fail.** All testing is
 UVM. The specification is [../README.md](../README.md).
 
+**Planned.** The rule is that a part's `uvm/` tests only that part. These tests still run with
+the real tiles inside the cluster. Moving them to the [top-level tests](../../uvm/README.md) and
+giving the cluster a test with no tiles is planned.
+
 ## How correctness is decided
 
 | Level | What runs | Compared with | Why that is trusted |

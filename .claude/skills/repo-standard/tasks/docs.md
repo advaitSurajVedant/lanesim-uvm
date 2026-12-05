@@ -12,7 +12,8 @@ Models: `tile/README.md` (specification), `tile/uvm/README.md` (test plan).
 | Compiler inputs, output files, design map, row layout | `compiler/README.md` |
 | Command format, FIFOs, clock crossing | `hostlink/README.md` |
 | How rows move between tiles | `cluster/README.md` |
-| What is tested, by which test, checked by what; results with dates | the part's `uvm/README.md` or `tests/README.md` |
+| How the parts are wired, numbers of the parts together | `rtl/README.md` |
+| What is tested, by which test, checked by what; results with dates | the part's `uvm/README.md` or `tests/README.md`; for the parts together `uvm/README.md` |
 | Why a design step was taken, measured at that time | `<part>/docs/reviews/NNN-*/` (frozen) |
 | What a script does | `tools/README.md` and the script's header |
 
@@ -21,8 +22,8 @@ Before writing a fact, find its home. If it is not this page, write a link.
 ## The top-level README
 
 One sentence, the system diagram, how it works without formats, the Parts table (part, what it
-does, state), measured numbers with their source, how to try it. Nothing about folders,
-branches or tools used to write it.
+does, state), the Top level table (`rtl/`, `uvm/`, state), measured numbers with their source,
+how to try it. Nothing else about folders, branches or tools used to write it.
 
 ## A part's README (its specification)
 

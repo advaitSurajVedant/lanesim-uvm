@@ -9,6 +9,7 @@ class hostlink_cluster_monitor extends uvm_monitor;
   uvm_analysis_port #(hostlink_obs) ap;
   hostlink_cfg        cfg;
   virtual hostlink_if v;
+  bit                 pulsed = 1'b0;      // rst_n fell since the last cluster clock edge
 
   function new(string name, uvm_component parent);
     super.new(name, parent);
@@ -37,16 +38,25 @@ class hostlink_cluster_monitor extends uvm_monitor;
     int   rb_last = 0;
     int   in_flight;
     logic waits_last [3] = '{default: 1'b0};
+    fork
+      forever begin
+        @(negedge v.rst_n);
+        pulsed = 1'b1;
+      end
+    join_none
     forever begin
       logic waits [3];
       @(posedge v.cluster_clk);
-      // A reset that reaches the cluster empties its read pipeline; otherwise the cluster goes on
-      if (v.rst_n !== 1'b1 && cfg.cluster_reset) begin
+      // A reset that reaches the cluster empties its read pipeline, also a pulse shorter than a
+      // clock (the reset is asynchronous); otherwise the cluster goes on
+      if ((v.rst_n !== 1'b1 || pulsed) && cfg.cluster_reset) begin
         asked      = '{default: 1'b0};
         rb_last    = 0;
         waits_last = '{default: 1'b0};
+        pulsed     = 1'b0;
         continue;
       end
+      pulsed = 1'b0;
       if (v.rb_words != rb_last) begin
         hostlink_obs o = make(OBS_RB);
         o.len   = v.rb_words;

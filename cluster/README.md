@@ -64,7 +64,9 @@ word per clock.
 
 A word shorter than 75 bits sits in the low bits of `load_wdata`. After reset the exchange
 table is empty and every tile's first flip-flop row is 0. A load while `busy` is high is
-ignored. Reset clears the table length and the first flip-flop rows, not the memories.
+ignored. Reset clears the table length and the first flip-flop rows, not the memories. A load
+takes effect on the next clock: a `LOAD_FF_BASE` changes the translation of a row access or a
+`start` in the clock right after it (`sys_neighbour_test` in the [top-level tests](../uvm/README.md)).
 
 ## The exchange
 

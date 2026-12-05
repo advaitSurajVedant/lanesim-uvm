@@ -1,0 +1,89 @@
+# The system: a host on its clock, the hostlink across the two clocks, the cluster on its clock.
+# Drawn by tools/draw.py.
+grid = [186, 100]
+pad  = [16, 16]
+
+[[group]]
+at    = [0, 0]
+size  = [1.85, 2.75]
+label = "host clock"
+kind  = "software"
+
+[[group]]
+at    = [1.85, 0]
+size  = [3.6, 2.75]
+label = "cluster clock"
+kind  = "external"
+
+[[block]]
+id    = "host"
+at    = [0.1, 0.9]
+size  = [0.9, 1]
+kind  = "external"
+title = "host"
+text  = ["or controller"]
+
+[[block]]
+id    = "link"
+at    = [1.35, 0.9]
+size  = [1, 1]
+kind  = "logic"
+title = "hostlink"
+text  = ["FIFOs across", "the clocks"]
+
+[[block]]
+id    = "rst"
+at    = [1.95, 2.0]
+size  = [0.9, 0.6]
+kind  = "control"
+title = "hostlink_reset"
+
+[[group]]
+id    = "cluster"
+at    = [2.95, 0.3]
+size  = [2.4, 2.35]
+label = "cluster"
+kind  = "logic"
+
+[[block]]
+id    = "t0"
+at    = [3.05, 0.6]
+size  = [1, 0.8]
+kind  = "logic"
+title = "tile 0"
+
+[[block]]
+id    = "t1"
+at    = [4.25, 0.6]
+size  = [1, 0.8]
+kind  = "logic"
+title = "tile 1"
+text  = ["... TILES"]
+
+[[block]]
+id    = "xchg"
+at    = [3.05, 1.65]
+size  = [2.2, 0.8]
+kind  = "control"
+title = "exchange"
+text  = ["copies rows between tiles"]
+
+[[arrow]]
+from  = "host"
+to    = "link"
+kind  = "host"
+both  = true
+label = ["commands,", "results"]
+
+[[arrow]]
+from  = "link"
+to    = "cluster.w@0.35"
+kind  = "host"
+both  = true
+label = ["load, rows, start;", "busy, done"]
+
+[[arrow]]
+from  = "rst"
+to    = "cluster.w@0.85"
+kind  = "control"
+label = "rst_n"

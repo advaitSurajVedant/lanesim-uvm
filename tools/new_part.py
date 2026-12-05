@@ -24,6 +24,8 @@ def main():
     args = ap.parse_args()
     if not re.fullmatch(r'[a-z][a-z0-9_]*', args.name):
         ap.error('the name must be lower case letters, digits and underscores')
+    if args.name in ('rtl', 'uvm', 'tools', 'docs'):
+        ap.error(f'{args.name}/ in the main directory is not a part (see tools/check_repo.py)')
     part = ROOT / args.name
     plan = 'tests/README.md' if args.software else 'uvm/README.md'
     files = {
