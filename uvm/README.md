@@ -20,6 +20,16 @@ folder (`tile/uvm/`, `cluster/uvm/`, `hostlink/uvm/`) and test only that part.
 has the cluster alone, and switches the tile responder off (`cluster_agent_cfg.tile_responder`
 = 0), so the real tiles answer. Every test, sequence, check and covergroup is the cluster's.
 
+**A tile's `error` in the middle of a run.** A real tile raises `error` in the clock of the
+faulty instruction and holds it until reset. That it reaches the cluster is covered by
+`rows_error_test` on real tiles (`make rows-regress`): 3 times, one tile runs a `LUT` that breaks
+the memory bank rule, the second of its 3 instructions. `cluster_sva`, bound into the cluster
+here too, checks the cluster's `error` in the next clock (`a_tile_error_seen`) and counts the
+`error` that rises before the tile's `done` (`c_tile_error_in_run`). `rows_closure_test` fails if
+that count, or `c_tile_access_before_start`, is 0. On 2026-12-05, seed 1: both tests passed, 3
+hits of `c_tile_error_in_run` in each, 30 of `c_tile_access_before_start` in the closure test.
+`system_sva` and `system_cluster_sva` have no cover points.
+
 ## Tiles + cluster, design level (`system_cluster/design/`)
 
 The tile's design-level environment with `system_cluster` in the tile's place. These tile classes
@@ -247,6 +257,7 @@ bits plus wrong, lost or extra link results.
 | 2026-12-05 | First RTL and testbench | 9 of 9 tests passed on `acc2` and `acc3` (`make regress`, seeds 1 and 2, clean build), 0 mismatches, 0 assertion errors. `sys_closure_test` at 100% on both. 3 of 3 planted wiring bugs caught by all 3 tests (`make mutants`). `make lint` clean. Measurements: [../rtl/README.md](../rtl/README.md#numbers) |
 | 2026-12-05 | Moved to the main directory (`rtl/`, `uvm/`, `Makefile`); `LANES` parameter removed | Clean tree (`git clean -xfdq`). 9 of 9 tests passed on `acc2` and `acc3` (`make regress`, seeds 1 and 2), 0 mismatches, 0 assertion errors, `sys_closure_test` at 100% on both. 3 of 3 planted wiring bugs caught by all 3 tests (`make mutants`, same mismatch counts as above). `make perf`: 75.0, 78.0, 83.0, 87.0; inside a `RUN` of 100: 53.99 and 61.99, unchanged. `make fmax`: `cluster_clk` 149.19 / 150.67 MHz, 6,629 LUT4, 4,764 FF, unchanged. `make lint` clean here and in `tile/`, `cluster/`, `hostlink/`. `tools/check_repo.py` 0 problems. `hostlink/`: 11 of 11 (`make regress`) |
 | 2026-12-05 | Tiles taken out of the cluster: `system_cluster` wires them; the cluster's row-level tests reused here on real tiles, its design-level tests moved here; `system_cluster_sva`; 2 more planted bugs | `make regress`, seed 1: row level 9 of 9 on 3 tiles, closure 100.0% (104 runs); design level 5 of 5 on `acc2` and `acc3`, 64/64 lanes; sys 9 of 9 on `acc2` and `acc3`, closure 100.0%; 0 mismatches, 0 assertion errors. `make mutants`: 5 of 5 planted bugs caught by 3 of 3 tests each, and the changed exchange entry on both splits. `make perf`: direct 92 and 100; hostlink 75.0, 78.0, 83.0, 87.0; inside a `RUN` of 100: 53.99 and 61.99, unchanged. `make fmax`: `system` `cluster_clk` 146.0 / 148.8 MHz, `system_cluster` 153.8 / 161.9 MHz. `make depth`: 10 gates |
+| 2026-12-05 | Row level: the cluster's tests with `a_tile_error_seen` and 2 counted cover points; `rows_random_test` starts every other set's runs right after the inputs | Clean tree (`git clean -xfdq`). `make rows-regress`, seed 1: 9 of 9 on 3 real tiles, 0 mismatches, 0 assertion errors, closure 100.0% (108 runs), cover hits 30 and 3. Design level, sys level and `make mutants` here not rerun: their code did not change, but the top-level planted bugs run `rows_random_test`, whose stimulus did |
 
 The hostlink's cluster monitor cleared its `READ`s in flight only on a clock edge with `rst_n`
 low. A pulse of half a cluster clock falls between two edges. It still resets the real cluster
