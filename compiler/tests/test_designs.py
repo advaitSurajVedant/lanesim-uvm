@@ -22,10 +22,12 @@ pytestmark = pytest.mark.skipif(not HAVE_YOSYS, reason='Yosys is not installed')
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 DESIGNS = ROOT / 'tile' / 'uvm' / 'designs'
+MAC = pathlib.Path(__file__).resolve().parent / 'designs' / 'mac'
 CASES = {
     'acc':         ('acc',         ['acc/acc.v']),
     'acc_checked': ('acc_checked', ['acc/acc.v', 'acc/acc_checked.v']),
     'acc_bug':     ('acc_checked', ['acc_bug/acc.v', 'acc/acc_checked.v']),
+    'mac12':       ('mac12',       [MAC / 'mac.v', MAC / 'mac12.v']),   # 12-bit multiply-accumulate
 }
 
 
@@ -58,6 +60,8 @@ def test_output_files(tmp_path):
     assert [int(line, 16) for line in lines] == prog.words
     meta = json.loads((tmp_path / 'map.json').read_text())
     assert meta['ff_base'] == prog.ff_base and meta['instructions'] == len(prog.words)
+    assert meta['latency'] == prog.latency == comp.DEFAULT_LATENCY
+    assert f'localparam int    LATENCY    = {prog.latency};' in (tmp_path / 'design_map_pkg.sv').read_text()
     assert [p['name'] for p in meta['inputs']] == [name for name, _ in prog.inputs]
     for name in ('prog.lst', 'program.json', 'design_map_pkg.sv', 'ref_lanes.sv'):
         assert (tmp_path / name).stat().st_size > 0
@@ -110,9 +114,10 @@ def test_split_output_files(tmp_path):
     assert all(len(x) == split.XCHG_HEX_DIGITS for x in lines)
     meta = json.loads((tmp_path / 'map.json').read_text())
     assert meta['tiles'] == 3 and len(meta['xchg']) == len(cp.entries)
-    assert meta['stalls'] == cp.stalls
+    assert meta['stalls'] == cp.stalls and meta['latency'] == comp.DEFAULT_LATENCY
     pkg = (tmp_path / 'cluster_map_pkg.sv').read_text()
     assert 'package cluster_map_pkg;' in pkg and 'localparam int    TILES      = 3;' in pkg
+    assert f'localparam int    LATENCY    = {comp.DEFAULT_LATENCY};' in pkg
     assert 'export cluster_map_pkg::*;' in pkg
     assert 'acc_checked u_dut' in (tmp_path / 'ref_lanes.sv').read_text()
 

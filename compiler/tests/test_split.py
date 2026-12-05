@@ -136,10 +136,11 @@ def test_ordering_puts_a_lone_entry_where_it_costs_least():
 
 
 def random_case(seed):
-    """A random netlist and a small tile for it: 64 to 160 rows, 20 to 48 instructions."""
+    """A random netlist and a small tile for it: 64 to 96 rows, 32 to 64 instructions (room for
+    the NOPs of the default latency)."""
     rng = random.Random(seed)
     nl = random_netlist(rng, seed)
-    return nl, rng.choice([64, 96, 160]), rng.choice([20, 32, 48])
+    return nl, rng.choice([64, 80, 96]), rng.choice([32, 48, 64])
 
 
 @pytest.mark.parametrize('seed', range(120))

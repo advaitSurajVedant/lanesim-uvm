@@ -21,9 +21,9 @@ def main():
     ap.add_argument('srcs', nargs='+', help='Verilog source files')
     ap.add_argument('--top', required=True, help='top module to compile')
     ap.add_argument('--out', required=True, help='output directory')
-    ap.add_argument('--latency', type=int, default=1,
-                    help='slots between a write and the first read of it (1 = rely on the tile to '
-                         'forward results; 6 = no read needs forwarding); pads with NOPs')
+    ap.add_argument('--latency', type=int, default=comp.DEFAULT_LATENCY,
+                    help='slots between a write and the first read of it; at least the MIN_DIST of '
+                         f'the tile that runs it (default {comp.DEFAULT_LATENCY}); pads with NOPs')
     ap.add_argument('--check-cycles', type=int, default=200,
                     help='random cycles to compare program vs netlist (0 = skip)')
     ap.add_argument('--tiles', type=int, default=1,
@@ -54,7 +54,7 @@ def main():
     print(f'lsc: {args.top}: {prog.n_luts} LUTs + {prog.n_buffers} copies, {prog.n_flops} '
           f'flip-flops, {prog.levels} levels -> {len(prog.words)} instructions, '
           f'{prog.rows_used} rows (ff_base {prog.ff_base})'
-          + (f', latency {prog.latency}: {prog.n_nops} NOPs' if prog.latency > 1 else '')
+          + f', latency {prog.latency}: {prog.n_nops} NOPs'
           + f', {prog.n_bank_copies} bank copies')
     print(f'lsc: yosys {t1 - t0:.1f} s, compile {(t2 - t1) * 1000:.0f} ms, wrote {args.out}/')
 

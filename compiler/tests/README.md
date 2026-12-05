@@ -8,7 +8,7 @@ python3 -m pytest            # everything
 python3 -m pytest -k banks   # one file or one test by name
 ```
 
-Status, 2026-12-04: 504 of 504 tests passed (`python3 -m pytest -q`, Yosys 0.71). `--tiles 1`
+Status, 2026-12-05: 505 of 505 tests passed (`python3 -m pytest -q`, Yosys 0.71). `--tiles 1`
 writes the same 10 files, byte for byte, as the compiler without the split: the accumulator
 built by both into `tile/build/cmp`, then `diff -r build/cmp_before build/cmp` printed nothing.
 
@@ -32,11 +32,11 @@ programs on the tile ([`../../tile/uvm/README.md`](../../tile/uvm/README.md)).
 | C6 | Tell the host to read outputs as they were before the clock edge | `test_compile.py`: `test_outputs_are_read_as_they_were_before_the_edge` | no |
 | C7 | Order the program so every LUT runs after the LUTs it reads, and end it with `EDGE` | `test_compile.py`: `test_luts_run_after_the_luts_they_read` | no |
 | C8 | Read constant inputs from a constant row | `test_compile.py`: `test_constant_inputs_read_a_constant_row` | no |
-| C9 | With `--latency N`, keep every read at least N slots after the write it needs | `test_compile.py`: `test_latency_keeps_reads_away_from_writes` | no |
+| C9 | With `--latency N`, keep every read at least N slots after the write it needs; default 4 | `test_compile.py`: `test_latency_keeps_reads_away_from_writes`. Every other test compiles with the default | no |
 | C10 | Refuse what it cannot compile, with a message: a combinational loop, a net with no driver, more instructions than program memory, more rows than the state memory, more than one clock | `test_compile.py`: the four `..._is_an_error` tests; `test_designs.py`: `test_two_clocks_are_refused` | one of five |
 | C11 | Keep the tile's bank rule in every program, adding copies where a LUT would read two rows of one memory bank | `test_banks.py`: 300 random netlists, each also compared with its netlist for 20 cycles; one directed case | no |
-| C12 | Compile the example designs so that the program matches the netlist for 200 random cycles on 64 lanes | `test_designs.py`: `test_design_compiles_and_matches_its_netlist` (3 designs) | yes |
-| C13 | Write the output files in the documented format | `test_designs.py`: `test_output_files` | yes |
+| C12 | Compile the example designs so that the program matches the netlist for 200 random cycles on 64 lanes | `test_designs.py`: `test_design_compiles_and_matches_its_netlist` (4 designs: the 3 in `tile/uvm/designs/` and `designs/mac/mac12.v`, a 12-bit multiply-accumulate of 464 LUTs) | yes |
+| C13 | Write the output files in the documented format, with the latency used in `map.json` and `design_map_pkg.sv` | `test_designs.py`: `test_output_files` | yes |
 | C14 | Work from the command line and report both self-checks | `test_designs.py`: `test_command_line` | yes |
 | C15 | Split by sink: each flip-flop and output bit goes into the current tile with its whole cone, tiles fill in netlist order, unused tiles get a program of one `EDGE` | `test_split.py`: `test_each_sink_goes_to_a_tile_with_its_cone_and_tiles_fill_in_order`, `test_unused_tiles_get_a_program_that_only_ends_the_run` | no |
 | C16 | Give a flip-flop read by another tile a mailbox row there and one exchange entry, from its current row to the mailbox | `test_split.py`: `test_a_flip_flop_read_by_another_tile_gets_a_mailbox_and_one_entry` | no |
@@ -45,8 +45,8 @@ programs on the tile ([`../../tile/uvm/README.md`](../../tile/uvm/README.md)).
 | C19 | Read an output bit from the tile that owns its sink, as it was before the clock edge | `test_split.py`: `test_an_output_is_read_from_the_tile_that_owns_its_sink_as_it_was_before_the_edge` | no |
 | C20 | Refuse a design that needs more tiles than `--tiles`, and a sink whose cone alone does not fit one tile | `test_split.py`: `test_a_design_that_needs_more_tiles_than_the_cluster_has_is_an_error`, `test_a_sink_that_does_not_fit_one_tile_is_an_error`; `test_designs.py`: `test_command_line_refuses_a_design_too_big_for_the_cluster` | one of three |
 | C21 | Count stalls by the cluster's rule and order the table so it has no more stalls than before, keeping every entry | `test_split.py`: `test_stalls_follow_the_rule_a_read_waits_for_a_write_to_its_tile`, `test_ordering_never_adds_stalls_and_keeps_every_entry` (40 random tables), `test_ordering_puts_a_lone_entry_where_it_costs_least` | no |
-| C22 | Split so that the cluster (every tile's program, then the exchange) matches the netlist, every tile keeps the bank rule and its limits, and the table keeps both table rules | `test_split.py`: 120 random netlists on tiles of 64 to 160 rows and 20 to 48 instructions, 20 cycles each; `test_most_random_netlists_are_split_over_several_tiles`; `test_designs.py`: `test_design_split_over_tiles_matches_its_netlist` (the accumulator over 2 and 3 tiles, 200 cycles) | for the designs |
-| C23 | Write the cluster's files in the documented format and work from the command line with `--tiles` | `test_designs.py`: `test_split_output_files`, `test_command_line_split` | yes |
+| C22 | Split so that the cluster (every tile's program, then the exchange) matches the netlist, every tile keeps the bank rule and its limits, and the table keeps both table rules | `test_split.py`: 120 random netlists on tiles of 64 to 96 rows and 32 to 64 instructions (room for the NOPs of latency 4), 20 cycles each; `test_most_random_netlists_are_split_over_several_tiles`; `test_designs.py`: `test_design_split_over_tiles_matches_its_netlist` (the accumulator over 2 and 3 tiles, 200 cycles) | for the designs |
+| C23 | Write the cluster's files in the documented format, with the latency used, and work from the command line with `--tiles` | `test_designs.py`: `test_split_output_files`, `test_command_line_split` | yes |
 
 ## How the tests are built
 

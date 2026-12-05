@@ -17,9 +17,11 @@ assign_banks(); step 3 then puts each LUT input in the source slot of its bank a
 truth table to match. (banks = 1 lays the rows out with no such rule. The tile cannot run that
 program; it is the plain layout the banked one was built on.)
 
-With latency > 1, step 3 schedules the LUTs so that every read comes at least `latency` slots
-after the write it needs: it fills gaps with LUTs that are ready (longest remaining path first)
-and pads with NOPs only when nothing is. The tile forwards results, so the default is 1.
+Step 3 schedules the LUTs so that every read comes at least `latency` slots after the write it
+needs: it fills gaps with LUTs that are ready (longest remaining path first) and pads with NOPs
+only when nothing is. The default, 4, is the tile's MIN_DIST: it forwards results 4 and 5 slots
+old, and flags a closer read. An unused source of a LUT reads its bank's constant 0 row, which no
+LUT writes, so it is never a read too soon.
 
 Outputs are read by the host after EDGE, but they must show the values before the clock edge
 (what a testbench sees at the edge). EDGE flips which row of a pair is current, so for outputs
@@ -56,7 +58,7 @@ class Program:
     outputs: list = field(default_factory=list)   # (name, [(addr, nb), ...]) read after EDGE
     init: list = field(default_factory=list)      # ((addr, nb), value) to write before cycle 0
     clock: str = ''
-    latency: int = 1                              # slots between a write and its first read
+    latency: int = 4                              # slots between a write and its first read
     n_nops: int = 0
     banks: int = 4                                # 4: keeps the tile's bank rule
     n_bank_copies: int = 0                        # copy LUTs added to keep the bank rule
@@ -74,7 +76,10 @@ def bank_row(b, j):
     return 8 + 8 * (j // 2) + 2 * b + (j % 2)
 
 
-def compile_netlist(nl, prog_depth=1024, latency=1, banks=4):
+DEFAULT_LATENCY = 4        # the tile's MIN_DIST (tile/rtl/tile_pkg.sv)
+
+
+def compile_netlist(nl, prog_depth=1024, latency=DEFAULT_LATENCY, banks=4):
     if banks not in (1, 4):
         raise CompileError('banks must be 4 (the tile) or 1 (no bank rule)')
     flop_of_q = {f.q: k for k, f in enumerate(nl.flops)}
