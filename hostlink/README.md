@@ -365,7 +365,7 @@ make help                 # every target
 - [x] 7. The real cluster in place of the model, in the [top-level tests](../uvm/README.md)
 - [x] 8. Register front-end `hostlink_regs`: specification and test plan
 - [x] 9. `hostlink_regs` RTL, lint, synthesis, clock speed
-- [ ] 10. Bus agent, second testbench top, smoke test
+- [x] 10. Bus agent, second testbench top, smoke test
 - [ ] 11. Checks, tests, assertions
 - [ ] 12. Coverage closure, planted bugs caught
 - [ ] 13. Measurements written into this page

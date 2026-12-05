@@ -39,13 +39,20 @@ TESTS   := hostlink_smoke_test hostlink_traffic_test hostlink_ratio_test hostlin
   hostlink_load_test hostlink_closure_test
 TEST    ?= hostlink_smoke_test
 
-define uvm_build   # $(1) = output directory, $(2) = extra defines
+# The register front-end level: hostlink_regs in front of hostlink, a bus agent for the CPU.
+REGS_BIN   := build/uvm_regs/Vtb_hostlink_regs_top
+REGS_SRCS  := ../tile/rtl/tile_pkg.sv ../cluster/rtl/cluster_pkg.sv uvm/hostlink_if.sv uvm/hostlink_regs_if.sv \
+  uvm/sva/hostlink_sva.sv uvm/hostlink/hostlink_uvm_pkg.sv uvm/hostlink/hostlink_tests_pkg.sv \
+  uvm/regs/hostlink_regs_uvm_pkg.sv uvm/regs/hostlink_regs_tests_pkg.sv uvm/regs/tb_hostlink_regs_top.sv
+REGS_TESTS := hostlink_regs_smoke_test
+
+define uvm_build   # $(1) = output directory, $(2) = extra defines, $(3) = top (default tb_hostlink_top), $(4) = sources
 	@test -f $(UVM_HOME)/uvm_pkg.sv || \
 	  (echo "UVM sources not found at $(UVM_HOME); run tools/setup_tools.sh or set UVM_HOME"; false)
 	@mkdir -p $(1)
-	@echo "verilator: building the UVM testbench, log in $(1)/build.log"
-	@$(VERILATOR) $(UVM_FLAGS) $(2) --top-module tb_hostlink_top -Mdir $(1) \
-	  $(UVM_HOME)/uvm_pkg.sv $(RTL) $(TB_SRCS) > $(1)/build.log 2>&1 \
+	@echo "verilator: building the UVM testbench $(or $(3),tb_hostlink_top), log in $(1)/build.log"
+	@$(VERILATOR) $(UVM_FLAGS) $(2) --top-module $(or $(3),tb_hostlink_top) -Mdir $(1) \
+	  $(UVM_HOME)/uvm_pkg.sv $(RTL) $(or $(4),$(TB_SRCS)) > $(1)/build.log 2>&1 \
 	  || (grep -m 20 -A3 '%Error' $(1)/build.log; false)
 endef
 
@@ -58,8 +65,23 @@ $(UVM_BIN): $(RTL) $(TB_SRCS) $(shell find uvm -name "*.sv")
 sim: $(UVM_BIN) ## run one UVM test: make sim TEST=hostlink_ratio_test SEED=7
 	@$(PYTHON) ../tools/regress.py --bin $(UVM_BIN) --logs build/logs --seed $(SEED) $(TEST)
 
-regress: $(UVM_BIN) ## run every UVM test
+regress: $(UVM_BIN) $(REGS_BIN) ## run every UVM test: the link level, then the register front-end level
+	@echo "link level (tb_hostlink_top):"
 	@$(PYTHON) ../tools/regress.py --bin $(UVM_BIN) --logs build/logs --seed $(SEED) $(TESTS)
+	@echo "register front-end level (tb_hostlink_regs_top):"
+	@$(PYTHON) ../tools/regress.py --bin $(REGS_BIN) --logs build/logs_regs --seed $(SEED) $(REGS_TESTS)
+
+.PHONY: uvm-build-regs sim-regs regress-regs
+uvm-build-regs: $(REGS_BIN) ## build the testbench of the register front-end level
+
+$(REGS_BIN): $(RTL) $(REGS_SRCS) $(shell find uvm -name "*.sv")
+	$(call uvm_build,build/uvm_regs,,tb_hostlink_regs_top,$(REGS_SRCS))
+
+sim-regs: $(REGS_BIN) ## run one test of the register front-end level: make sim-regs TEST=hostlink_regs_wait_test
+	@$(PYTHON) ../tools/regress.py --bin $(REGS_BIN) --logs build/logs_regs --seed $(SEED) $(TEST)
+
+regress-regs: $(REGS_BIN) ## run the tests of the register front-end level only
+	@$(PYTHON) ../tools/regress.py --bin $(REGS_BIN) --logs build/logs_regs --seed $(SEED) $(REGS_TESTS)
 
 # Measurements: hostlink_perf_test at host:cluster clock periods (ns) 10:10, 40:10, 10:40, 10:13.7.
 PERF_CLOCKS ?= 10:10 40:10 10:40 10:13.7
