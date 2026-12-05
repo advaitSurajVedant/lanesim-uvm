@@ -5,6 +5,12 @@
 // Two clocks, each with its own period, and the cluster clock starts PHASE_NS after the host
 // clock: +HOST_NS=10 +CLUSTER_NS=13.7 +PHASE_NS=2.9 (ns). A sequence may change the periods
 // between phases. rst_n is low for the first 5 periods of the slower clock.
+//
+// Build with +define+HOSTLINK_BUG=5'b00010 (any mask of hostlink_pkg's BUG_* bits) to plant bugs
+// (`make mutants`): the tests must then fail.
+`ifndef HOSTLINK_BUG
+  `define HOSTLINK_BUG 5'b00000
+`endif
 
 module tb_hostlink_top;
   import uvm_pkg::*;
@@ -37,7 +43,7 @@ module tb_hostlink_top;
     join
   end
 
-  hostlink dut (
+  hostlink #(.BUG(`HOSTLINK_BUG)) dut (
     .host_clk(hif.host_clk), .cluster_clk(hif.cluster_clk), .rst_n(hif.rst_n),
     .cmd_valid(hif.cmd_valid), .cmd_ready(hif.cmd_ready), .cmd(hif.cmd),
     .rsp_valid(hif.rsp_valid), .rsp_ready(hif.rsp_ready), .rsp(hif.rsp),

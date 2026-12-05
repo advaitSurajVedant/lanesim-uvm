@@ -33,4 +33,13 @@ package hostlink_pkg;
     logic [DATA_W-1:0]   data;
   } cmd_t;
 
+  // Planted bugs, for checking that the tests catch them: bit k of the BUG parameter of hostlink
+  // switches bug k on. BUG = 0 (the default) is the hostlink as specified.
+  localparam int BUG_BINARY = 0;   // FIFO pointers cross clocks in binary, not Gray code
+  localparam int BUG_FULL   = 1;   // full one word late: a DEPTH + 1st word overwrites the oldest
+  localparam int BUG_EMPTY  = 2;   // empty one word early: the last word waits for the next one
+  localparam int BUG_DONE   = 3;   // RUN: the result is taken without waiting for done
+  localparam int BUG_DROP   = 4;   // a result that finds the result FIFO full is dropped
+  localparam int N_BUGS     = 5;
+
 endpackage

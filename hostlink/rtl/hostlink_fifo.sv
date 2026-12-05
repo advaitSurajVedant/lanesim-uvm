@@ -3,17 +3,23 @@
 // The writer and the reader each keep a binary pointer of AW + 1 bits (AW = log2(DEPTH)); the
 // extra bit tells a full FIFO from an empty one. Each side sends its pointer to the other in Gray
 // code through hostlink_sync. full is worked out in the write clock from the read pointer as it
-// arrives there, and empty in the read clock from the write pointer. Both are registered. A
-// pointer that arrives 2 clocks late only makes the FIFO look fuller (to the writer) or emptier
-// (to the reader) than it is, never the other way.
+// arrives there, and empty in the read clock from the write pointer, both by comparing Gray codes:
+// empty when the two are equal, full when they differ in exactly the top two bits. Both are
+// registered. A pointer that arrives 2 clocks late only makes the FIFO look fuller (to the
+// writer) or emptier (to the reader) than it is, never the other way.
 //
 //   write clock   wbin, wgray, full, the memory write
 //   read clock    rbin, rgray, empty, the memory read (combinational, from the word at rbin)
 //
 // full and empty reset to 1, so neither side takes or offers a word until its reset is released.
-module hostlink_fifo #(
-  parameter int WIDTH = 64,
-  parameter int DEPTH = 16          // a power of two
+//
+// BUG plants the FIFO bugs of hostlink_pkg (BUG_BINARY, BUG_FULL, BUG_EMPTY). 0 = none.
+module hostlink_fifo
+  import hostlink_pkg::*;
+#(
+  parameter int                WIDTH = 64,
+  parameter int                DEPTH = 16,     // a power of two
+  parameter logic [N_BUGS-1:0] BUG   = '0
 ) (
   // write side
   input  logic             wclk,
@@ -49,13 +55,13 @@ module hostlink_fifo #(
 
   // write clock
   ptr_t wbin, wgray, wbin_next;
-  ptr_t rq2;            // the read pointer, as it arrives in the write clock
+  ptr_t rq2;            // the read pointer, as it arrives in the write clock (Gray code)
   ptr_t rq2_bin;
   logic full, full_next, push;
 
   // read clock
   ptr_t rbin, rgray, rbin_next;
-  ptr_t wq2;            // the write pointer, as it arrives in the read clock
+  ptr_t wq2;            // the write pointer, as it arrives in the read clock (Gray code)
   ptr_t wq2_bin;
   logic empty, empty_next, pop;
 
@@ -64,8 +70,11 @@ module hostlink_fifo #(
   assign w_ready   = !full;
   assign push      = w_valid && !full;
   assign wbin_next = wbin + ptr_t'(push);
-  assign rq2_bin   = to_bin(rq2);
-  assign full_next = (wbin_next - rq2_bin) == ptr_t'(DEPTH);
+  assign rq2_bin   = BUG[BUG_BINARY] ? rq2 : to_bin(rq2);
+  // as specified: Gray codes compared. With a FIFO bug planted: binary pointers subtracted
+  assign full_next = (BUG[BUG_BINARY] || BUG[BUG_FULL])
+                   ? (wbin_next - rq2_bin) == ptr_t'(BUG[BUG_FULL] ? DEPTH + 1 : DEPTH)
+                   : to_gray(wbin_next) == (rq2 ^ {2'b11, (AW - 1)'(0)});
 
   always_ff @(posedge wclk or negedge wrst_n) begin
     if (!wrst_n) begin
@@ -74,7 +83,7 @@ module hostlink_fifo #(
       full  <= 1'b1;
     end else begin
       wbin  <= wbin_next;
-      wgray <= to_gray(wbin_next);
+      wgray <= BUG[BUG_BINARY] ? wbin_next : to_gray(wbin_next);
       full  <= full_next;
     end
   end
@@ -91,8 +100,10 @@ module hostlink_fifo #(
   assign r_data     = mem[rbin[AW-1:0]];
   assign pop        = r_ready && !empty;
   assign rbin_next  = rbin + ptr_t'(pop);
-  assign wq2_bin    = to_bin(wq2);
-  assign empty_next = (wq2_bin == rbin_next);
+  assign wq2_bin    = BUG[BUG_BINARY] ? wq2 : to_bin(wq2);
+  assign empty_next = (BUG[BUG_BINARY] || BUG[BUG_EMPTY])
+                    ? (wq2_bin == rbin_next) || (BUG[BUG_EMPTY] && (wq2_bin - rbin_next) == ptr_t'(1))
+                    : to_gray(rbin_next) == wq2;
 
   always_ff @(posedge rclk or negedge rrst_n) begin
     if (!rrst_n) begin
@@ -101,7 +112,7 @@ module hostlink_fifo #(
       empty <= 1'b1;
     end else begin
       rbin  <= rbin_next;
-      rgray <= to_gray(rbin_next);
+      rgray <= BUG[BUG_BINARY] ? rbin_next : to_gray(rbin_next);
       empty <= empty_next;
     end
   end

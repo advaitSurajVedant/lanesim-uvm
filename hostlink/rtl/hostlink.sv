@@ -13,7 +13,8 @@
 module hostlink
   import hostlink_pkg::*;
 #(
-  parameter int DEPTH = 16                     // words in each FIFO, a power of two
+  parameter int                DEPTH = 16,     // words in each FIFO, a power of two
+  parameter logic [N_BUGS-1:0] BUG   = '0      // planted bugs, one bit each (hostlink_pkg); 0 = none
 ) (
   input  logic                host_clk,
   input  logic                cluster_clk,
@@ -67,14 +68,14 @@ module hostlink
   hostlink_reset u_host_rst (.clk(host_clk),    .rst_n, .rst_n_sync(host_rst_n));
   hostlink_reset u_clu_rst  (.clk(cluster_clk), .rst_n, .rst_n_sync(cluster_rst_n));
 
-  hostlink_fifo #(.WIDTH(CMD_W), .DEPTH(DEPTH)) u_cmdq (
+  hostlink_fifo #(.WIDTH(CMD_W), .DEPTH(DEPTH), .BUG(BUG)) u_cmdq (
     .wclk(host_clk),    .wrst_n(host_rst_n),
     .w_valid(cmd_valid), .w_ready(cmd_ready), .w_data(cmd),
     .rclk(cluster_clk), .rrst_n(cluster_rst_n),
     .r_valid(cmdq_valid), .r_ready(exec_cmd_ready), .r_data(cmdq_data)
   );
 
-  hostlink_exec u_exec (
+  hostlink_exec #(.BUG(BUG)) u_exec (
     .clk(cluster_clk), .rst_n(cluster_rst_n),
     .cmdq_valid, .exec_cmd_ready, .cmdq_data,
     .exec_rsp_valid, .rspq_ready, .exec_rsp_data,
@@ -83,7 +84,7 @@ module hostlink
     .start, .busy, .done, .error, .cycles
   );
 
-  hostlink_fifo #(.WIDTH(RSP_W), .DEPTH(DEPTH)) u_rspq (
+  hostlink_fifo #(.WIDTH(RSP_W), .DEPTH(DEPTH), .BUG(BUG)) u_rspq (
     .wclk(cluster_clk), .wrst_n(cluster_rst_n),
     .w_valid(exec_rsp_valid), .w_ready(rspq_ready), .w_data(exec_rsp_data),
     .rclk(host_clk),    .rrst_n(host_rst_n),

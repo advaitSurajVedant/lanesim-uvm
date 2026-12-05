@@ -15,9 +15,13 @@
 // held in PUSH until there is. No command is taken meanwhile, so a full result FIFO stalls the
 // link and never loses a result. The cluster is touched only from IDLE and only while busy is
 // low, so it is never touched while busy.
+//
+// BUG plants the executor bugs of hostlink_pkg (BUG_DONE, BUG_DROP). 0 = none.
 module hostlink_exec
   import hostlink_pkg::*;
-(
+#(
+  parameter logic [N_BUGS-1:0] BUG = '0
+) (
   input  logic                clk,           // the cluster clock
   input  logic                rst_n,         // its reset, released in step with it
 
@@ -67,7 +71,7 @@ module hostlink_exec
   assign take           = exec_cmd_ready && cmdq_valid;
 
   assign answer     = (state == S_READ) ? row_rdata : {31'b0, error, cycles};
-  assign answer_now = ((state == S_READ) && row_rvalid) || ((state == S_RUN) && done);
+  assign answer_now = ((state == S_READ) && row_rvalid) || ((state == S_RUN) && (done || BUG[BUG_DONE]));
 
   assign exec_rsp_valid = answer_now || (state == S_PUSH);
   assign exec_rsp_data  = (state == S_PUSH) ? held : answer;
@@ -89,8 +93,8 @@ module hostlink_exec
           if (cmdq_data.op == CMD_READ) state <= S_READ;
           if (cmdq_data.op == CMD_RUN)  state <= S_RUN;
         end
-        S_READ, S_RUN: if (answer_now) state <= rspq_ready ? S_IDLE : S_PUSH;
-        S_PUSH: if (rspq_ready) state <= S_IDLE;
+        S_READ, S_RUN: if (answer_now) state <= (rspq_ready || BUG[BUG_DROP]) ? S_IDLE : S_PUSH;
+        S_PUSH: if (rspq_ready || BUG[BUG_DROP]) state <= S_IDLE;
         default: state <= S_IDLE;
       endcase
     end

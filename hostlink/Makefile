@@ -55,6 +55,28 @@ sim: $(UVM_BIN) ## run one UVM test: make sim TEST=hostlink_ratio_test SEED=7
 regress: $(UVM_BIN) ## run every UVM test
 	@$(PYTHON) ../tools/regress.py --bin $(UVM_BIN) --logs build/logs --seed $(SEED) $(TESTS)
 
+# Planted bugs (BUG_* in rtl/hostlink_pkg.sv). Each mutant is the hostlink built with one bug and
+# both tests must catch it. Binary pointers still move every word right in a simulation, which
+# has no metastability, so that one must be caught by the pointer assertion with no mismatch
+# (--expect-bug); every other one by the scoreboard (--expect-mismatch).
+MUT_TESTS ?= hostlink_traffic_test hostlink_backpressure_test
+MUTANTS   ?= 00010 00100 01000 10000
+
+.PHONY: mutants mutant-one
+mutants: ## the hostlink with each planted bug in turn; the tests must catch every one
+	@$(MAKE) --no-print-directory mutant-one MUT_MASK=00001 MUT_EXPECT=--expect-bug
+	@for m in $(MUTANTS); do \
+	  $(MAKE) --no-print-directory mutant-one MUT_MASK=$$m MUT_EXPECT=--expect-mismatch || exit 1; \
+	done
+
+MUT_DIR := build/mut_$(MUT_MASK)
+
+mutant-one:
+	@echo "planted bug mask $(MUT_MASK):"
+	$(call uvm_build,$(MUT_DIR)/uvm,"+define+HOSTLINK_BUG=5'b$(MUT_MASK)")
+	@$(PYTHON) ../tools/regress.py $(MUT_EXPECT) --bin $(MUT_DIR)/uvm/Vtb_hostlink_top \
+	  --logs $(MUT_DIR)/logs --seed $(SEED) $(MUT_TESTS)
+
 # ---- Static checks: no simulation --------------------------------------------------------------
 .PHONY: lint
 lint: ## Verilator lint of the RTL
