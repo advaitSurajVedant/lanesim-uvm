@@ -2,7 +2,7 @@
 """Copy a split design's output folder with one exchange entry changed, to prove the design-level
 scoreboard notices.
 
-    uvm/flip_entry.py build/acc3 build/acc3_fault [--entry N]          (make fault-demo)
+    uvm/system_cluster/flip_entry.py build/acc3 build/acc3_fault [--entry N]      (make fault-demo)
 
 An entry is 32 bits in xchg.hex: src_tile 29:26, src_row 25:15, dst_tile 14:11, dst_row 10:0.
 By default it flips bit 0 of the dst_row address of entry 0: the flip-flop value lands in the

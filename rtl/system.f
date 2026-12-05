@@ -13,6 +13,7 @@ system_pkg.sv
 ../cluster/rtl/cluster_ctrl.sv
 ../cluster/rtl/cluster_exchange.sv
 ../cluster/rtl/cluster.sv
+system_cluster.sv
 ../hostlink/rtl/hostlink_reset.sv
 ../hostlink/rtl/hostlink_sync.sv
 ../hostlink/rtl/hostlink_fifo.sv

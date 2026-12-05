@@ -2,8 +2,8 @@
 //
 // The host protocol, one access per tile per clock, no exchange read before every tile has
 // ended, `error` sticky, the run length L + 9 + X + S + C and the row read latency. L and X are
-// worked out here from what the tiles and the load port show, not from the exchange's own
-// registers. The tile's own assertions (tile_sva) are bound into every tile as well.
+// worked out here from the tile side (tile_start to each tile_done) and the load port, not from
+// the exchange's own registers.
 `ifdef LANESIM_UVM
   `define CLUSTER_SVA_ERR(msg) `uvm_error("CLUSTER_SVA", msg)
 `else
@@ -35,11 +35,10 @@ module cluster_sva
   input logic        done,
   input logic        error,
   input logic [31:0] cycles,
-  input logic        ctrl_tile_start,
+  input logic        tile_start,
   input logic        xchg_stall,
-  input logic        xc_row_we [TILES],
-  input logic        xc_row_re [TILES],
-  input logic        tile_busy [TILES],
+  input logic        tile_row_we [TILES],
+  input logic        tile_row_re [TILES],
   input logic        tile_done [TILES]
 );
 `ifdef LANESIM_UVM
@@ -72,15 +71,13 @@ module cluster_sva
     else `CLUSTER_SVA_ERR("error fell without a reset")
   a_cycles_count_runs: assert property (done |-> cycles == $past(cycles) + 32'd1)
     else `CLUSTER_SVA_ERR("cycles did not go up by one at done")
-  a_tiles_start_together: assert property (start && !busy |-> ctrl_tile_start)
+  a_tiles_start_together: assert property (start && !busy |-> tile_start)
     else `CLUSTER_SVA_ERR("start did not reach the tiles")
 
   for (genvar k = 0; k < TILES; k++) begin : g_tile
-    a_tile_starts: assert property (start && !busy |=> tile_busy[k])
-      else `CLUSTER_SVA_ERR($sformatf("tile %0d did not start with the others", k))
     // A tile's row port takes one access per clock: the exchange stalls rather than read and
     // write one tile in the same clock.
-    a_one_access_per_tile: assert property (!(xc_row_we[k] && xc_row_re[k]))
+    a_one_access_per_tile: assert property (!(tile_row_we[k] && tile_row_re[k]))
       else `CLUSTER_SVA_ERR($sformatf("tile %0d was read and written in the same clock", k))
   end
 
@@ -94,7 +91,7 @@ module cluster_sva
   end
   always_comb begin
     xchg_reads = 1'b0;
-    for (int k = 0; k < TILES; k++) xchg_reads |= busy && xc_row_re[k];
+    for (int k = 0; k < TILES; k++) xchg_reads |= busy && tile_row_re[k];
   end
   assign all_ended = &ended;
   a_wait_for_all_tiles: assert property (xchg_reads |-> all_ended)
@@ -102,8 +99,10 @@ module cluster_sva
                                     ended))
 
   // ---- Run length: L + 9 + X + S + C clocks of busy -------------------------------------------
-  // L + 9 is the longest tile's busy time. X is the table length the host loaded. S is the number
-  // of clocks the exchange's read slot waited.
+  // L + 9 is the longest tile's busy time: a tile is busy from the clock after tile_start to the
+  // clock before its tile_done (tile/README.md, Timing). X is the table length the host loaded. S
+  // is the number of clocks the exchange's read slot waited.
+  logic        t_run [TILES];          // tile k was started and has not pulsed done yet
   int unsigned tile_clocks [TILES];
   int unsigned busy_clocks, stalls, x_len;
   always_ff @(posedge clk or negedge rst_n) begin
@@ -111,18 +110,27 @@ module cluster_sva
       busy_clocks <= 0;
       stalls      <= 0;
       x_len       <= 0;
-      for (int k = 0; k < TILES; k++) tile_clocks[k] <= 0;
+      for (int k = 0; k < TILES; k++) begin
+        tile_clocks[k] <= 0;
+        t_run[k]       <= 1'b0;
+      end
     end else begin
       if (load_we && !busy && load_sel == LOAD_XCHG_LEN && int'(load_wdata[10:0]) <= XCHG_DEPTH)
         x_len <= int'(load_wdata[10:0]);
-      if (start && !busy) begin
+      if (tile_start) begin
         busy_clocks <= 0;
         stalls      <= 0;
-        for (int k = 0; k < TILES; k++) tile_clocks[k] <= 0;
+        for (int k = 0; k < TILES; k++) begin
+          tile_clocks[k] <= 0;
+          t_run[k]       <= 1'b1;
+        end
       end else begin
         if (busy)       busy_clocks <= busy_clocks + 1;
         if (xchg_stall) stalls      <= stalls + 1;
-        for (int k = 0; k < TILES; k++) if (tile_busy[k]) tile_clocks[k] <= tile_clocks[k] + 1;
+        for (int k = 0; k < TILES; k++) begin
+          if (t_run[k] && !tile_done[k]) tile_clocks[k] <= tile_clocks[k] + 1;
+          if (tile_done[k])              t_run[k]       <= 1'b0;
+        end
       end
     end
   end

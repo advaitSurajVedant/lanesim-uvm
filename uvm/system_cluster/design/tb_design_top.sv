@@ -1,12 +1,17 @@
-// tb_design_top: the cluster running a split design, 64 reference copies of the design, and the
-// UVM test that drives both.
+// tb_design_top: system_cluster (the cluster and its tiles) running a split design, 64 reference
+// copies of the design, and the UVM test that drives both.
 //
-//   make design-sim SPLIT=3 TEST=acc_mixed_test        make design-regress SPLIT=2
+//   make design-sim SPLIT=3 DESIGN_TEST=acc_mixed_test        make design-regress
 //
+// Build with +define+SYSTEM_BUGS=5'b01000 (any mask of system_pkg's BUG_* bits) to plant wiring
+// bugs between the cluster and the tiles (`make mutants`): the tests must then fail.
 // The design-specific parts come from the compiler (cluster_map_pkg, ref_lanes) and from the
 // design's tests package, named by TESTS_PKG_NAME.
 `ifndef TESTS_PKG_NAME
   `define TESTS_PKG_NAME design_acc_tests_pkg
+`endif
+`ifndef SYSTEM_BUGS
+  `define SYSTEM_BUGS 5'b00000
 `endif
 
 module tb_design_top;
@@ -32,8 +37,8 @@ module tb_design_top;
     c.rst_n = 1'b1;
   end
 
-  // The cluster under test, running the split design in 64 lanes
-  cluster #(.TILES(TILES), .LANES(LANES)) dut (
+  // The tiles and the cluster under test, running the split design in 64 lanes
+  system_cluster #(.TILES(TILES), .LANES(LANES), .BUGS(`SYSTEM_BUGS)) dut (
     .clk, .rst_n(c.rst_n),
     .load_we(c.load_we), .load_sel(c.load_sel), .load_tile(c.load_tile), .load_addr(c.load_addr),
     .load_wdata(c.load_wdata),
@@ -55,7 +60,7 @@ module tb_design_top;
     string          prog;
     uvm_coreservice_t::get().set_component_visitor(no_check);
     cfg.ref_vif = r;
-    cfg.min_dist = DEFAULT_MIN_DIST;      // the cluster builds every tile with the tile's default
+    cfg.min_dist = DEFAULT_MIN_DIST;      // system_cluster builds every tile with the tile's default
     if ($value$plusargs("PROG=%s", prog)) cfg.prog_file = prog;
     uvm_config_db #(lanes_cfg)::set(null, "*", "cfg", cfg);
     uvm_config_db #(virtual cluster_if)::set(null, "*", "cluster_vif", c);
