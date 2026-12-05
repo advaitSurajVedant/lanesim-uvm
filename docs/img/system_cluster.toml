@@ -1,0 +1,59 @@
+# system_cluster: the cluster and TILES tiles, wired port to port. Drawn by tools/draw.py.
+grid = [186, 100]
+pad  = [16, 16]
+
+[[block]]
+id    = "host"
+at    = [0, 0.3]
+size  = [0.9, 2.3]
+kind  = "external"
+title = "host side"
+text  = ["hostlink in system,", "or a testbench"]
+
+[[group]]
+id    = "sc"
+at    = [1.5, 0]
+size  = [3.8, 2.8]
+label = "system_cluster"
+kind  = "external"
+
+[[block]]
+id    = "cluster"
+at    = [1.6, 0.3]
+size  = [1.1, 2.3]
+kind  = "logic"
+title = "cluster"
+text  = ["control and", "exchange"]
+
+[[block]]
+id    = "t0"
+at    = [4.15, 0.3]
+size  = [1, 0.9]
+kind  = "logic"
+title = "tile 0"
+
+[[block]]
+id    = "t1"
+at    = [4.15, 1.7]
+size  = [1, 0.9]
+kind  = "logic"
+title = "tile TILES-1"
+
+[[arrow]]
+from  = "host"
+to    = "cluster"
+kind  = "host"
+both  = true
+label = ["load, rows,", "start, done"]
+
+[[arrow]]
+from  = "cluster.e@0.2"
+to    = "t0"
+both  = true
+label = ["start, program, ff row, rows;", "row data, done, error"]
+
+[[arrow]]
+from  = "cluster.e@0.8"
+to    = "t1"
+both  = true
+label = ["the same, per tile"]
