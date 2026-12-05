@@ -1,0 +1,111 @@
+# The system's UVM environment (uvm/system). Drawn by tools/draw.py.
+grid = [186, 100]
+pad  = [16, 16]
+
+[[block]]
+id    = "seq"
+at    = [0, 1.2]
+kind  = "testbench"
+title = "sequences"
+text  = ["lane stimulus (tile),", "load, reset, commands"]
+
+[[block]]
+id    = "ctrl"
+at    = [1.2, 1.2]
+kind  = "testbench"
+title = "controller"
+text  = ["a CPU's stand-in:", "work into commands"]
+
+[[block]]
+id    = "agents"
+at    = [2.4, 1.2]
+kind  = "testbench"
+title = "command, result"
+text  = ["agents (hostlink)"]
+
+[[block]]
+id    = "dut"
+at    = [3.6, 1.2]
+size  = [1, 1.2]
+kind  = "logic"
+title = "system"
+text  = ["hostlink and", "cluster"]
+
+[[block]]
+id    = "mon"
+at    = [3.6, 2.7]
+kind  = "testbench"
+title = "boundary monitors"
+text  = ["hostlink's and", "the system's"]
+
+[[block]]
+id    = "ref"
+at    = [1.2, 2.7]
+kind  = "external"
+title = "ref_lanes"
+text  = ["64 copies of the", "design's RTL"]
+
+[[block]]
+id    = "sb"
+at    = [0, 2.7]
+kind  = "check"
+title = "scoreboard"
+text  = ["rows (tile's) and", "link results"]
+
+[[block]]
+id    = "cov"
+at    = [2.4, 2.7]
+kind  = "check"
+title = "coverage"
+text  = ["toggles, pairs,", "resets, ratios"]
+
+[[block]]
+id    = "sva"
+at    = [3.6, 0]
+kind  = "check"
+title = "SVA"
+text  = ["system, hostlink,", "cluster, tile"]
+
+[[arrow]]
+from  = "seq"
+to    = "ctrl"
+
+[[arrow]]
+from  = "ctrl"
+to    = "agents"
+both  = true
+
+[[arrow]]
+from  = "agents"
+to    = "dut"
+kind  = "host"
+both  = true
+
+[[arrow]]
+from  = "ctrl.s"
+to    = "ref.n"
+label = "same inputs"
+
+[[arrow]]
+from  = "ref"
+to    = "sb"
+
+[[arrow]]
+from  = "ctrl.w@0.85"
+to    = "sb.n@0.8"
+via   = ["y=2.35"]
+
+[[arrow]]
+from  = "dut.s"
+to    = "mon.n"
+kind  = "host"
+
+[[arrow]]
+from  = "mon"
+to    = "cov"
+
+[[arrow]]
+from  = "sva.s"
+to    = "dut.n"
+kind  = "control"
+label = "bound in"

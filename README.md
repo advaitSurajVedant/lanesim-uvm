@@ -39,6 +39,7 @@ one per row copied between tiles.
 | [tile](tile/README.md) | Runs a program on 64 lanes | RTL and UVM testbench. Synthesized, placed and routed (estimate) |
 | [cluster](cluster/README.md) | Several tiles running one design, and the exchange that copies rows between them | RTL and UVM testbench. Synthesized without the tiles, placed and routed with 2 tiles (estimate) |
 | [hostlink](hostlink/README.md) | Lets a host on its own clock queue work for the cluster | RTL and UVM testbench against a cluster model. Synthesized, placed and routed (estimate) |
+| [system](system/README.md) | The hostlink and the cluster wired together: a host on its own clock runs a compiled design | Specification |
 
 Each part's page says exactly what goes into it and what comes out.
 

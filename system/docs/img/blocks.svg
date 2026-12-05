@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1054 331" width="1054" height="331" font-family="Helvetica, Arial, sans-serif">
+<defs>
+<marker id="head-data" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#343a40"/></marker>
+<marker id="head-control" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#868e96"/></marker>
+<marker id="head-forward" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d9480f"/></marker>
+<marker id="head-write" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b8a3e"/></marker>
+<marker id="head-host" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1864ab"/></marker>
+</defs>
+<rect width="1054" height="331" fill="#ffffff"/>
+<rect x="26.0" y="22.0" width="332.1" height="263.0" rx="8" fill="#e5dbff" fill-opacity="0.35" stroke="#5f3dc4" stroke-dasharray="2 3"/>
+<text x="36.0" y="39.0" font-size="12" text-anchor="start" font-weight="bold" fill="#5f3dc4">host clock</text>
+<rect x="370.1" y="22.0" width="657.6" height="263.0" rx="8" fill="#f8f9fa" fill-opacity="0.35" stroke="#868e96" stroke-dasharray="2 3"/>
+<text x="380.1" y="39.0" font-size="12" text-anchor="start" font-weight="bold" fill="#868e96">cluster clock</text>
+<rect x="574.7" y="52.0" width="434.4" height="223.0" rx="8" fill="#ffffff" fill-opacity="0.35" stroke="#343a40" stroke-dasharray="2 3"/>
+<text x="584.7" y="69.0" font-size="12" text-anchor="start" font-weight="bold" fill="#343a40">cluster</text>
+<rect x="54.6" y="122.0" width="135.4" height="68.0" rx="5" fill="#f8f9fa" stroke="#868e96" stroke-width="1.4"/>
+<text x="122.3" y="154.0" font-size="13" text-anchor="middle" font-weight="bold" fill="#212529">host</text>
+<text x="122.3" y="170.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">or controller</text>
+<rect x="287.1" y="122.0" width="154.0" height="68.0" rx="5" fill="#ffffff" stroke="#343a40" stroke-width="1.4"/>
+<text x="364.1" y="147.0" font-size="13" text-anchor="middle" font-weight="bold" fill="#212529">hostlink</text>
+<text x="364.1" y="163.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">FIFOs across</text>
+<text x="364.1" y="177.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">the clocks</text>
+<rect x="398.7" y="232.0" width="135.4" height="28.0" rx="5" fill="#e9ecef" stroke="#495057" stroke-width="1.4"/>
+<text x="466.4" y="251.0" font-size="13" text-anchor="middle" font-weight="bold" fill="#212529">hostlink_reset</text>
+<rect x="603.3" y="92.0" width="154.0" height="48.0" rx="5" fill="#ffffff" stroke="#343a40" stroke-width="1.4"/>
+<text x="680.3" y="121.0" font-size="13" text-anchor="middle" font-weight="bold" fill="#212529">tile 0</text>
+<rect x="826.5" y="92.0" width="154.0" height="48.0" rx="5" fill="#ffffff" stroke="#343a40" stroke-width="1.4"/>
+<text x="903.5" y="114.0" font-size="13" text-anchor="middle" font-weight="bold" fill="#212529">tile 1</text>
+<text x="903.5" y="130.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">... TILES</text>
+<rect x="603.3" y="197.0" width="377.2" height="48.0" rx="5" fill="#e9ecef" stroke="#495057" stroke-width="1.4"/>
+<text x="791.9" y="219.0" font-size="13" text-anchor="middle" font-weight="bold" fill="#212529">exchange</text>
+<text x="791.9" y="235.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">copies rows between tiles</text>
+<path d="M190.0,156.0 L287.1,156.0" fill="none" stroke="#1864ab" stroke-width="1.6" marker-start="url(#head-host)" marker-end="url(#head-host)"/>
+<text x="238.6" y="136.0" font-size="11" text-anchor="middle" font-weight="normal" fill="#1864ab" paint-order="stroke" stroke="#fff" stroke-width="4">commands,</text>
+<text x="238.6" y="149.0" font-size="11" text-anchor="middle" font-weight="normal" fill="#1864ab" paint-order="stroke" stroke="#fff" stroke-width="4">results</text>
+<path d="M441.1,130.1 L574.7,130.1" fill="none" stroke="#1864ab" stroke-width="1.6" marker-start="url(#head-host)" marker-end="url(#head-host)"/>
+<text x="507.9" y="110.1" font-size="11" text-anchor="middle" font-weight="normal" fill="#1864ab" paint-order="stroke" stroke="#fff" stroke-width="4">load, rows, start;</text>
+<text x="507.9" y="123.1" font-size="11" text-anchor="middle" font-weight="normal" fill="#1864ab" paint-order="stroke" stroke="#fff" stroke-width="4">busy, done</text>
+<path d="M534.1,241.5 L574.7,241.5" fill="none" stroke="#868e96" stroke-width="1.6" stroke-dasharray="2 3" marker-end="url(#head-control)"/>
+<text x="554.4" y="234.5" font-size="11" text-anchor="middle" font-weight="normal" fill="#868e96" paint-order="stroke" stroke="#fff" stroke-width="4">rst_n</text>
+<rect x="26" y="307.0" width="14" height="12" rx="2" fill="#f8f9fa" stroke="#868e96"/>
+<text x="46.0" y="317.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">outside this part</text>
+<rect x="160.9" y="307.0" width="14" height="12" rx="2" fill="#ffffff" stroke="#343a40"/>
+<text x="180.9" y="317.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">logic (RTL)</text>
+<rect x="261.6" y="307.0" width="14" height="12" rx="2" fill="#e9ecef" stroke="#495057"/>
+<text x="281.6" y="317.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">control and status</text>
+<path d="M402.20000000000005,313.0 L424.20000000000005,313.0" stroke="#1864ab" stroke-width="1.6" marker-end="url(#head-host)"/>
+<text x="430.2" y="317.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">host port</text>
+<path d="M499.50000000000006,313.0 L521.5,313.0" stroke="#868e96" stroke-width="1.6" stroke-dasharray="2 3" marker-end="url(#head-control)"/>
+<text x="527.5" y="317.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">control</text>
+</svg>
