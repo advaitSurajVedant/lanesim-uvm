@@ -226,8 +226,11 @@ make help                 # every target
 
 - The flip-flops a removed path saves go to the check, which keeps the source rows of RD2 and OP
   for its compares. Only `MIN_DIST` = 6 has no compare there.
-- Worst case, an estimate: a design that is a single chain of LUTs with nothing to interleave
-  needs up to `MIN_DIST` slots per LUT, so `MIN_DIST` times its length at `MIN_DIST` = 1.
+- `MIN_DIST` = 5 saves nothing over 4 (1,380 against 1,378 LUTs). The mux in RD2 then has 2
+  inputs, not 3, and both fit one 6-input LUT per bit.
+- Worst case, an estimate: a design that is one chain of LUTs has nothing to put between a write
+  and its read. Each LUT then needs `MIN_DIST` slots, so the program is up to `MIN_DIST` times as
+  long as with `MIN_DIST` = 1.
 - LUTs saved do not add tiles on an ECP5-85. A tile uses 13 of its 208 block RAMs (`make fmax`
   cell counts), so 16 tiles fit by block RAM. By logic, 3,028 of 83,640 LUT4 cells, 27 would fit.
 
