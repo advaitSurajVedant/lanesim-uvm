@@ -202,7 +202,7 @@ make help                 # every target
 
 - **Clock speed is an estimate.** The tile is placed and routed by an open tool (nextpnr), not by the vendor's, and has not run on a board.
 - **One design per tile.** 1,024 rows and 1,024 instructions. A larger design needs the [cluster](../cluster/README.md).
-- **Host I/O is one row per clock**, between runs. Through the [hostlink](../hostlink/README.md) on a cluster of 2 tiles the host I/O costs 22 clocks per simulated cycle of the accumulator, not 39 (`make perf` in [system](../system/README.md#numbers), 2026-12-05).
+- **Host I/O is one row per clock**, between runs. Through the [hostlink](../hostlink/README.md) on a cluster of 2 tiles the host I/O costs 22 clocks per simulated cycle of the accumulator, not 39 (`make perf` at the [top level](../rtl/README.md#numbers), 2026-12-05).
 
 ## Decisions
 

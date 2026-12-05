@@ -2,10 +2,13 @@
 
 **The hostlink and the cluster wired together: a host on its own clock runs a compiled design on the tiles.**
 
+This is the top-level RTL, not a part. Each part is tested on its own in its folder; the parts
+are tested together in the top-level `uvm/`.
+
 **State: RTL and a UVM testbench in which a controller runs the accumulator design through the
 hostlink on the real cluster, compared with the design's own RTL. Placed and routed by an open
 tool as an estimate; not run on a board.** What is tested, and how, is in
-[uvm/README.md](uvm/README.md).
+[uvm/README.md](../uvm/README.md).
 
 ## Why
 
@@ -13,11 +16,11 @@ The [hostlink](../hostlink/README.md) was verified against a model of the cluste
 [cluster](../cluster/README.md) with a host on its own ports. Neither showed that the two work
 together on a real design, or what the host I/O costs then. Driven directly, the cluster spends
 39 clocks per simulated cycle on host I/O for the accumulator split over 2 tiles (`make perf
-SPLIT=2` in `../cluster`). Through the hostlink it spends 22 ([Numbers](#numbers)).
+SPLIT=2` in `cluster/`). Through the hostlink it spends 22 ([Numbers](#numbers)).
 
 ## Interface
 
-![The system: a host, the hostlink, the cluster](docs/img/blocks.svg)
+![The system: a host, the hostlink, the cluster](../docs/img/system_blocks.svg)
 
 | Signal | Direction | Bits | Meaning |
 |---|---|---:|---|
@@ -29,7 +32,7 @@ SPLIT=2` in `../cluster`). Through the hostlink it spends 22 ([Numbers](#numbers
 | `rsp_valid`, `rsp_ready` | out, in | 1, 1 | A result is taken on a `host_clk` edge where both are high |
 | `rsp` | out | 64 | The result: a row for a `READ`, `{31'b0, error, cycles}` for a `RUN` |
 
-Everything else is the hostlink's and the cluster's. This part owns only the wiring.
+Everything else is the hostlink's and the cluster's. The top level owns only the wiring.
 
 | Parameter | Default | Meaning |
 |---|---:|---|
@@ -73,7 +76,7 @@ The testbench then runs 2 simulated cycles with the design's own reset input hig
 
 ## Numbers
 
-Measured on 2026-12-05, `DEPTH` = 16, no planted bug. The design is the tile's accumulator,
+Measured on 2026-12-05, `DEPTH` = 16, no planted bug. `make` commands run in the main directory. The design is the tile's accumulator,
 `acc_checked`, split over 2 tiles (`acc2`) and 3 tiles (`acc3`) by the compiler. Per simulated
 cycle the host sends 12 `WRITE`s, one `RUN` of 1 and 8 `READ`s on `acc2`.
 
@@ -82,19 +85,19 @@ cycle the host sends 12 `WRITE`s, one `RUN` of 1 and 8 `READ`s on `acc2`.
 | Cluster clocks per simulated cycle, `acc2`, `RUN` of 1, host clock = cluster clock (10 ns) | 75.0: 53.0 running, 22.0 host I/O | `make perf` |
 | Same, host clock 3x slower (30 ns) | 78.0: 53.0 running, 25.0 host I/O | `make perf` |
 | Same, `acc3`, host clock 10 ns and 30 ns | 83.0 (61.0 + 22.0) and 87.0 (61.0 + 26.0) | `make perf` |
-| The cluster driven directly, for comparison | `acc2` 92 (53 + 39), `acc3` 100 (61 + 39) | `make perf` in `../cluster` |
+| The cluster driven directly, for comparison | `acc2` 92 (53 + 39), `acc3` 100 (61 + 39) | `make perf` in `cluster/` |
 | Cluster clocks per simulated cycle inside one `RUN` of 100, inputs held | `acc2` 53.99, `acc3` 61.99, at both host clocks | `make perf` |
 | Clock speed `cluster_clk`, 2 tiles, placed and routed (estimate) | 149.2 to 150.7 MHz | `make fmax`, 2 seeds |
 | Clock speed `host_clk`, same (estimate) | 210.3 to 218.0 MHz | `make fmax`, 2 seeds |
 | Slowest path (`cluster_clk`), seed 1 | 6.70 ns: a bank block RAM output of tile 1 into its read register in `tile_read` | `make fmax` |
 | Cells, 2 tiles | 6,629 LUT4, 4,764 flip-flops, 28 block RAMs (DP16KD), 56 LUT RAMs | `make fmax` (Yosys `synth_ecp5`) |
-| Time per simulated cycle at 149.2 MHz (estimate) | `acc2`: 503 ns with a `RUN` of 1, 362 ns inside a `RUN` of 100. `acc3`: 556 ns and 415 ns. The cluster driven directly at its own 157.3 MHz: `acc2` 92 clocks = 585 ns, `acc3` 100 clocks = 636 ns | `make perf` x `make fmax`; the direct numbers from `../cluster` |
+| Time per simulated cycle at 149.2 MHz (estimate) | `acc2`: 503 ns with a `RUN` of 1, 362 ns inside a `RUN` of 100. `acc3`: 556 ns and 415 ns. The cluster driven directly at its own 157.3 MHz: `acc2` 92 clocks = 585 ns, `acc3` 100 clocks = 636 ns | `make perf` x `make fmax`; the direct numbers from `cluster/` |
 | Simulation speed of the testbench | About 11,000 to 16,000 cluster clocks per second | `make regress` logs |
 
 The clock speed comes from nextpnr for a Lattice ECP5-85 (speed grade 8) with no I/O pads, so
 paths to and from the ports are not counted. It is the tool's estimate, not a measurement on a
 board. The `acc3` times use the clock speed of 2 tiles; 3 tiles were not placed and routed. The
-direct times use the lower of the cluster's 2 seeds (`make fmax` in `../cluster`).
+direct times use the lower of the cluster's 2 seeds (`make fmax` in `cluster/`).
 
 The 22 clocks of host I/O on `acc2`: 12 `WRITE`s and 8 `READ`s go out one per clock, and
 `done`, the executor leaving its `RUN` state and `start` take one each. Driven directly, the
@@ -104,14 +107,16 @@ slower costs 3 to 4 clocks more: its commands arrive one per 3 cluster clocks, s
 are not yet queued when the run ends. Inside one `RUN` of 100 only 1 clock per cycle is not running: the clock after `done`.
 
 The system's `cluster_clk` (149 to 151 MHz) is below the cluster alone (157 to 160 MHz, `make
-fmax` in `../cluster`) and the hostlink alone (177 to 190 MHz). The slowest path is inside a
+fmax` in `cluster/`) and the hostlink alone (177 to 190 MHz). The slowest path is inside a
 tile. A likely cause, not measured: the hostlink's logic in the same device leaves the tiles'
 paths routed farther.
 
 ## Run it
 
+From the main directory of the repository:
+
 ```bash
-../tools/setup_tools.sh   # once: Yosys, Verilator, UVM into ~/tools
+tools/setup_tools.sh      # once: Yosys, Verilator, UVM into ~/tools
 make lint                 # Verilator lint with 1, 2, 3 and 16 tiles, and with each planted bug
 make regress              # UVM: every test on acc2 and acc3
 make mutants              # planted wiring bugs, one build each: every one must be caught
@@ -129,17 +134,17 @@ make help                 # every target
 - **Clock speed is an estimate.** Placed and routed by an open tool, not run on a board.
 - **64 lanes only.** A hostlink result is one 64-bit row.
 - **Toggle coverage leaves out `cycles[31:14]`.** Reaching bit 31 takes 2^31 simulated cycles,
-  about 100 days of simulation (estimate). See [uvm/README.md](uvm/README.md#coverage-model-systemenvsystem_coveragesv).
+  about 100 days of simulation (estimate). See [uvm/README.md](../uvm/README.md#coverage-model-systemenvsystem_coveragesv).
 
 ## Decisions
 
 | Decision | Choice | Why |
 |---|---|---|
-| What this part adds | Wires only, plus one `hostlink_reset` | Both parts are verified. Any logic here would need its own tests |
+| What the top level adds | Wires only, plus one `hostlink_reset` | Both parts are verified. Any logic here would need its own tests |
 | The cluster's reset | A third `hostlink_reset`, on `cluster_clk` | The cluster's reset is asynchronous. Released between two edges, its flip-flops could leave reset in different clocks |
 | `ROW_LAT` | From `cluster_pkg::HOST_RD_LAT` | One number in one place |
 | What decides pass or fail | The design's own RTL, 64 lanes, as on the tile and the cluster; plus a prediction of every link result | The system is right when the design runs right. The link checks catch what the design rows do not show, such as `cycles` |
-| The controller | A UVM driver that runs the hostlink's command sequences | The design-level sequences of the tile run unchanged. See [uvm/README.md](uvm/README.md) |
+| The controller | A UVM driver that runs the hostlink's command sequences | The design-level sequences of the tile run unchanged. See [uvm/README.md](../uvm/README.md) |
 | Planted bugs | Wiring only: a tile number, a load kind, `done` | The parts' own bugs are planted in their own testbenches. Here only the connection is new |
 
 ## Stages
