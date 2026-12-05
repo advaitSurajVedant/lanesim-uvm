@@ -13,6 +13,7 @@ class isa_error_vseq extends isa_vseq_base;
     p = small_prog("bank_rule_broken");
     p.lut(16'h6996, in_row(0), in_row(1), in_row(2), in_row(3), comb(0, 0));
     p.lut(16'h6996, in_row(0), in_row(2), in_row(2), in_row(3), comb(3, 7));   // src1 in bank 2
+    if (MIN_DIST > 2) p.nop(MIN_DIST - 2);                                      // a legal read
     p.lut(16'haaaa, comb(0, 0), zero(1), zero(2), zero(3), comb(1, 0));
     p.edge_();
     p.make_map();
@@ -28,6 +29,7 @@ class isa_error_vseq extends isa_vseq_base;
     bad    = mk_op(OP_NOP);
     bad.op = op_e'(4'h7);
     p.words.push_back(bad);
+    if (MIN_DIST > 2) p.nop(MIN_DIST - 2);
     p.lut(16'haaaa, comb(0, 0), zero(1), zero(2), zero(3), ff(0, 1));
     p.edge_();
     p.make_map();

@@ -71,11 +71,16 @@ perf: ## tile clocks per simulated cycle of DESIGN, measured by the UVM driver (
 	@$(MAKE) --no-print-directory sim TEST=$(firstword $(filter %random_test,$(TESTS)) $(TESTS))
 
 # ---- Instruction-level UVM: the tile against the instruction-set model -------------------------
-ISA_BIN   := build/isa/uvm/Vtb_isa_top
+# MIN_DIST=n builds the tile, the model, the programs and the coverage for that MIN_DIST (1 to 6),
+# in build/isa_md<n>/. Empty: the tile's default (tile_pkg), in build/isa/.
+MIN_DIST  ?=
+ISA_DIR   := build/isa$(if $(MIN_DIST),_md$(MIN_DIST))
+ISA_DEFS  := $(if $(MIN_DIST),+define+TILE_MIN_DIST=$(MIN_DIST))
+ISA_BIN   := $(ISA_DIR)/uvm/Vtb_isa_top
 ISA_SRCS  := $(RTL) uvm/tile_if.sv uvm/sva/tile_sva.sv uvm/isa/isa_gen_pkg.sv uvm/isa/isa_uvm_pkg.sv \
              uvm/isa/isa_tests_pkg.sv uvm/isa/tb_isa_top.sv
 ISA_TESTS := isa_smoke_test isa_bypass_test isa_short_test isa_random_test isa_hazard_test \
-             isa_ff_test isa_host_test isa_port_test isa_error_test isa_closure_test
+             isa_ff_test isa_host_test isa_port_test isa_dist_test isa_error_test isa_closure_test
 ISA_TEST  ?= isa_bypass_test
 
 define isa_build   # $(1) = output directory, $(2) = extra defines
@@ -92,13 +97,13 @@ endef
 isa-build: $(ISA_BIN) ## build the instruction-level UVM testbench
 
 $(ISA_BIN): $(ISA_SRCS) $(shell find uvm/isa -name "*.sv")
-	$(call isa_build,build/isa/uvm,)
+	$(call isa_build,$(ISA_DIR)/uvm,$(ISA_DEFS))
 
 isa-sim: $(ISA_BIN) ## run one instruction-level test: make isa-sim ISA_TEST=isa_hazard_test SEED=3
-	@$(PYTHON) ../tools/regress.py --bin $(ISA_BIN) --logs build/isa/logs --seed $(SEED) $(ISA_TEST)
+	@$(PYTHON) ../tools/regress.py --bin $(ISA_BIN) --logs $(ISA_DIR)/logs --seed $(SEED) $(ISA_TEST)
 
-isa-regress: $(ISA_BIN) ## run every instruction-level test
-	@$(PYTHON) ../tools/regress.py --bin $(ISA_BIN) --logs build/isa/logs --seed $(SEED) $(ISA_TESTS)
+isa-regress: $(ISA_BIN) ## run every instruction-level test (MIN_DIST=n: a tile built with n)
+	@$(PYTHON) ../tools/regress.py --bin $(ISA_BIN) --logs $(ISA_DIR)/logs --seed $(SEED) $(ISA_TESTS)
 
 # Planted bugs. Each mutant is the tile built with one forwarding path switched off (bit d-1
 # forwards results d slots old, d = 1..5), then all of them off. The bypass and hazard tests must

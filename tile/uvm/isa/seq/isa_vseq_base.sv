@@ -41,6 +41,13 @@ class isa_vseq_base extends uvm_sequence;
     if (fields.size() > 0) send(it);
   endtask
 
+  // Reset the tile: error, bank and cycles go back to 0 (the model follows from the monitor).
+  task reset();
+    host_item it = host_item::type_id::create("reset");
+    it.kind = H_RESET;
+    send(it);
+  endtask
+
   // Load a program, then n_runs times: new random inputs, run, read back every row it uses.
   task run_prog(isa_prog p, int unsigned n_runs);
     `uvm_info("PROG", p.summary(), UVM_MEDIUM)
@@ -52,5 +59,14 @@ class isa_vseq_base extends uvm_sequence;
       run();
       read(p.check_fields);
     end
+  endtask
+
+  // A program with reads closer than MIN_DIST sets error, which stays set until reset. So it
+  // runs between two resets: its error is seen on its own and the next program starts clean.
+  task run_prog_flagged(isa_prog p, int unsigned n_runs);
+    bit close = close_reads(p.words) != 0;
+    if (close) reset();
+    run_prog(p, n_runs);
+    if (close) reset();
   endtask
 endclass

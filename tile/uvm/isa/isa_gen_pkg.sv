@@ -1,9 +1,12 @@
 // isa_gen_pkg: random and hand-written tile programs for the instruction-level tests.
 //
 // A compiled design only exercises the patterns its compiler happens to produce. The programs
-// here are made to hit what the tile has to get right: reads 1 to 7 slots after a write, from
-// every source slot, flip-flop pairs on both banks, NOPs in between, rows written twice, programs
-// with no EDGE, unknown opcodes.
+// here are made to hit what the tile has to get right: reads MIN_DIST to 7 slots after a write,
+// from every source slot, flip-flop pairs on both banks, NOPs in between, rows written twice,
+// programs with no EDGE, unknown opcodes, and (knob p_close) reads closer than MIN_DIST.
+//
+// MIN_DIST is the tile's: build with +define+TILE_MIN_DIST=n to test a tile built with n. A
+// program is legal when every read comes at least MIN_DIST slots after the write it needs.
 //
 // The row map of a generated program mirrors what the compiler produces:
 //
@@ -16,10 +19,15 @@
 // (addr[2:1] == k). tile/README.md defines the rule.
 //
 // Everything is plain SystemVerilog (no UVM), so any testbench can use it; the UVM sequences do.
+`ifndef TILE_MIN_DIST
+  `define TILE_MIN_DIST tile_pkg::DEFAULT_MIN_DIST
+`endif
+
 package isa_gen_pkg;
   import tile_pkg::*;
 
-  localparam int LANES = DEFAULT_LANES;
+  localparam int LANES    = DEFAULT_LANES;
+  localparam int MIN_DIST = `TILE_MIN_DIST;     // the tile's MIN_DIST
   typedef logic [LANES-1:0] row_val_t;
 
   function automatic row_t fld(int addr, bit nb = 1'b0);
@@ -67,6 +75,7 @@ package isa_gen_pkg;
     rand int unsigned ff_base;      // first flip-flop row
     rand int unsigned n_ff;         // flip-flop pairs
     rand int unsigned n_in;         // input rows
+    int unsigned      p_close = 0;  // % of sources that read a result fewer than MIN_DIST slots old
 
     constraint c_size   { n_slots inside {[1:120]};
                           n_slots dist { [1:8] :/ 2, [9:60] :/ 6, [61:120] :/ 2 }; }
@@ -168,20 +177,43 @@ package isa_gen_pkg;
       return fld($urandom_range(comb_lo(), comb_hi()));
     endfunction
 
+    // A row the next LUT may read in slot k: r itself, or a constant of bank k if a LUT wrote r
+    // fewer than MIN_DIST slots ago.
+    function row_t legal(row_t r, int k);
+      for (int i = int'(words.size()) - 1; i >= 0 && i > int'(words.size()) - MIN_DIST; i--)
+        if (words[i].op == OP_LUT && words[i].dst == r) return fld(2 * k + $urandom_range(0, 1));
+      return r;
+    endfunction
+
     // A source for slot k that reads the result written d slots ago, if that slot is a LUT that
-    // wrote a row in bank k. d is 1-7, weighted towards the short distances.
+    // wrote a row in bank k. d is MIN_DIST to 7, weighted towards the short distances.
     function row_t recent_src(int k = 0);
       repeat (6) begin
         int unsigned d;
         int          at;
-        d = $urandom_range(1, 18);
-        d = (d <= 3) ? 1 : (d <= 6) ? 2 : (d <= 9) ? 3 : (d <= 12) ? 4 : (d <= 15) ? 5 :
-            (d <= 17) ? 6 : 7;
+        do begin
+          d = $urandom_range(1, 18);
+          d = (d <= 3) ? 1 : (d <= 6) ? 2 : (d <= 9) ? 3 : (d <= 12) ? 4 : (d <= 15) ? 5 :
+              (d <= 17) ? 6 : 7;
+        end while (d < MIN_DIST);
         at = int'(words.size()) - int'(d);
         if (at >= 0 && words[at].op == OP_LUT && bank_of(words[at].dst) == k)
-          return words[at].dst;
+          return legal(words[at].dst, k);
       end
-      return rand_src(k);
+      return legal(rand_src(k), k);
+    endfunction
+
+    // A source for slot k that reads the result written 1 to MIN_DIST - 1 slots ago: a read the
+    // tile must flag. Falls back to a legal source if no such LUT wrote a row in bank k.
+    function row_t close_src(int k = 0);
+      if (MIN_DIST > 1)
+        repeat (6) begin
+          int unsigned d = $urandom_range(1, MIN_DIST - 1);
+          int          at = int'(words.size()) - int'(d);
+          if (at >= 0 && words[at].op == OP_LUT && bank_of(words[at].dst) == k)
+            return words[at].dst;
+        end
+      return legal(rand_src(k), k);
     endfunction
 
     // Build a random program from the knobs.
@@ -193,7 +225,9 @@ package isa_gen_pkg;
         end else begin
           row_t src [4];
           for (int k = 0; k < 4; k++)
-            src[k] = ($urandom_range(1, 100) <= p_hazard) ? recent_src(k) : rand_src(k);
+            if ($urandom_range(1, 100) <= p_close)       src[k] = close_src(k);
+            else if ($urandom_range(1, 100) <= p_hazard) src[k] = recent_src(k);
+            else                                         src[k] = legal(rand_src(k), k);
           lut(rand_tt(), src[0], src[1], src[2], src[3], rand_dst());
         end
       end
@@ -216,14 +250,14 @@ package isa_gen_pkg;
         if (words[i].op == OP_LUT) luts++;
         if (words[i].op == OP_NOP) nops++;
       end
-      return $sformatf("%s: %0d words (%0d LUT, %0d NOP, %s), ff_base %0d, %0d ff pairs, %0d inputs, hazard %0d%%",
+      return $sformatf("%s: %0d words (%0d LUT, %0d NOP, %s), ff_base %0d, %0d ff pairs, %0d inputs, hazard %0d%%, close %0d%%",
                        name, words.size(), luts, nops, ending,
-                       ff_base, n_ff, n_in, p_hazard);
+                       ff_base, n_ff, n_in, p_hazard, p_close);
     endfunction
   endclass
 
   // ==========================================================================================
-  // Read-after-write distances: what forwarding has to cover in a program
+  // Read-after-write distances: what forwarding and the tile's check have to cover
   // ==========================================================================================
   // For each source of each LUT, the distance in slots back to the latest LUT before it that
   // wrote the same logical field (0 = none in this run). Same logical field = same physical row
@@ -246,6 +280,15 @@ package isa_gen_pkg;
       end
       raw.push_back(d4);
     end
+  endfunction
+
+  // Sources that read a result fewer than MIN_DIST slots old: reads the tile must flag.
+  function automatic int unsigned close_reads(const ref instr_t words[$]);
+    raw4_t       raw[$];
+    int unsigned n = 0;
+    raw_distances(words, raw);
+    foreach (raw[j]) for (int k = 0; k < 4; k++) if (raw[j][k] != 0 && raw[j][k] < MIN_DIST) n++;
+    return n;
   endfunction
 
 endpackage

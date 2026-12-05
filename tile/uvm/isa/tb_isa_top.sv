@@ -3,7 +3,9 @@
 //   make isa-sim ISA_TEST=isa_bypass_test         make isa-regress
 //
 // The tile's host port is a tile_if, driven and watched by one agent. Build with
-// +define+TILE_BUGS=4'b.... to plant bugs (tile_pkg, `make mutants`): the tests must then fail.
+// +define+TILE_MIN_DIST=n (1 to 6) for a tile with that MIN_DIST: the model, the programs and the
+// coverage follow it (isa_gen_pkg::MIN_DIST). Build with +define+TILE_BUGS=4'b.... to plant bugs
+// (tile_pkg, `make mutants`): the tests must then fail.
 `ifndef TILE_BUGS
   `define TILE_BUGS '0
 `endif
@@ -26,7 +28,7 @@ module tb_isa_top;
     t.rst_n = 1'b1;
   end
 
-  tile #(.BUGS(`TILE_BUGS)) dut (
+  tile #(.MIN_DIST(isa_gen_pkg::MIN_DIST), .BUGS(`TILE_BUGS)) dut (
     .clk, .rst_n(t.rst_n), .cfg_ff_base(t.ff_base),
     .prog_we(t.prog_we), .prog_addr(t.prog_addr), .prog_wdata(t.prog_wdata),
     .row_we(t.row_we), .row_re(t.row_re), .row_addr(t.row_addr), .row_wdata(t.row_wdata),
