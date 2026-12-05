@@ -43,7 +43,7 @@ ROWS_SRCS  := $(RTL) ../tile/uvm/sva/tile_sva.sv uvm/sva/cluster_sva.sv uvm/clus
               uvm/rows/tb_rows_top.sv
 ROWS_DEPS  := $(ROWS_SRCS) $(shell find uvm/rows -name "*.sv") ../tile/uvm/isa/env/isa_model.sv
 ROWS_TESTS := rows_smoke_test rows_random_test rows_host_test rows_length_test rows_xchg_test \
-              rows_stall_test rows_error_test rows_closure_test
+              rows_stall_test rows_error_test rows_missing_test rows_closure_test
 TEST       ?= rows_smoke_test
 
 define rows_build   # $(1) = output directory, $(2) = extra defines

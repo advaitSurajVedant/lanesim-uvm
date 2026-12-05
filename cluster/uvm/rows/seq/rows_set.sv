@@ -64,14 +64,15 @@ class rows_set;
       if (add($urandom_range(0, TILES - 1), $urandom_range(0, TILES - 1))) i++;
   endfunction
 
-  // n entries between tiles a and b that turn round after 1 to 4 entries in one direction: every
-  // turn makes the next read wait for writes still on their way to its tile.
+  // n entries between tiles a and b that turn round after 1 to XCHG_LAG + 1 entries in one
+  // direction: every turn makes the next read wait for writes still on their way to its tile,
+  // up to XCHG_LAG clocks.
   function void alternating_table(int unsigned n, int a, int b);
     int dir = 0;
     entries.delete();
     make_pools();
     while (entries.size() < n) begin
-      int unsigned run = $urandom_range(1, 4);
+      int unsigned run = $urandom_range(1, XCHG_LAG + 1);
       repeat (run) if (!add(dir ? b : a, dir ? a : b)) return;
       dir = !dir;
     end
