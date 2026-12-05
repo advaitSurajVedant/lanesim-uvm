@@ -5,7 +5,7 @@ binary as an argument). A script that knows one part's details stays in that par
 
 | Tool | What it does | Input | Output |
 |---|---|---|---|
-| `setup_tools.sh` | Installs Yosys, Verilator (OSS CAD Suite) and the UVM 2017-1.0 sources into `~/tools`. No sudo. | nothing | `~/tools/` |
+| `setup_tools.sh` | Installs Yosys, Verilator (OSS CAD Suite) and the UVM 2017-1.0 sources into `~/tools`. No sudo. Says how to install `riscv64-unknown-elf-gcc`, which only the cpu's tests need | nothing | `~/tools/` |
 | `regress.py` | Runs UVM tests on a built testbench and prints one line per test: pass or fail, mismatches, assertion errors, coverage. | simulator binary, test names | table on stdout, one log per test |
 | `synth.sh` | Synthesizes one module for an AMD 7-series FPGA with Yosys and counts LUTs, flip-flops and block RAMs. No timing. | top module, `.f` file list | one line on stdout, `<top>_stat.txt` |
 | `fmax.sh` | Places and routes one module for a Lattice ECP5-85 FPGA with nextpnr and prints its clock speed per clock and seed, its slowest path and its cell counts. No I/O pads, so paths to and from ports are not timed. An estimate. | top module, `.f` file list, optional `read_slang` arguments | a few lines on stdout, `<top>_stat.txt`, one `pnr_s<seed>.log` per seed |

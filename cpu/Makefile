@@ -24,6 +24,65 @@ VLT := rtl/cpu_vendor.vlt
 help: ## list the targets
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-11s %s\n", $$1, $$2}'
 
+# ---- Test programs: C and assembly in uvm/prog, built into hex files for the RAM ----------------
+# riscv64-unknown-elf-gcc builds RV32I code with -march=rv32i -mabi=ilp32. One hex file per
+# program: one 32-bit word per line, the whole 16 KB RAM from address 0.
+RV_PREFIX ?= riscv64-unknown-elf-
+RV_CC     := $(RV_PREFIX)gcc
+RV_FLAGS  := -march=rv32i -mabi=ilp32 -O2 -ffreestanding -nostdlib -nostartfiles -mno-relax \
+  -Wall -Wl,--no-warn-rwx-segments -T uvm/prog/cpu_link.ld
+PROGS     := cpu_smoke
+PROG_HEX  := $(addprefix build/prog/,$(addsuffix .hex,$(PROGS)))
+
+.PHONY: progs
+progs: $(PROG_HEX) ## build the test programs (needs riscv64-unknown-elf-gcc)
+
+build/prog/%.elf: uvm/prog/%.* uvm/prog/cpu_start.S uvm/prog/cpu_link.ld uvm/prog/cpu_prog.h
+	@command -v $(RV_CC) >/dev/null || \
+	  (echo "$(RV_CC) not found: see tools/setup_tools.sh for how to install it"; false)
+	@mkdir -p build/prog
+	$(RV_CC) $(RV_FLAGS) -o $@ uvm/prog/cpu_start.S $(filter uvm/prog/$*.%,$^) -lgcc
+
+.PRECIOUS: build/prog/%.elf
+build/prog/%.hex: build/prog/%.elf
+	$(RV_PREFIX)objcopy -O binary --pad-to=0x4000 --gap-fill=0 $< build/prog/$*.bin
+	od -An -tx4 -v -w4 build/prog/$*.bin > $@
+	$(RV_PREFIX)objdump -d $< > build/prog/$*.dis
+
+# ---- UVM: the cpu with a bus responder and a model of the memory map ---------------------------
+VLT_QUIET := -Wno-fatal -Wno-lint -Wno-style
+UVM_FLAGS := --binary -j $(JOBS) --assert --timing --timescale 1ns/1ps $(VLT_QUIET) -Wno-SYMRSVDWORD \
+  -Wno-ZERODLY -Wno-CONSTRAINTIGN +define+UVM_NO_DPI +define+LANESIM_UVM +incdir+$(UVM_HOME)
+
+UVM_BIN := build/uvm/Vtb_cpu_top
+TB_SRCS := uvm/cpu_if.sv uvm/cpu/cpu_uvm_pkg.sv uvm/cpu/cpu_tests_pkg.sv uvm/cpu/tb_cpu_top.sv
+TESTS   := cpu_smoke_test
+TEST    ?= cpu_smoke_test
+# CORE_OPTS: -G options for the core's timing options in tb_cpu_top, for measurements only
+CORE_OPTS ?=
+
+define uvm_build   # $(1) = output directory, $(2) = extra defines
+	@test -f $(UVM_HOME)/uvm_pkg.sv || \
+	  (echo "UVM sources not found at $(UVM_HOME); run tools/setup_tools.sh or set UVM_HOME"; false)
+	@mkdir -p $(1)
+	@echo "verilator: building the UVM testbench, log in $(1)/build.log"
+	@$(VERILATOR) $(UVM_FLAGS) $(2) $(CORE_OPTS) --top-module tb_cpu_top -Mdir $(1) \
+	  $(UVM_HOME)/uvm_pkg.sv $(RTL) $(TB_SRCS) > $(1)/build.log 2>&1 \
+	  || (grep -m 20 -A3 '%Error' $(1)/build.log; false)
+endef
+
+.PHONY: uvm-build sim regress
+uvm-build: $(UVM_BIN) ## build the UVM testbench
+
+$(UVM_BIN): $(RTL) $(TB_SRCS) $(shell find uvm -name "*.sv")
+	$(call uvm_build,build/uvm,)
+
+sim: $(UVM_BIN) progs ## run one UVM test: make sim TEST=cpu_ext_test SEED=7
+	@$(PYTHON) ../tools/regress.py --bin $(UVM_BIN) --logs build/logs --seed $(SEED) $(TEST)
+
+regress: $(UVM_BIN) progs ## run every UVM test
+	@$(PYTHON) ../tools/regress.py --bin $(UVM_BIN) --logs build/logs --seed $(SEED) $(TESTS)
+
 # ---- Static checks: no simulation --------------------------------------------------------------
 .PHONY: lint
 lint: ## Verilator lint of the RTL (-Wall for the part's own files)

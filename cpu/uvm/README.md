@@ -78,4 +78,4 @@ builds each one and runs two tests on it. Both must catch it with a scoreboard m
 
 | Date | Code | Result |
 |---|---|---|
-| | | Planned. No testbench yet |
+| 2026-12-05 | UVM skeleton: bus responder, both monitors, a scoreboard that counts | `cpu_smoke_test` passed (`make sim`, seed 1): 180 clocks, the run ended in `pass`. No model yet |

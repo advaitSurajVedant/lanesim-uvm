@@ -229,7 +229,7 @@ What the table shows:
 
 - [x] 0. Specification
 - [x] 1. RTL first pass, measurements of the core's options
-- [ ] 2. UVM skeleton, one passing test
+- [x] 2. UVM skeleton, one passing test
 - [ ] 3. Memory-map model and scoreboard
 - [ ] 4. Tests and assertions
 - [ ] 5. Coverage closure, planted bugs caught
