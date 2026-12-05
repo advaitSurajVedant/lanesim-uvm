@@ -114,7 +114,7 @@ bound in. A boundary problem that breaks an inner rule is seen where it happens.
 |---|---|---|
 | Cluster clocks per simulated cycle, `RUN` of 1, and inside one `RUN` of 100. Host clock 10 ns and 30 ns, cluster clock 10 ns. `acc2` and `acc3` | `make perf` (`sys_perf_test`) | `system_perf`: `start` to `done` (running), `start` to the next `start` (per cycle), first `start` to last `done` of the `RUN` of 100 |
 
-Results will go into [../README.md](../README.md#numbers).
+Results are in [../README.md](../README.md#numbers).
 
 ## Run it
 
@@ -146,7 +146,14 @@ bits plus wrong, lost or extra link results.
 
 | Date | Code | Result |
 |---|---|---|
-| | | Not run yet |
+| 2026-12-05 | First RTL and testbench | 9 of 9 tests passed on `acc2` and `acc3` (`make regress`, seeds 1 and 2, clean build), 0 mismatches, 0 assertion errors. `sys_closure_test` at 100% on both. 3 of 3 planted wiring bugs caught by all 3 tests (`make mutants`). `make lint` clean. Measurements: [../README.md](../README.md#numbers) |
+
+The hostlink's cluster monitor cleared its `READ`s in flight only on a clock edge with `rst_n`
+low. A pulse of half a cluster clock falls between two edges. It still resets the real cluster
+(the reset is asynchronous), so the monitor expected answers that never came: 15 errors in
+`sys_reset_test`. It now also clears after any fall of `rst_n`, as the hostlink's cluster model
+already did. The hostlink's own tests use such short pulses only with the cluster on its own
+reset, so their results do not change.
 
 Not run: a real soft CPU as the controller; timing of the paths between the two clocks (no
 constraints written).

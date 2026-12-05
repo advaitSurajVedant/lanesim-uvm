@@ -2,7 +2,9 @@
 
 **The hostlink and the cluster wired together: a host on its own clock runs a compiled design on the tiles.**
 
-**State: RTL and a UVM testbench: tests, assertions, coverage closed, planted bugs caught. Not yet measured.** What will be tested, and how, is in
+**State: RTL and a UVM testbench in which a controller runs the accumulator design through the
+hostlink on the real cluster, compared with the design's own RTL. Placed and routed by an open
+tool as an estimate; not run on a board.** What is tested, and how, is in
 [uvm/README.md](uvm/README.md).
 
 ## Why
@@ -11,7 +13,7 @@ The [hostlink](../hostlink/README.md) was verified against a model of the cluste
 [cluster](../cluster/README.md) with a host on its own ports. Neither showed that the two work
 together on a real design, or what the host I/O costs then. Driven directly, the cluster spends
 39 clocks per simulated cycle on host I/O for the accumulator split over 2 tiles (`make perf
-SPLIT=2` in `../cluster`). Through the hostlink the `READ`s can be in flight together.
+SPLIT=2` in `../cluster`). Through the hostlink it spends 22 ([Numbers](#numbers)).
 
 ## Interface
 
@@ -66,9 +68,38 @@ The testbench then runs 2 simulated cycles with the design's own reset input hig
 
 ## Numbers
 
-Not measured yet. To be measured: cluster clocks per simulated cycle of the accumulator split over
-2 and 3 tiles, with the host clock equal to the cluster clock and 3x slower, per `RUN` of 1 and
-inside one `RUN` of 100 (`make perf`); clock speed of both clocks (`make fmax`).
+Measured on 2026-12-05, `DEPTH` = 16, no planted bug. The design is the tile's accumulator,
+`acc_checked`, split over 2 tiles (`acc2`) and 3 tiles (`acc3`) by the compiler. Per simulated
+cycle the host sends 12 `WRITE`s, one `RUN` of 1 and 8 `READ`s on `acc2`.
+
+| | Value | From |
+|---|---:|---|
+| Cluster clocks per simulated cycle, `acc2`, `RUN` of 1, host clock = cluster clock (10 ns) | 75.0: 53.0 running, 22.0 host I/O | `make perf` |
+| Same, host clock 3x slower (30 ns) | 78.0: 53.0 running, 25.0 host I/O | `make perf` |
+| Same, `acc3`, host clock 10 ns and 30 ns | 83.0 (61.0 + 22.0) and 87.0 (61.0 + 26.0) | `make perf` |
+| The cluster driven directly, for comparison | `acc2` 92 (53 + 39), `acc3` 100 (61 + 39) | `make perf` in `../cluster` |
+| Cluster clocks per simulated cycle inside one `RUN` of 100, inputs held | `acc2` 53.99, `acc3` 61.99, at both host clocks | `make perf` |
+| Clock speed `cluster_clk`, 2 tiles, placed and routed (estimate) | 149.2 to 150.7 MHz | `make fmax`, 2 seeds |
+| Clock speed `host_clk`, same (estimate) | 210.3 to 218.0 MHz | `make fmax`, 2 seeds |
+| Slowest path (`cluster_clk`), seed 1 | 6.70 ns: a bank block RAM output of tile 1 into its read register in `tile_read` | `make fmax` |
+| Cells, 2 tiles | 6,629 LUT4, 4,764 flip-flops, 28 block RAMs (DP16KD), 56 LUT RAMs | `make fmax` (Yosys `synth_ecp5`) |
+| Time per simulated cycle at 149.2 MHz (estimate) | `acc2`: 503 ns with a `RUN` of 1, 362 ns inside a `RUN` of 100. `acc3`: 556 ns and 415 ns | `make perf` x `make fmax` |
+| Simulation speed of the testbench | About 11,000 to 16,000 cluster clocks per second | `make regress` logs |
+
+The clock speed comes from nextpnr for a Lattice ECP5-85 (speed grade 8) with no I/O pads, so
+paths to and from the ports are not counted. It is the tool's estimate, not a measurement on a
+board. The `acc3` times use the clock speed of 2 tiles; 3 tiles were not placed and routed.
+
+The 22 clocks of host I/O on `acc2`: 12 `WRITE`s and 8 `READ`s go out one per clock, and
+`done`, the executor leaving its `RUN` state and `start` take one each. Driven directly, the
+cluster pays 39, because that host waits for each `READ`'s answer. Through the hostlink the
+`READ`s are in flight together and the last answer is in before the next `RUN`. A host clock 3x
+slower costs 3 to 4 clocks more: its commands arrive one per 3 cluster clocks, so a few of them
+are not yet queued when the run ends. Inside one `RUN` of 100 only 1 clock per cycle is not running: the clock after `done`.
+
+The system's `cluster_clk` (149 to 151 MHz) is below the cluster alone (157 to 160 MHz, `make
+fmax` in `../cluster`) and the hostlink alone (177 to 190 MHz). The slowest path is inside a
+tile. The hostlink's logic in the same device leaves the tiles' paths routed farther.
 
 ## Run it
 
@@ -90,6 +121,8 @@ make help                 # every target
   so `make fmax` does not check them. Each clock's speed is for paths inside that clock.
 - **Clock speed is an estimate.** Placed and routed by an open tool, not run on a board.
 - **`LANES` is 64 only.** A hostlink result is one 64-bit row.
+- **Toggle coverage leaves out `cycles[31:14]`.** Reaching bit 31 takes 2^31 simulated cycles,
+  about 100 days of simulation (estimate). See [uvm/README.md](uvm/README.md#coverage-model-systemenvsystem_coveragesv).
 
 ## Decisions
 
@@ -110,4 +143,4 @@ make help                 # every target
 - [x] 3. Scoreboard and reference model
 - [x] 4. Tests and assertions
 - [x] 5. Coverage closure, planted bugs caught
-- [ ] 6. Measurements written into this page
+- [x] 6. Measurements written into this page

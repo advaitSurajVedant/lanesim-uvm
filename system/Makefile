@@ -93,6 +93,25 @@ regress-one: $(UVM_BIN)
 	@$(PYTHON) ../tools/regress.py --bin $(UVM_BIN) --prog $(DBUILD) --logs $(DBUILD)/logs \
 	  --seed $(SEED) $(TESTS)
 
+# ---- Measurements -----------------------------------------------------------------------------
+# sys_perf_test on both splits at host:cluster clock periods (ns) 10:10 and 30:10.
+PERF_CLOCKS ?= 10:10 30:10
+
+.PHONY: perf perf-one
+perf: ## cluster clocks per simulated cycle through the link, 2 and 3 tiles, host clock = and 3x slower
+	@for s in $(SPLITS); do $(MAKE) --no-print-directory perf-one SPLIT=$$s || exit 1; done
+
+perf-one: $(UVM_BIN)
+	@mkdir -p $(DBUILD)/perf
+	@for c in $(PERF_CLOCKS); do \
+	  h=$${c%%:*}; k=$${c##*:}; log=$(DBUILD)/perf/perf_$$h-$$k.log; \
+	  $(UVM_BIN) +UVM_TESTNAME=sys_perf_test +SEED=$(SEED) +verilator+seed+$(SEED) +PROG=$(DBUILD) \
+	    +HOST_NS=$$h +CLUSTER_NS=$$k > $$log 2>&1; \
+	  echo "acc$(SPLIT), host clock $$h ns, cluster clock $$k ns:"; \
+	  grep -h 'UVM_INFO.*\[PERF\] ' $$log | sed -e 's/^UVM_INFO.*\[PERF\] /  /'; \
+	  grep -q 'UVM_ERROR :    0' $$log || { echo "  errors, see $$log"; exit 1; }; \
+	done
+
 # ---- Planted wiring bugs (BUG_* in rtl/system_pkg.sv): one build each, the tests must catch each --
 MUT_TESTS ?= sys_random_test sys_run_test sys_neighbour_test
 MUTANTS   ?= 001 010 100

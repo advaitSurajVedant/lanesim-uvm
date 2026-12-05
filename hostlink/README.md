@@ -3,7 +3,8 @@
 **Lets a host on its own clock queue work for the [cluster](../cluster/README.md) and collect the results.**
 
 **State: RTL and a UVM testbench against a model of the cluster. Synthesized, and placed and routed
-by an open tool as an estimate; not run on a board. Not yet run with the real cluster.** What is tested, and how, is in
+by an open tool as an estimate; not run on a board. Run with the real cluster in the
+[system](../system/README.md).** What is tested, and how, is in
 [uvm/README.md](uvm/README.md).
 
 ## Why
@@ -211,9 +212,11 @@ make help                 # every target
   that sent a large N can only reset the hostlink, and the cluster still ends its current cycle.
 - **A host that does not take results holds `READ`s back.** At most 8 results wait in the return
   buffer and 16 in the result FIFO. Then `READ` and `RUN` wait, and the command FIFO fills.
-- **Tested against a model of the cluster only.** The real cluster takes the model's place in
-  stage 7. The model follows the [cluster side](#cluster-side-cluster-clock) facts: one access
-  per clock, every answer 5 clocks later in order, and the row as it is on the clock of `row_re`.
+- **This page's tests run against a model of the cluster.** The model follows the
+  [cluster side](#cluster-side-cluster-clock) facts: one access per clock, every answer 5 clocks
+  later in order, and the row as it is on the clock of `row_re`. The [system](../system/README.md)
+  runs the hostlink on the real cluster, with a compiled design compared with its own RTL: 9 of 9
+  tests pass on 2 and 3 tiles (2026-12-05).
 - **Clock speed is an estimate.** Placed and routed by an open tool, not run on a board. The timing
   constraints for the synchronizers are still not written, so the paths between the two clocks are not checked.
 
@@ -234,7 +237,7 @@ make help                 # every target
 | Loading the design | A fourth command, `LOAD` | The host needs no port on the cluster clock |
 | Naming a tile | A tile field in every command | A command stands alone. The link keeps no state between commands |
 | Reset | One input for both sides | A FIFO with one side reset and the other not is in no defined state |
-| The cluster in the testbench | A small model first, then the real cluster | The link is verified on its own first |
+| The cluster in the testbench | A small model here; the real cluster in the [system](../system/README.md) | The link is verified on its own first |
 | A read of a tile at or above `TILES` | The cluster answers it with 0 and sets `error` | The hostlink needs no timeout. See the [cluster's errors](../cluster/README.md#errors) |
 
 ## Stages
@@ -246,4 +249,4 @@ make help                 # every target
 - [x] 4. Tests and assertions
 - [x] 5. Coverage closure, planted bugs caught
 - [x] 6. Measurements written into this page
-- [ ] 7. The real cluster in place of the model
+- [x] 7. The real cluster in place of the model, in the [system](../system/README.md)
