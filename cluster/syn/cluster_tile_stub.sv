@@ -6,7 +6,7 @@ module tile
 #(
   parameter int         LANES      = DEFAULT_LANES,
   parameter int         PROG_DEPTH = 1024,
-  parameter logic [4:0] FWD        = 5'b11111,
+  parameter int         MIN_DIST   = DEFAULT_MIN_DIST,
   parameter int         TT_COPIES  = 4
 ) (
   input  logic                          clk,

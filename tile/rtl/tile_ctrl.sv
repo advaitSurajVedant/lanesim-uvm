@@ -3,8 +3,9 @@
 // A run starts on `start` while idle and ends when EDGE reaches WB: the flip-flop bank flips,
 // the cycle counter goes up, `done` pulses for one clock and the tile is idle again. A run that
 // reaches the last word of program memory without an EDGE ends the same way, but sets `error`
-// and leaves the bank and the counter alone. `error` is also set by an unknown opcode and by a
-// LUT that reads a source outside its memory bank; it stays set until reset.
+// and leaves the bank and the counter alone. `error` is also set by an unknown opcode, by a LUT
+// that reads a source outside its memory bank and by a LUT that reads a row fewer than MIN_DIST
+// slots after it was written (tile_read); it stays set until reset.
 module tile_ctrl (
   input  logic        clk,
   input  logic        rst_n,
@@ -18,6 +19,7 @@ module tile_ctrl (
 
   input  logic        dec1_unknown,   // DEC1 holds an unknown opcode
   input  logic        dec2_bad_bank,  // DEC2 holds a LUT with a source outside its memory bank
+  input  logic        wb_close,       // WB holds a LUT that read a row too soon
   input  logic        wb_valid,
   input  logic        wb_edge,        // WB holds EDGE
   input  logic        wb_stop,        // WB holds the last word of program memory, and it is not EDGE
@@ -52,6 +54,7 @@ module tile_ctrl (
 
       if (dec1_unknown)  error <= 1'b1;                // runs as a NOP, flagged
       if (dec2_bad_bank) error <= 1'b1;                // its result is undefined, flagged
+      if (wb_close)      error <= 1'b1;                // the same
 
       if (wb_valid && wb_edge) begin
         bank   <= ~bank;

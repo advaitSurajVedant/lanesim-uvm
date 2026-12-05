@@ -39,7 +39,7 @@ $(BUILD)/prog.hex: $(SRCS) $(COMPILER)
 
 VLT_QUIET := -Wno-fatal -Wno-lint -Wno-style
 UVM_FLAGS := --binary -j $(JOBS) --assert --timing $(VLT_QUIET) -Wno-SYMRSVDWORD -Wno-ZERODLY \
-  -Wno-CONSTRAINTIGN +define+UVM_NO_DPI +define+LANESIM_UVM +incdir+$(UVM_HOME)
+  -Wno-CONSTRAINTIGN -Werror-USERFATAL +define+UVM_NO_DPI +define+LANESIM_UVM +incdir+$(UVM_HOME)
 
 # ---- Design-level UVM: 64 tests per run, every lane checked against the design's RTL -----------
 UVM_BIN := $(BUILD)/uvm/Vtb_top
