@@ -77,3 +77,32 @@ make isa-regress         # UVM: random and directed programs on the tile
 make regress             # UVM: the test design on the tile against its own RTL, 64 lanes
 make help                # every target
 ```
+
+## Run every check
+
+```bash
+make check-quick         # static checks
+make check               # quick, plus every regression
+make check-full          # default, plus planted bugs and measurements
+```
+
+One table: each step, `pass`, `FAIL` or `skipped`, and seconds. Logs are in `build/checks/`.
+Exit code 0 only if nothing failed. Options: `ARGS="--only cluster --keep-going --seed 3"`.
+The script is `tools/run_checks.py`.
+
+| Level | Runs |
+|---|---|
+| quick | `tools/check_repo.py`; `make lint` in every part and in the main directory; the compiler's pytest |
+| default | quick, plus `make regress` (and `isa-regress` for the tile) in every part and `make regress` in the main directory |
+| full | default, plus `make mutants` everywhere, then `perf`, `synth`, `depth`, `fmax` where a part has them |
+
+Measured 2026-12-05 from a clean tree (`git clean -xfdq`), `JOBS=2`, on a shared 4-core machine
+with 15 GB RAM:
+
+| Command | Wall-clock time |
+|---|---|
+| `make check-quick` | 20 s |
+| `make check` | 28 min (1,689 s) |
+
+The full level was run for the cluster only (`python3 tools/run_checks.py --level full --only cluster`,
+774 s, of which the planted bugs took 632 s). The whole full level has not been run or timed.
