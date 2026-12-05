@@ -55,6 +55,22 @@ sim: $(UVM_BIN) ## run one UVM test: make sim TEST=hostlink_ratio_test SEED=7
 regress: $(UVM_BIN) ## run every UVM test
 	@$(PYTHON) ../tools/regress.py --bin $(UVM_BIN) --logs build/logs --seed $(SEED) $(TESTS)
 
+# Measurements: hostlink_perf_test at host:cluster clock periods (ns) 10:10, 40:10, 10:40, 10:13.7.
+PERF_CLOCKS ?= 10:10 40:10 10:40 10:13.7
+
+.PHONY: perf
+perf: $(UVM_BIN) ## READ latency and clocks per simulated cycle at 4 clock ratios (hostlink_perf_test)
+	@mkdir -p build/perf
+	@for c in $(PERF_CLOCKS); do \
+	  h=$${c%%:*}; k=$${c##*:}; log=build/perf/perf_$$h-$$k.log; \
+	  $(UVM_BIN) +UVM_TESTNAME=hostlink_perf_test +SEED=$(SEED) +verilator+seed+$(SEED) \
+	    +HOST_NS=$$h +CLUSTER_NS=$$k > $$log 2>&1; \
+	  echo "host clock $$h ns, cluster clock $$k ns:"; \
+	  grep -h -E '\[PERF\] [^ ]|^  (cluster|host) clocks per' $$log \
+	    | sed -e 's/^UVM_INFO.*\[PERF\] /  /' -e 's/^  \(cluster\|host\) /    \1 /'; \
+	  grep -q 'UVM_ERROR :    0' $$log || { echo "  errors, see $$log"; exit 1; }; \
+	done
+
 # Planted bugs (BUG_* in rtl/hostlink_pkg.sv). Each mutant is the hostlink built with one bug and
 # both tests must catch it. Binary pointers still move every word right in a simulation, which
 # has no metastability, so that one must be caught by the pointer assertion with no mismatch
