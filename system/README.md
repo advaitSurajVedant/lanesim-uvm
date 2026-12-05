@@ -2,7 +2,7 @@
 
 **The hostlink and the cluster wired together: a host on its own clock runs a compiled design on the tiles.**
 
-**State: RTL, a UVM testbench and its tests and assertions. Coverage not yet closed.** What will be tested, and how, is in
+**State: RTL and a UVM testbench: tests, assertions, coverage closed, planted bugs caught. Not yet measured.** What will be tested, and how, is in
 [uvm/README.md](uvm/README.md).
 
 ## Why
@@ -109,5 +109,5 @@ make help                 # every target
 - [x] 2. UVM skeleton, one passing test
 - [x] 3. Scoreboard and reference model
 - [x] 4. Tests and assertions
-- [ ] 5. Coverage closure, planted bugs caught
+- [x] 5. Coverage closure, planted bugs caught
 - [ ] 6. Measurements written into this page

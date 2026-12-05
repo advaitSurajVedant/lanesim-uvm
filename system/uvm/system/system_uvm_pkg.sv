@@ -58,6 +58,7 @@ package system_uvm_pkg;
   `include "uvm/system/env/system_perf.sv"
   `include "uvm/system/env/system_sequencer.sv"
   `include "uvm/system/env/system_scoreboard.sv"
+  `include "uvm/system/env/system_coverage.sv"
   `include "uvm/system/env/system_env.sv"
 
   typedef system_env lanes_env;

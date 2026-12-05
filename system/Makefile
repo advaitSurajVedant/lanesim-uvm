@@ -60,7 +60,7 @@ TB_DEPS := $(shell find uvm ../hostlink/uvm ../tile/uvm/design -name "*.sv") ../
   ../tile/uvm/sva/tile_sva.sv
 UVM_BIN := $(DBUILD)/uvm/Vtb_system_top
 TESTS   := sys_smoke_test sys_random_test sys_ratio_test sys_slow_host_test sys_run_test \
-  sys_reset_test sys_error_test sys_neighbour_test
+  sys_reset_test sys_error_test sys_neighbour_test sys_closure_test
 TEST    ?= sys_smoke_test
 
 define uvm_build   # $(1) = output directory, $(2) = extra defines
@@ -92,6 +92,24 @@ regress: ## every test on both splits (acc2, acc3)
 regress-one: $(UVM_BIN)
 	@$(PYTHON) ../tools/regress.py --bin $(UVM_BIN) --prog $(DBUILD) --logs $(DBUILD)/logs \
 	  --seed $(SEED) $(TESTS)
+
+# ---- Planted wiring bugs (BUG_* in rtl/system_pkg.sv): one build each, the tests must catch each --
+MUT_TESTS ?= sys_random_test sys_run_test sys_neighbour_test
+MUTANTS   ?= 001 010 100
+
+.PHONY: mutants mutant-one
+mutants: ## the system with each planted wiring bug in turn (acc2); the tests must catch every one
+	@for m in $(MUTANTS); do \
+	  $(MAKE) --no-print-directory mutant-one MUT_MASK=$$m || exit 1; \
+	done
+
+MUT_DIR := $(DBUILD)/mut_$(MUT_MASK)
+
+mutant-one: $(DBUILD)/xchg.hex
+	@echo "planted bug mask $(MUT_MASK):"
+	$(call uvm_build,$(MUT_DIR)/uvm,"+define+SYSTEM_BUGS=3'b$(MUT_MASK)")
+	@$(PYTHON) ../tools/regress.py --expect-mismatch --bin $(MUT_DIR)/uvm/Vtb_system_top --prog $(DBUILD) \
+	  --logs $(MUT_DIR)/logs --seed $(SEED) $(MUT_TESTS)
 
 # ---- Static checks and place and route -----------------------------------------------------------
 .PHONY: lint fmax

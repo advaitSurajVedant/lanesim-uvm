@@ -61,14 +61,14 @@ them every flip-flop of the accumulator holds the same value on both sides.
 ## Do the tests fail when they should?
 
 `BUGS` is a 3-bit parameter of `system`, one bit per planted wiring bug (`BUG_*` in
-`rtl/system_pkg.sv`). `make mutants` builds each on `acc2` and runs
+[`rtl/system_pkg.sv`](../rtl/system_pkg.sv)). `make mutants` builds each on `acc2` and runs
 `sys_random_test`, `sys_run_test` and `sys_neighbour_test`. Each must report mismatches.
 
-| `BUGS` | Planted problem | Expected |
+| `BUGS` | Planted problem | Result, 2026-12-05, seed 1: random, run, neighbour |
 |---|---|---|
-| `001` | `row_tile[1]` and `row_tile[0]` swapped | Rows of tile 1 go to tile 2: wrong design rows, `error` in `RUN` results |
-| `010` | `load_sel[1]` tied low | Exchange entries overwrite tile 0's program: wrong design rows |
-| `100` | The hostlink's `done` taken from `busy` | A `RUN` result with the old `cycles`; a `start` while busy in a `RUN` of N > 1 |
+| `001` | `row_tile[1]` and `row_tile[0]` swapped | Caught by all 3. Tile 1 becomes tile 2, which does not exist: its rows are not written, reads of it return 0 and `error` rises. Mismatches 30,038, 25,045 and 5,986. Of them wrong design bits 29,538, 24,845 and 5,806; wrong link results 500, 200 and 180 (every `RUN` result has `error` = 1; in the neighbour test also 57 `READ`s of scratch rows). No assertion fires: every access is legal on the wires |
+| `010` | `load_sel[1]` tied low | Caught by all 3. Exchange entries are loaded as tile 0's program, and the table length as tile 0's first flip-flop row (15, odd). Mismatches 70,991, 22,968 and 12,937, all design bits. `tile_sva` "ff_base must be even" 29,582, 83,322 and 1,845 times |
+| `100` | The hostlink's `done` taken from `busy` | Caught by all 3. A `RUN` of 1 ends one clock after `start`, so its result has the old `cycles`: 500, 200 and 123 wrong `RUN` results. In a `RUN` of N > 1 the next `start` comes while the cluster is busy: 22,774 wrong design bits in the run test, and `system_sva` `a_quiet_while_busy`, `cluster_sva` "start pulsed while the cluster was running" and `hostlink_sva` "touched the cluster while it was busy" 2,069 times each (`hostlink_sva` 189 more on the count of starts). With `RUN`s of 1 every row is right: only the link checks see this bug |
 
 ## Coverage model (`system/env/system_coverage.sv`)
 

@@ -15,6 +15,7 @@ class system_base_test extends acc_base_test;
   system_cfg   scfg;
   hostlink_cfg hcfg;
   int unsigned watchdog_us = 500;
+  bit          need_full_cov = 1'b0;   // the closure test fails below 100%
 
   function new(string name, uvm_component parent);
     super.new(name, parent);
@@ -90,4 +91,10 @@ class system_base_test extends acc_base_test;
       last = now;
     end
   endtask
+
+  function void report_phase(uvm_phase phase);
+    super.report_phase(phase);
+    if (need_full_cov && env.cov.total() < 100.0)
+      `uvm_error("COVERAGE", $sformatf("coverage is %0.1f%%; this test must reach 100%%", env.cov.total()))
+  endfunction
 endclass

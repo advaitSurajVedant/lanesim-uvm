@@ -29,6 +29,7 @@ package system_tests_pkg;
   `include "uvm/system/seq/system_reset_vseq.sv"
   `include "uvm/system/seq/system_error_vseq.sv"
   `include "uvm/system/seq/system_neighbour_vseq.sv"
+  `include "uvm/system/seq/system_closure_vseq.sv"
 
   `include "uvm/system/tests/system_base_test.sv"
   `include "uvm/system/tests/sys_smoke_test.sv"
@@ -39,5 +40,6 @@ package system_tests_pkg;
   `include "uvm/system/tests/sys_reset_test.sv"
   `include "uvm/system/tests/sys_error_test.sv"
   `include "uvm/system/tests/sys_neighbour_test.sv"
+  `include "uvm/system/tests/sys_closure_test.sv"
 
 endpackage
