@@ -6,7 +6,7 @@
 // cluster_tile_if, where the tile responder plays every tile. CLUSTER_TILES sets the number of
 // tiles (default 3), CLUSTER_BUGS the planted bugs (`make mutants`): the tests must then fail.
 `ifndef CLUSTER_BUGS
-  `define CLUSTER_BUGS 4'b0000
+  `define CLUSTER_BUGS 5'b00000
 `endif
 
 module tb_rows_top;

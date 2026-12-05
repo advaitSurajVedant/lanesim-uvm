@@ -117,10 +117,12 @@ module cluster_ctrl
   end
 
   // ---- Error: sticky until reset -------------------------------------------------------------
+  // The planted bug BUG_ERR_AT_DONE takes a tile's error only in the clock of its done.
   logic tile_err_any;
   always_comb begin
     tile_err_any = 1'b0;
-    for (int k = 0; k < TILES; k++) tile_err_any |= tile_error[k];
+    for (int k = 0; k < TILES; k++)
+      tile_err_any |= tile_error[k] && (BUGS[BUG_ERR_AT_DONE] ? tile_done[k] : 1'b1);
   end
 
   always_ff @(posedge clk or negedge rst_n) begin

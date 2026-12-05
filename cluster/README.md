@@ -72,7 +72,7 @@ tile.
 | `TILES` | 2 | Number of tiles, 1 to 16 |
 | `XCHG_DEPTH` | 1,024 | Entries in the exchange table |
 | `LANES` | 64 | Bits per row, on both sides |
-| `BUGS` | `4'b0000` | One bit per planted bug. Only testbenches change it. See [uvm/README.md](uvm/README.md) |
+| `BUGS` | `5'b00000` | One bit per planted bug. Only testbenches change it. See [uvm/README.md](uvm/README.md) |
 
 A tile number is 4 bits on every port, whatever `TILES` is. The tiles' `PROG_DEPTH` is set where
 they are instantiated; the cluster sends the full 10-bit program address.
