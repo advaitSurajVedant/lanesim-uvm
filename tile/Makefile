@@ -161,6 +161,10 @@ depth: ## gates on the longest path into every register of the tile (unit delay,
 fmax: ## place and route the tile for a Lattice ECP5-85 (nextpnr) and print its clock speed
 	@../tools/fmax.sh tile rtl/tile.f build/fmax
 
+.PHONY: fwd-sweep
+fwd-sweep: ## for MIN_DIST 1 to 6: LUTs, flip-flops, clock speed (2 seeds), program length of each test design
+	@$(PYTHON) syn/tile_fwd_sweep.py --out build/fwd_sweep
+
 # ---- Design reviews: figures drawn from the compiled program -----------------------------------
 # REVIEW defaults to the newest folder in docs/reviews (they are numbered 001-, 002-, ...).
 REVIEW ?= $(lastword $(sort $(wildcard docs/reviews/[0-9]*)))
