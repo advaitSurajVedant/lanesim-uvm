@@ -1,6 +1,6 @@
 // hostlink_backpressure_test: fill each FIFO and hold it full
 //   1. the host stops taking results while READs keep coming: the result FIFO fills, then the
-//      executor stalls, then the command FIFO fills behind it
+//      return buffer, then READs wait for a slot and the command FIFO fills behind them
 //   2. the host stalls often and long on mostly READs
 //   3. the cluster is busy for long runs while WRITEs and RUNs keep coming
 class hostlink_backpressure_vseq extends hostlink_vseq_base;

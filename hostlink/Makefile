@@ -31,7 +31,8 @@ UVM_BIN := build/uvm/Vtb_hostlink_top
 TB_SRCS := ../tile/rtl/tile_pkg.sv ../cluster/rtl/cluster_pkg.sv uvm/hostlink_if.sv uvm/sva/hostlink_sva.sv uvm/hostlink/hostlink_uvm_pkg.sv uvm/hostlink/hostlink_tests_pkg.sv \
   uvm/hostlink/tb_hostlink_top.sv
 TESTS   := hostlink_smoke_test hostlink_traffic_test hostlink_ratio_test hostlink_backpressure_test \
-  hostlink_reset_test hostlink_cmds_test hostlink_order_test hostlink_closure_test
+  hostlink_reset_test hostlink_cmds_test hostlink_order_test hostlink_burst_test hostlink_run_test \
+  hostlink_load_test hostlink_closure_test
 TEST    ?= hostlink_smoke_test
 
 define uvm_build   # $(1) = output directory, $(2) = extra defines
@@ -60,7 +61,7 @@ regress: $(UVM_BIN) ## run every UVM test
 PERF_CLOCKS ?= 10:10 40:10 10:40 10:13.7
 
 .PHONY: perf
-perf: $(UVM_BIN) ## READ latency and clocks per simulated cycle at 4 clock ratios (hostlink_perf_test)
+perf: $(UVM_BIN) ## READ latency, clocks per simulated cycle and per READ at 4 clock ratios (hostlink_perf_test)
 	@mkdir -p build/perf
 	@for c in $(PERF_CLOCKS); do \
 	  h=$${c%%:*}; k=$${c##*:}; log=build/perf/perf_$$h-$$k.log; \
@@ -77,11 +78,11 @@ perf: $(UVM_BIN) ## READ latency and clocks per simulated cycle at 4 clock ratio
 # has no metastability, so that one must be caught by the pointer assertion with no mismatch
 # (--expect-bug); every other one by the scoreboard (--expect-mismatch).
 MUT_TESTS ?= hostlink_traffic_test hostlink_backpressure_test
-MUTANTS   ?= 00010 00100 01000 10000
+MUTANTS   ?= 000000010 000000100 000001000 000010000 000100000 001000000 010000000 100000000
 
 .PHONY: mutants mutant-one
 mutants: ## the hostlink with each planted bug in turn; the tests must catch every one
-	@$(MAKE) --no-print-directory mutant-one MUT_MASK=00001 MUT_EXPECT=--expect-bug
+	@$(MAKE) --no-print-directory mutant-one MUT_MASK=000000001 MUT_EXPECT=--expect-bug
 	@for m in $(MUTANTS); do \
 	  $(MAKE) --no-print-directory mutant-one MUT_MASK=$$m MUT_EXPECT=--expect-mismatch || exit 1; \
 	done
@@ -90,7 +91,7 @@ MUT_DIR := build/mut_$(MUT_MASK)
 
 mutant-one:
 	@echo "planted bug mask $(MUT_MASK):"
-	$(call uvm_build,$(MUT_DIR)/uvm,"+define+HOSTLINK_BUG=5'b$(MUT_MASK)")
+	$(call uvm_build,$(MUT_DIR)/uvm,"+define+HOSTLINK_BUG=9'b$(MUT_MASK)")
 	@$(PYTHON) ../tools/regress.py $(MUT_EXPECT) --bin $(MUT_DIR)/uvm/Vtb_hostlink_top \
 	  --logs $(MUT_DIR)/logs --seed $(SEED) $(MUT_TESTS)
 
