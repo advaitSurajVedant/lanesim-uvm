@@ -55,6 +55,7 @@ module tb_design_top;
     string          prog;
     uvm_coreservice_t::get().set_component_visitor(no_check);
     cfg.ref_vif = r;
+    cfg.min_dist = DEFAULT_MIN_DIST;      // the cluster builds every tile with the tile's default
     if ($value$plusargs("PROG=%s", prog)) cfg.prog_file = prog;
     uvm_config_db #(lanes_cfg)::set(null, "*", "cfg", cfg);
     uvm_config_db #(virtual cluster_if)::set(null, "*", "cluster_vif", c);

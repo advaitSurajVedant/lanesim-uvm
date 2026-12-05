@@ -16,7 +16,8 @@ module tb_top;
   import lanes_uvm_pkg::*;
   import `TESTS_PKG_NAME::*;
 
-  localparam int LANES = DEFAULT_LANES;
+  localparam int LANES    = DEFAULT_LANES;
+  localparam int MIN_DIST = DEFAULT_MIN_DIST;
 
   logic clk;
   initial clk = 1'b0;
@@ -32,7 +33,7 @@ module tb_top;
   end
 
   // The tile under test, running the compiled design in 64 lanes
-  tile #(.LANES(LANES)) dut (
+  tile #(.LANES(LANES), .MIN_DIST(MIN_DIST)) dut (
     .clk        (clk),
     .rst_n      (t.rst_n),
     .cfg_ff_base(AW'(FF_BASE)),
@@ -66,6 +67,7 @@ module tb_top;
     uvm_coreservice_t::get().set_component_visitor(no_check);
     cfg.tile_vif = t;
     cfg.ref_vif  = r;
+    cfg.min_dist = MIN_DIST;
     if ($value$plusargs("PROG=%s", prog)) cfg.prog_file = prog;
     uvm_config_db #(lanes_cfg)::set(null, "*", "cfg", cfg);
     run_test();

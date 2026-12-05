@@ -91,6 +91,7 @@ class lanes_driver extends uvm_driver #(cycle_item);
     @(negedge t.clk) t.start <= 1'b0;
     do @(negedge t.clk); while (t.done !== 1'b1);
     run_clocks += clocks_now() - t_start;
+    if (t.error === 1'b1) `uvm_error("TILE", $sformatf("error is set after run %0d", n_cycles))
 
     // Read the output rows, one per clock. Each answer comes back ROW_RD_LAT clocks later with
     // row_rvalid; the monitor pairs it with the out_idx it saw go out.

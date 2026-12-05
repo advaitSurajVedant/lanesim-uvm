@@ -12,6 +12,12 @@ class lanes_env extends uvm_env;
   endfunction
 
   function void build_phase(uvm_phase phase);
+    lanes_cfg cfg;
+    if (!uvm_config_db #(lanes_cfg)::get(this, "", "cfg", cfg)) `uvm_fatal("NOCFG", "lanes_cfg not set")
+    // The program must keep every read at least the tile's MIN_DIST slots after its write.
+    if (LATENCY < cfg.min_dist)
+      `uvm_fatal("LATENCY", $sformatf("the program was compiled with --latency %0d; the tile needs at least MIN_DIST = %0d",
+                                      LATENCY, cfg.min_dist))
     sqr  = lanes_sequencer::type_id::create("sqr", this);
     drv  = lanes_driver::type_id::create("drv", this);
     tmon = tile_monitor::type_id::create("tmon", this);
