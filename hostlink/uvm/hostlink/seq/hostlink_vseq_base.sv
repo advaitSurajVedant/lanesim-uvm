@@ -18,7 +18,8 @@ class hostlink_vseq_base extends uvm_sequence;
     repeat (n) @(posedge p_sequencer.cfg.vif.host_clk);
   endtask
 
-  task send(cmd_t c, int unsigned gap = 0);
+  // virtual: the register front-end level sends a command through the bus instead
+  virtual task send(cmd_t c, int unsigned gap = 0);
     hostlink_cmd_seq s = hostlink_cmd_seq::type_id::create("s");
     s.it   = hostlink_cmd_item::type_id::create("it");
     s.it.c   = c;
@@ -75,7 +76,7 @@ class hostlink_vseq_base extends uvm_sequence;
 
   // Wait until every command sent has reached the cluster and every result has come back, then
   // a little longer, so an extra word would still be seen.
-  task drain();
+  virtual task drain();
     do host_clocks(1); while (p_sequencer.sb.outstanding() > 0);
     host_clocks(40);
   endtask

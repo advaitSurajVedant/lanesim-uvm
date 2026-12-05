@@ -50,6 +50,11 @@ package hostlink_pkg;
   localparam int BUG_BARRIER  = 6;   // RUN: start while a READ is in flight
   localparam int BUG_EXTRA    = 7;   // a RUN of N >= 1 runs N + 1 cycles
   localparam int BUG_NO_STOP  = 8;   // a RUN does not stop when error is high after a cycle
-  localparam int N_BUGS       = 9;
+  // hostlink_regs, the register front-end
+  localparam int BUG_REGS_NO_WAIT   = 9;    // a CMD2 write ends at once; the push is lost if the FIFO is full
+  localparam int BUG_REGS_RSP0_TAKE = 10;   // an RSP0 read also takes the result
+  localparam int BUG_REGS_CMD1_LOW  = 11;   // a store to CMD1 lands in CMD0
+  localparam int BUG_REGS_LATE_ACK  = 12;   // a CMD2 write ends a clock after its push: pushed twice
+  localparam int N_BUGS             = 13;
 
 endpackage

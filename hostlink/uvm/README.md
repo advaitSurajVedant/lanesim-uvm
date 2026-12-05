@@ -8,6 +8,7 @@ UVM. The specification is [../README.md](../README.md).
 | Level | What runs | The hostlink's answer is compared with | Why that is trusted |
 |---|---|---|---|
 | Link (`hostlink/`) | Directed and random commands, two clocks at any ratio, host stalls, resets | A prediction from the commands alone: every action on the cluster's ports and every result, in order | The prediction and the cluster model are written from the two specifications and know nothing about the FIFOs or the executor |
+| Register front-end (`hostlink/`, [below](#register-front-end-level)) | `hostlink_regs` in front of `hostlink`, the cluster model behind. A bus agent plays the CPU | Everything above, on the `cmd` and `rsp` wires between the two modules; plus the bus transfers, word by word, against those wires | The bus checks are written from the register table alone and know nothing about how `hostlink_regs` decodes |
 | Real cluster | A compiled design run through the hostlink on the cluster's RTL, in the [top-level tests](../../uvm/README.md) | The design's own RTL, 64 lanes, and a prediction of every result | Done at the top level, 2026-12-05 |
 
 ![The UVM environment](../docs/img/tb.svg)
@@ -55,21 +56,23 @@ that the link took would show as an extra result.
 
 ## Do the tests fail when they should?
 
-`BUG` is a 9-bit parameter of `hostlink`, one bit per planted bug (`BUG_*` in
-`rtl/hostlink_pkg.sv`). The default, 0, is the hostlink as specified. `make mutants` builds each
-one and runs `hostlink_traffic_test` and `hostlink_backpressure_test` on it. Both must catch it.
+`BUG` is a 13-bit parameter of `hostlink` and `hostlink_regs`, one bit per planted bug (`BUG_*`
+in `rtl/hostlink_pkg.sv`). Bits 0 to 8 are in `hostlink`; bits 9 to 12 in `hostlink_regs`, see
+[the register front-end level](#planted-bugs). The default, 0, is the hostlink as specified.
+`make mutants` builds each of bits 0 to 8 and runs `hostlink_traffic_test` and
+`hostlink_backpressure_test` on it. Both must catch it.
 
 | `BUG` | Planted problem | Expected | Result, 2026-12-05, seed 1: traffic, backpressure |
 |---|---|---|---|
-| `000000001` | Binary pointers in place of Gray | The pointer assertions fire. No mismatch: a simulation has no metastability, so every word still arrives | Caught by both: 0 mismatches; 1,510 and 1,530 assertion errors (`a_wptr_one_bit`, `a_rptr_one_bit`) |
-| `000000010` | Full flag one word late | A word is overwritten; scoreboard mismatch | Caught by both: 1,516 and 1,482 mismatches; 521 and 780 assertion errors (`a_no_write_when_full`, `a_r_stable`) |
-| `000000100` | Empty flag one word early | The last word waits for the next one; at the end it is lost | Caught by both: 2 words lost in each (a command and a result), after the watchdog ended the test |
-| `000001000` | The executor does not wait for the last `done` of a `RUN` | A `RUN` returns the old `cycles`; scoreboard mismatch | Caught by both: 112 and 63 `RUN` results wrong |
-| `000010000` | The return buffer hands a result to a full result FIFO | The result is lost; scoreboard mismatch | Caught by both: 247 and 32 mismatches (wrong and lost results); 26 and 41 assertion errors (`a_rb_room`, `a_w_stable`) |
-| `000100000` | A `READ` is issued without a reserved slot | The return buffer overflows when the host stalls: a result is overwritten or lost | Caught by both: 1 and 20 mismatches; 67 and 16 assertion errors (`a_slots`, `a_rb_no_write_full`) |
-| `001000000` | `start` of a `RUN` while a `READ` is in flight | The cluster model answers that `READ` with its row inverted, and the `RUN`'s result can pass it | Caught by both: 177 and 19 mismatches; 73 and 6 assertion errors (`a_no_start_reading`) |
-| `010000000` | A `RUN` of N >= 1 runs N + 1 cycles | An extra start; every action after it is out of step | Caught by both: 1,543 and 1,523 mismatches; 38 and 19 assertion errors (`a_run_starts`) |
-| `100000000` | A `RUN` does not stop when `error` is high | After `error` rises (cycle 150 and cycle 60), a `RUN` of N >= 2 runs N cycles | Caught by both: 1,113 and 1,292 mismatches; 0 assertion errors (no assertion checks the early stop; the scoreboard does) |
+| `0000000000001` | Binary pointers in place of Gray | The pointer assertions fire. No mismatch: a simulation has no metastability, so every word still arrives | Caught by both: 0 mismatches; 1,510 and 1,530 assertion errors (`a_wptr_one_bit`, `a_rptr_one_bit`) |
+| `0000000000010` | Full flag one word late | A word is overwritten; scoreboard mismatch | Caught by both: 1,516 and 1,482 mismatches; 521 and 780 assertion errors (`a_no_write_when_full`, `a_r_stable`) |
+| `0000000000100` | Empty flag one word early | The last word waits for the next one; at the end it is lost | Caught by both: 2 words lost in each (a command and a result), after the watchdog ended the test |
+| `0000000001000` | The executor does not wait for the last `done` of a `RUN` | A `RUN` returns the old `cycles`; scoreboard mismatch | Caught by both: 112 and 63 `RUN` results wrong |
+| `0000000010000` | The return buffer hands a result to a full result FIFO | The result is lost; scoreboard mismatch | Caught by both: 247 and 32 mismatches (wrong and lost results); 26 and 41 assertion errors (`a_rb_room`, `a_w_stable`) |
+| `0000000100000` | A `READ` is issued without a reserved slot | The return buffer overflows when the host stalls: a result is overwritten or lost | Caught by both: 1 and 20 mismatches; 67 and 16 assertion errors (`a_slots`, `a_rb_no_write_full`) |
+| `0000001000000` | `start` of a `RUN` while a `READ` is in flight | The cluster model answers that `READ` with its row inverted, and the `RUN`'s result can pass it | Caught by both: 177 and 19 mismatches; 73 and 6 assertion errors (`a_no_start_reading`) |
+| `0000010000000` | A `RUN` of N >= 1 runs N + 1 cycles | An extra start; every action after it is out of step | Caught by both: 1,543 and 1,523 mismatches; 38 and 19 assertion errors (`a_run_starts`) |
+| `0000100000000` | A `RUN` does not stop when `error` is high | After `error` rises (cycle 150 and cycle 60), a `RUN` of N >= 2 runs N cycles | Caught by both: 1,113 and 1,292 mismatches; 0 assertion errors (no assertion checks the early stop; the scoreboard does) |
 
 ## Coverage model (`hostlink/env/hostlink_coverage.sv`)
 
@@ -176,3 +179,147 @@ reset pulse shorter than a cluster clock. It now clears them after any fall of `
 cluster is reset with the hostlink (`cluster_reset` = 1).
 
 Not run: timing of the synchronizers (no timing constraints written for them).
+
+## Register front-end level
+
+`hostlink_regs` in front of `hostlink`, with the cluster model behind, in a second testbench top
+(`regs/tb_hostlink_regs_top.sv`). The link level above stays as it is.
+
+### How correctness is decided
+
+The command and result monitors of the link level sit, passive, on the `cmd` and `rsp` wires
+between `hostlink_regs` and `hostlink`. So the scoreboard of the link level predicts, as before,
+every action on the cluster's ports and every result. `hostlink_regs_scoreboard` extends it with
+the checks of the bus:
+
+1. **Command.** From the bus transfers alone it keeps `CMD0` and `CMD1` as the register table
+   says. Each `CMD2` write that ends queues `{bus_wdata[28:0], CMD1, CMD0}`. Each command on the
+   `cmd` wires must be the next one, bit for bit, in the same clock. None may be missing or extra.
+2. **Result.** Each result taken on the `rsp` wires must come with an `RSP1` read that ends in the
+   same clock and returns its bits 63:32. Each `RSP0` read must return bits 31:0 of the result
+   on the `rsp` wires in its clock. An `RSP1` read with no take, or a take with no `RSP1` read, is
+   a mismatch.
+3. **Register reads.** `CMD0`, `CMD1`, `CMD2` read back as held; `STATUS` equals
+   `{cmd_ready, rsp_valid}` on the wires in the clock it is read; other offsets read 0.
+4. **Waits.** In every clock of a transfer the bus monitor works out from the wires whether it may
+   end: `CMD2` write when `cmd_ready`, `RSP0` and `RSP1` reads when `rsp_valid`, the rest at once,
+   none while `rst_n` is low or in the first clock after it rises. `bus_ready` must be exactly that.
+
+So a command or a result that is lost, repeated, reordered or changed between the bus and the
+wires is a mismatch, and the link-level checks still cover the wires to the cluster.
+
+### Environment
+
+![The UVM environment of the register front-end](../docs/img/tb_regs.svg)
+
+| Component | Clock | Job |
+|---|---|---|
+| Bus agent | Host | Plays the CPU. Its driver takes the link level's command items and turns each into stores: `CMD0` and `CMD1` only when the command needs a new value there (a `WRITE` or `LOAD`: both; a `RUN`: `CMD0`; a `READ`: none), then `CMD2`. It reads a result as `RSP0` then `RSP1`. It also does single transfers (any offset, byte enables, data). It holds every transfer until `bus_ready`. Gaps between transfers by knob: 0 is back to back, 4 is the CPU's pace of 5 clocks per access. On a reset it drops `bus_valid`, as the CPU would |
+| Bus monitor | Host | Reports every transfer that ends, with its waits and what the wires showed in its clock, every transfer cut by a reset, and every clock in which `bus_ready` was not what the wires allow |
+| Command and result monitors | Host | The link level's, passive, on the `cmd` and `rsp` wires |
+| Cluster agent | Cluster | The link level's cluster model and monitor |
+| `hostlink_regs_scoreboard` | | The link level's scoreboard, plus checks 1 to 4 |
+| `hostlink_regs_coverage` | | The covergroups below; the link level's are sampled but not a goal here |
+
+The virtual sequences decide when to read results: a knob keeps up to n results unread (at most
+24, the [deadlock limit](../README.md#limits)).
+
+### Requirements
+
+| # | `hostlink_regs` must | Test | Coverage | Checked by |
+|---|---|---|---|---|
+| R1 | Push exactly the command the bus wrote, once, in order | `hostlink_regs_smoke_test`: each command by hand; every other test | Register x read or write | Checks 1, 3; `a_one_push` |
+| R2 | Return each result through `RSP0` and `RSP1`, taken once, in order | Every test | Waits on a result read | Check 2; `a_one_take` |
+| R3 | Hold a push while the command FIFO is full and end it in the first clock with room | `hostlink_regs_traffic_test`: random commands at 1:4, 1:1, 4:1 and 10 ns : 13.7 ns, runs of 20 to 200 clocks, so the FIFO fills; gaps 0 to 4 | Waits on a push: 0, 1-3, 4+ | Check 4, `a_push_now`, link-level scoreboard |
+| R4 | Hold a result read until a result waits and end it in the first clock it does | `hostlink_regs_wait_test`: `RSP0` and `RSP1` right after a `READ`; after a `RUN` of 1 to 200 clocks; 30 commands behind a long `RUN`, so pushes wait too | Waits on a result read: 0, 1-3, 4+ | Check 4, `a_take_now` |
+| R5 | Tell the truth in `STATUS`, so a program can avoid every wait | `hostlink_regs_poll_test`: a program that pushes only when `STATUS` bit 1 is set and reads only when bit 0 is set, at all 4 ratios. The sequence fails if any transfer waits | `STATUS` values 0 to 3 | Check 3, check 4, waits counted |
+| R6 | Leave nothing half done when reset comes during a waiting push or read | `hostlink_regs_reset_test`: resets while idle, during a push waiting on a full FIFO, during a read waiting for a result; exact traffic after each | Reset while idle, in a waiting push, in a waiting read | Checks 1 and 2 across the reset; link-level flush; `a_reset_quiet` |
+| R7 | Answer other offsets, partial byte enables, writes to read-only registers and reads of `CMD2` at once, with no effect | `hostlink_regs_access_test`: every offset x read, write and 3 partial byte enables, at random between commands | Byte enable class: read, write, partial | Checks 1, 3, 4 |
+| R8 | Reach 100% of the coverage model below | `hostlink_regs_closure_test`: every sequence above in one simulation | All 6 covergroups | The test fails below 100% |
+
+### Coverage model (`regs/env/hostlink_regs_coverage.sv`)
+
+Sampled from the bus monitor.
+
+| Covergroup | Sampled | Bins |
+|---|---|---|
+| `cg_access` | Every transfer that ends, with byte enables `0000` or `1111` | Register (`CMD0`, `CMD1`, `CMD2`, `STATUS`, `RSP0`, `RSP1`, other) x read or write: 14 |
+| `cg_push_wait` | Every `CMD2` write | Clocks waited: 0, 1-3, 4+ |
+| `cg_rsp_wait` | Every `RSP0` and `RSP1` read | Clocks waited: 0, 1-3, 4+ |
+| `cg_status` | Every `STATUS` read | Value 0, 1, 2, 3 |
+| `cg_strb` | Every transfer that ends | `0000`, `1111`, any other |
+| `cg_reset` | Every fall of `rst_n` | Bus idle; in a waiting `CMD2` write; in a waiting `RSP0` or `RSP1` read |
+
+### Assertions (`sva/hostlink_regs_sva.sv`)
+
+Bound into `hostlink_regs`. A failure is a `uvm_error` with id `HOSTLINK_SVA`.
+
+| Assertion | Checks |
+|---|---|
+| `a_ready_valid` | `bus_ready` only with `bus_valid` |
+| `a_reset_quiet` | `bus_ready`, `cmd_valid`, `rsp_ready` low while `rst_n` is low and in the first clock after |
+| `a_one_push` | `cmd_valid` only during a `CMD2` write that has not ended; a push only in the clock that ends it |
+| `a_one_take` | `rsp_ready` only during an `RSP1` read that has not ended; a take only in the clock that ends it |
+| `a_push_now`, `a_take_now` | A waiting `CMD2` write ends in the first clock with `cmd_ready`; a waiting `RSP0` or `RSP1` read in the first clock with `rsp_valid` |
+| `a_cmd_stable` | While `cmd_valid` waits, `cmd` stays the same |
+
+### Planted bugs
+
+`BUG` bits 9 to 12, in `hostlink_regs`. `make mutants` builds each with the second top and runs
+`hostlink_regs_traffic_test` and `hostlink_regs_wait_test` on it. Both must catch it by a mismatch.
+
+| `BUG` | Planted problem | Expected | Result, 2026-12-05, seed 1: traffic, wait |
+|---|---|---|---|
+| `0001000000000` | A `CMD2` write ends at once; the push happens only if the FIFO has room | A command is lost when the FIFO is full: check 1, check 4 | Caught by both: 56 and 24 mismatches (`bus_ready` while the FIFO was full, the command lost), 56 and 24 assertion errors (`a_one_push`). The program then waits for a result that never comes; the watchdog ends the test |
+| `0010000000000` | `RSP0` also takes the result | The take is on `RSP0`, not with the `RSP1` read: check 2 | Caught by both, in the first result read (the `RUN` of 1 every sequence starts with): 1 mismatch, 1 assertion error (`a_one_take`). The `RSP1` read then waits for a result that is gone; the watchdog ends the test |
+| `0100000000000` | A store to `CMD1` lands in `CMD0` | Commands carry wrong data: check 1 | Caught by both: 1,006 and 310 mismatches, 0 assertion errors (no assertion sees the data) |
+| `1000000000000` | A `CMD2` write ends one clock after its push, with `cmd_valid` still high | Pushed twice: check 1, check 4 | Caught by both, in the first push: 3 mismatches (`bus_ready` a clock late, the extra command), 1 assertion error (`a_one_push`). The extra `RUN`'s result is never read and the program stalls; the watchdog ends the test |
+
+Every one of the 4 is also caught by `hostlink_regs_reset_test` and `hostlink_regs_closure_test`;
+bits 10 to 12 also by `hostlink_regs_smoke_test`, `hostlink_regs_poll_test` and `hostlink_regs_access_test` (all 7 tests run
+on each, 2026-12-05). A broken front-end usually leaves the program waiting, as it would leave a
+CPU. Each sequence starts with a `RUN` of 1 and its result, read only after `STATUS` shows it, so
+a test that then hangs has still checked a `RUN` result and `tools/regress.py` counts the run.
+
+### Measurements
+
+`make perf-regs` (`hostlink_regs_perf_test`, not in `make regress`), at the 4 clock ratios of
+`make perf`, with the bus back to back and at 5 clocks per access:
+
+| Number | Source |
+|---|---|
+| Host clocks per `WRITE` (3 stores), a stream of 100 | Bus monitor timestamps |
+| Host clocks per `READ` (1 store, 2 loads), one at a time and a stream of 100 with up to 8 unread | Same |
+| Host clocks per `RUN` of 1 with the same N (1 store, 2 loads), runs of 1 clock | Same |
+| Host clocks and cluster clocks per simulated cycle of the example design: 6 `WRITE`s, `RUN` of 1, 8 `READ`s, then the 9 results, runs of 48 clocks | Same, and the cluster model's starts |
+
+Next to them: the same work with the 93-bit port driven directly, from [Measurements](#measurements). Results, 2026-12-05, seed 1: in
+[the hostlink's Numbers](../README.md#numbers). At 1:1, back to back: 3.00 host clocks per
+`WRITE`, 18.0 per `READ` one at a time, 3.10 per `READ` in a stream, 15.0 per `RUN`, 102.0 per
+simulated cycle (direct: 65.2). At 5 clocks per access: 15.0, 26.0, 15.0, 23.0 and 245.0.
+
+### Run it
+
+```bash
+make regress-regs                              # the register front-end's tests only
+make sim-regs TEST=hostlink_regs_wait_test SEED=7
+make perf-regs                                 # the measurements
+```
+
+| Knob | Default | Effect |
+|---|---:|---|
+| `+BUS_GAP_MIN`, `+BUS_GAP_MAX` | 0, 4 | Host clocks with `bus_valid` low between transfers |
+| `+UNREAD=n` | 8 | Results the program leaves unread before it reads one (at most 24) |
+
+The link level's knobs work here too.
+
+### Status
+
+| Date | Code | Result |
+|---|---|---|
+| 2026-12-05 | Specification and test plan | Not built, not run |
+| 2026-12-05 | Bus agent, second top, the link level's scoreboard on the wires, bus checks 1 to 4, smoke test | `hostlink_regs_smoke_test` passed (seed 1): 45 bus transfers, 12 pushes, 6 results, 0 mismatches. The link level's smoke, traffic and reset tests still pass on the changed agents. Other tests not built yet |
+| 2026-12-05 | Traffic, wait, poll, reset and access tests; `hostlink_regs_sva` | 6 of 6 tests passed (`make regress-regs`, seeds 1 and 2), 0 mismatches, 0 assertion errors. Poll test: 16,812 transfers, none waited. Closure test and planted bugs not run yet |
+| 2026-12-05 | Closure test; 4 planted bugs; each sequence starts with a `RUN` of 1 | 7 of 7 tests passed (`make regress-regs`, seed 1), 0 mismatches, 0 assertion errors, `hostlink_regs_closure_test` at 100% of 6 covergroups (17,141 transfers). `make mutants`: 13 of 13 planted bugs caught, the 9 of `hostlink` by both of their tests with the same numbers as before, the 4 of `hostlink_regs` by both of theirs |
+| 2026-12-05 | Measurements (`make perf-regs`) | Ran at 4 clock ratios, 2 bus paces, 0 errors: the numbers above |
+| 2026-12-05 | Final check, clean tree (`git clean -xfdq`) | `make regress`, seeds 1 and 2: 11 of 11 link-level and 7 of 7 register front-end tests passed, 0 mismatches, 0 assertion errors, both closure tests at 100%. `make mutants`: 13 of 13 caught by both of their tests. `make lint`, `make synth`, `make depth`, `make fmax`, `make perf-regs` as above; `make lint` in the main directory clean |

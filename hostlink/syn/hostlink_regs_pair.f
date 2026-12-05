@@ -1,0 +1,9 @@
+../rtl/hostlink_pkg.sv
+../rtl/hostlink_reset.sv
+../rtl/hostlink_sync.sv
+../rtl/hostlink_fifo.sv
+../rtl/hostlink_exec.sv
+../rtl/hostlink_rbuf.sv
+../rtl/hostlink.sv
+../rtl/hostlink_regs.sv
+hostlink_regs_pair.sv
