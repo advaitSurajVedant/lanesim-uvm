@@ -1,18 +1,22 @@
 // isa_tests_pkg: the instruction-level UVM tests for the tile. uvm/README.md is the test plan.
 //
 // Every program keeps the tile's bank rule (source k of a LUT reads a row in bank k,
-// addr[2:1] == k), except the one in isa_error_test that breaks it on purpose.
+// addr[2:1] == k), except the one in isa_error_test that breaks it on purpose. Every program
+// keeps every read at least MIN_DIST slots after its write, except those of isa_dist_test and
+// the distances below MIN_DIST in isa_bypass_test, which break it on purpose.
 //
 //   test               what it runs                                        what it is for
 //   -----------------  --------------------------------------------------  ------------------------------
 //   isa_smoke_test     one short hand-written program, 3 runs              the environment works
-//   isa_bypass_test    every read-after-write distance 1..7 on every        each forwarding path, by itself,
-//                      source slot, NOP and LUT gaps, priority, chains,     and the corner cases around it
-//                      flip-flop banks, EDGE right behind a write
+//   isa_bypass_test    every read-after-write distance 1..7 on every        the check below MIN_DIST, each
+//                      source slot, NOP and LUT gaps, priority, chains,     forwarding path by itself, and
+//                      flip-flop banks, EDGE right behind a write           the corner cases around them
 //   isa_short_test     programs shorter than the pipeline: EDGE only,       fetch stop, squash, drain
 //                      NOP + EDGE, 2..6 instructions
 //   isa_random_test    random programs, mixed knobs                        everything, a little
-//   isa_hazard_test    random, most sources read a result 1..7 slots old   forwarding under load
+//   isa_hazard_test    random, most sources read a result MIN_DIST..7      forwarding under load
+//                      slots old
+//   isa_dist_test      random, with reads closer than MIN_DIST planted     error for a read too soon
 //   isa_ff_test        random, many flip-flop writes, 12 runs each         bank flips across runs
 //   isa_host_test      every row written and read back, both banks          the host port and bank rule
 //   isa_port_test      row writes and reads in the clock before start,       the row port's registers at
@@ -78,6 +82,8 @@ package isa_tests_pkg;
   `include "uvm/isa/tests/isa_host_test.sv"
   `include "uvm/isa/seq/isa_port_vseq.sv"
   `include "uvm/isa/tests/isa_port_test.sv"
+  `include "uvm/isa/seq/isa_dist_vseq.sv"
+  `include "uvm/isa/tests/isa_dist_test.sv"
   `include "uvm/isa/seq/isa_error_vseq.sv"
   `include "uvm/isa/tests/isa_error_test.sv"
   `include "uvm/isa/seq/isa_closure_vseq.sv"

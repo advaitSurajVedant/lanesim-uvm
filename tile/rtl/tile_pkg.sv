@@ -78,8 +78,17 @@ package tile_pkg;
   // array and its output register). A write lands in its memory bank 2 clocks after row_we.
   localparam int ROW_RD_LAT = 4;
 
-  // Planted bugs in the row port, one bit each, for testbenches only (parameter BUGS of tile).
-  localparam int TILE_BUG_RD_EARLY = 0;   // row_rvalid and row_rdata one clock early
-  localparam int TILE_N_BUGS       = 1;
+  // Read-after-write distance. A LUT may read a row no sooner than MIN_DIST slots after the LUT
+  // that writes it (parameter MIN_DIST of tile, 1 to 6). The tile forwards results MIN_DIST to 5
+  // slots old; from 6 slots on the state memory has the row. A closer read sets error.
+  localparam int DEFAULT_MIN_DIST = 4;
+  localparam int FWD_REACH        = 5;    // the oldest result the tile can forward, in slots
+
+  // Planted bugs, one bit each, for testbenches only (parameter BUGS of tile).
+  localparam int TILE_BUG_RD_EARLY = 0;   // row port: row_rvalid and row_rdata one clock early
+  localparam int TILE_BUG_NO_FWD4  = 1;   // no forwarding of a result 4 slots old
+  localparam int TILE_BUG_NO_FWD5  = 2;   // no forwarding of a result 5 slots old
+  localparam int TILE_BUG_NO_CHECK = 3;   // a read closer than MIN_DIST does not set error
+  localparam int TILE_N_BUGS       = 4;
 
 endpackage

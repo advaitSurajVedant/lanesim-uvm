@@ -20,6 +20,9 @@
 //                         its two register stages (P, T): a row read takes ROW_RD_LAT clocks
 //          tile_ctrl      start, busy, done, error, the flip-flop bank, the cycle counter
 //
+// Forwarding covers distances MIN_DIST to 5 only (tile_read): a LUT that reads a row fewer than
+// MIN_DIST slots after the LUT that writes it sets error instead.
+//
 // One clock per stage, one instruction per clock. Every RAM access has a stage of its own,
 // followed by a stage that only registers the RAM's output (as an ASIC SRAM macro wants).
 // N instructions keep the tile busy N + 9 clocks (start to done: N + 10).
@@ -31,9 +34,9 @@ module tile
 #(
   parameter int                     LANES      = DEFAULT_LANES,
   parameter int                     PROG_DEPTH = 1024,
-  parameter logic [4:0]             FWD        = 5'b11111,  // one bit per forwarding path, for planted bugs
+  parameter int                     MIN_DIST   = DEFAULT_MIN_DIST,  // slots from a write to a read of it, 1 to 6
   parameter int                     TT_COPIES  = 4,         // copies of the truth-table register in EX
-  parameter logic [TILE_N_BUGS-1:0] BUGS       = '0         // planted bugs in the row port (tile_pkg)
+  parameter logic [TILE_N_BUGS-1:0] BUGS       = '0         // planted bugs, one bit each (tile_pkg)
 ) (
   input  logic                          clk,
   input  logic                          rst_n,
@@ -58,6 +61,11 @@ module tile
   output logic                          error,
   output logic [31:0]                   cycles
 );
+
+  if (MIN_DIST < 1 || MIN_DIST > FWD_REACH + 1) begin : g_bad_min_dist
+    $fatal(1, "tile: MIN_DIST = %0d; it must be 1 to %0d (1: forward every distance, %0d: forward none)",
+           MIN_DIST, FWD_REACH + 1, FWD_REACH + 1);
+  end
 
   typedef logic [LANES-1:0] lanes_t;
 
@@ -90,6 +98,7 @@ module tile
   phys_t       op_dst;
   lanes_t      op_fwd [4];
   logic        op_hit1 [4];
+  logic        wb_close;
 
   // tile_execute
   logic        ex_valid, ex_wr;
@@ -113,6 +122,7 @@ module tile
     .bank         (bank),
     .dec1_unknown (dec1_unknown),
     .dec2_bad_bank(dec2_bad_bank),
+    .wb_close     (wb_close),
     .wb_valid     (wb_valid),
     .wb_edge      (wb_edge),
     .wb_stop      (wb_stop),
@@ -187,7 +197,7 @@ module tile
     .wb_y         (wb_y)
   );
 
-  tile_read #(.LANES(LANES), .FWD(FWD)) u_read (
+  tile_read #(.LANES(LANES), .MIN_DIST(MIN_DIST), .BUGS(BUGS)) u_read (
     .clk       (clk),
     .rst_n     (rst_n),
     .dec2_valid(dec2_valid),
@@ -218,7 +228,8 @@ module tile
     .op_tt     (op_tt),
     .op_dst    (op_dst),
     .op_fwd    (op_fwd),
-    .op_hit1   (op_hit1)
+    .op_hit1   (op_hit1),
+    .wb_close  (wb_close)
   );
 
   tile_execute #(.LANES(LANES), .TT_COPIES(TT_COPIES)) u_execute (

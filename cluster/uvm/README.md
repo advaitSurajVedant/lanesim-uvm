@@ -92,14 +92,14 @@ design-level tests. Every test: 0 mismatches, 0 assertion errors.
 
 | Test | 2 tiles: runs, coverage | 3 tiles: runs, coverage |
 |---|---|---|
-| `rows_smoke_test` | 3, 40.8% | 3, 42.8% |
-| `rows_random_test` | 60, 69.0% | 60, 72.4% |
+| `rows_smoke_test` | 3, 40.8% | 3, 36.9% |
+| `rows_random_test` | 60, 71.2% | 60, 72.4% |
 | `rows_host_test` | 3, 29.7% | 3, 30.9% |
-| `rows_length_test` | 6, 59.0% | 8, 55.7% |
-| `rows_xchg_test` | 8, 76.2% | 8, 75.6% |
+| `rows_length_test` | 6, 62.3% | 8, 58.0% |
+| `rows_xchg_test` | 8, 76.2% | 8, 77.4% |
 | `rows_stall_test` | 12, 61.5% | 12, 63.4% |
-| `rows_error_test` | 7, 75.0% | 7, 68.1% |
-| `rows_missing_test` | 3, 53.6% | 3, 52.9% |
+| `rows_error_test` | 7, 72.2% | 7, 67.8% |
+| `rows_missing_test` | 3, 53.6% | 3, 47.9% |
 | `rows_closure_test` | 102, **100.0%** | 104, **100.0%** |
 
 `make rows-regress TILES=2` and `make rows-regress TILES=3`. Coverage is per test; only the
@@ -125,10 +125,10 @@ Results of 2026-12-05, seed 1.
 
 | Planted problem | `BUGS` | Row mismatches: random, stall, length | Assertions that fire | Result |
 |---|---|---|---|---|
-| The exchange skips its last entry | `4'b0001` | 119, 30, 21 | `a_run_length` (51 in `rows_random_test`) | Caught by all 3 tests |
-| The stall is switched off | `4'b0010` | 2,082, 587, 66 | `a_one_access_per_tile` (1,761 in `rows_random_test`) | Caught by all 3 tests |
-| The exchange starts when the first tile ends, not the last | `4'b0100` | 1,689, 231, 129 | `a_wait_for_all_tiles`, `a_run_length`, and the tile's host-while-busy rule (4,068 in `rows_random_test`) | Caught by all 3 tests |
-| The holding register takes the next table entry on a stall | `4'b1000` | 1,385, 221, 53 | None: only the scoreboard sees it | Caught by all 3 tests |
+| The exchange skips its last entry | `4'b0001` | 163, 24, 21 | `a_run_length` (54 in `rows_random_test`) | Caught by all 3 tests |
+| The stall is switched off | `4'b0010` | 1,792, 481, 79 | `a_one_access_per_tile` (1,602 in `rows_random_test`) | Caught by all 3 tests |
+| The exchange starts when the first tile ends, not the last | `4'b0100` | 1,796, 598, 127 | `a_wait_for_all_tiles`, `a_run_length`, and the tile's host-while-busy rule (3,645 in `rows_random_test`) | Caught by all 3 tests |
+| The holding register takes the next table entry on a stall | `4'b1000` | 1,036, 182, 42 | None: only the scoreboard sees it | Caught by all 3 tests |
 | Bit 0 of entry 0's `dst_row` flipped: a mailbox is never filled | `xchg.hex` | `acc3`: 7,472 output mismatches, 56 of 64 lanes; `acc2` (`make fault-demo SPLIT=2`): 7,250, 56 of 64 | | Caught on both splits |
 
 The 8 lanes that pass with the changed entry run `acc_idle_stim`, which never enables the
@@ -169,3 +169,4 @@ the tile. Verilator has 2 states, so an `X` in the reference is 0 and is compare
 | 2026-12-04 | Specification only | Planned. No testbench yet |
 | 2026-12-04 | RTL, row-level and design-level UVM | 8 of 8 row-level tests passed with 2 and with 3 tiles, closure 100%. 5 of 5 design-level tests passed on `acc2` and `acc3`. 3 of 3 planted RTL bugs caught, and the changed exchange entry on both splits |
 | 2026-12-05 | Holding register on the exchange table, `XCHG_LAG` = 5, missing-tile reads answered | 9 of 9 row-level tests passed with 2 and with 3 tiles, closure 100%. 5 of 5 design-level tests passed on `acc2` and `acc3`. 4 of 4 planted RTL bugs caught, and the changed exchange entry on both splits |
+| 2026-12-05 | Tiles with `MIN_DIST` = 4, random tile programs without reads closer than 4, `acc2` and `acc3` compiled with latency 4 | 9 of 9 row-level tests passed with 2 and with 3 tiles, closure 100% (102 and 104 runs). 5 of 5 design-level tests passed on `acc2` and `acc3`, 53 + 39 and 61 + 39 clocks per simulated cycle, unchanged. 4 of 4 planted RTL bugs caught, and the changed exchange entry on both splits. Results above are from this run |

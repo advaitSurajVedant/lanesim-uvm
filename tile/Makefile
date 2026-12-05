@@ -39,7 +39,7 @@ $(BUILD)/prog.hex: $(SRCS) $(COMPILER)
 
 VLT_QUIET := -Wno-fatal -Wno-lint -Wno-style
 UVM_FLAGS := --binary -j $(JOBS) --assert --timing $(VLT_QUIET) -Wno-SYMRSVDWORD -Wno-ZERODLY \
-  -Wno-CONSTRAINTIGN +define+UVM_NO_DPI +define+LANESIM_UVM +incdir+$(UVM_HOME)
+  -Wno-CONSTRAINTIGN -Werror-USERFATAL +define+UVM_NO_DPI +define+LANESIM_UVM +incdir+$(UVM_HOME)
 
 # ---- Design-level UVM: 64 tests per run, every lane checked against the design's RTL -----------
 UVM_BIN := $(BUILD)/uvm/Vtb_top
@@ -71,11 +71,16 @@ perf: ## tile clocks per simulated cycle of DESIGN, measured by the UVM driver (
 	@$(MAKE) --no-print-directory sim TEST=$(firstword $(filter %random_test,$(TESTS)) $(TESTS))
 
 # ---- Instruction-level UVM: the tile against the instruction-set model -------------------------
-ISA_BIN   := build/isa/uvm/Vtb_isa_top
+# MIN_DIST=n builds the tile, the model, the programs and the coverage for that MIN_DIST (1 to 6),
+# in build/isa_md<n>/. Empty: the tile's default (tile_pkg), in build/isa/.
+MIN_DIST  ?=
+ISA_DIR   := build/isa$(if $(MIN_DIST),_md$(MIN_DIST))
+ISA_DEFS  := $(if $(MIN_DIST),+define+TILE_MIN_DIST=$(MIN_DIST))
+ISA_BIN   := $(ISA_DIR)/uvm/Vtb_isa_top
 ISA_SRCS  := $(RTL) uvm/tile_if.sv uvm/sva/tile_sva.sv uvm/isa/isa_gen_pkg.sv uvm/isa/isa_uvm_pkg.sv \
              uvm/isa/isa_tests_pkg.sv uvm/isa/tb_isa_top.sv
 ISA_TESTS := isa_smoke_test isa_bypass_test isa_short_test isa_random_test isa_hazard_test \
-             isa_ff_test isa_host_test isa_port_test isa_error_test isa_closure_test
+             isa_ff_test isa_host_test isa_port_test isa_dist_test isa_error_test isa_closure_test
 ISA_TEST  ?= isa_bypass_test
 
 define isa_build   # $(1) = output directory, $(2) = extra defines
@@ -92,40 +97,36 @@ endef
 isa-build: $(ISA_BIN) ## build the instruction-level UVM testbench
 
 $(ISA_BIN): $(ISA_SRCS) $(shell find uvm/isa -name "*.sv")
-	$(call isa_build,build/isa/uvm,)
+	$(call isa_build,$(ISA_DIR)/uvm,$(ISA_DEFS))
 
 isa-sim: $(ISA_BIN) ## run one instruction-level test: make isa-sim ISA_TEST=isa_hazard_test SEED=3
-	@$(PYTHON) ../tools/regress.py --bin $(ISA_BIN) --logs build/isa/logs --seed $(SEED) $(ISA_TEST)
+	@$(PYTHON) ../tools/regress.py --bin $(ISA_BIN) --logs $(ISA_DIR)/logs --seed $(SEED) $(ISA_TEST)
 
-isa-regress: $(ISA_BIN) ## run every instruction-level test
-	@$(PYTHON) ../tools/regress.py --bin $(ISA_BIN) --logs build/isa/logs --seed $(SEED) $(ISA_TESTS)
+isa-regress: $(ISA_BIN) ## run every instruction-level test (MIN_DIST=n: a tile built with n)
+	@$(PYTHON) ../tools/regress.py --bin $(ISA_BIN) --logs $(ISA_DIR)/logs --seed $(SEED) $(ISA_TESTS)
 
-# Planted bugs. Each mutant is the tile built with one forwarding path switched off (bit d-1
-# forwards results d slots old, d = 1..5), then all of them off. The bypass and hazard tests must
-# report mismatches on every one. Then the row port's planted bug (BUGS bit 0, tile_pkg): row
-# reads answered one clock early. The host and port tests must report mismatches.
-MUTANTS ?= 11110 11101 11011 10111 01111 00000
+# Planted bugs (tile_pkg, parameter BUGS of tile), one build each, the tile's default MIN_DIST.
+# Bit 1: no forwarding 4 slots back. Bit 2: none 5 slots back. Bit 3: a read closer than MIN_DIST
+# does not set error. Bit 0: the row port answers a read one clock early. The tests named for
+# each must report mismatches.
+MUT_TESTS_0010 := isa_bypass_test isa_hazard_test
+MUT_TESTS_0100 := isa_bypass_test isa_hazard_test
+MUT_TESTS_1000 := isa_bypass_test isa_dist_test
+MUT_TESTS_0001 := isa_host_test isa_port_test
+MUTANTS ?= 0010 0100 1000 0001
 
-mutants: ## each forwarding path switched off in turn, then the row port bug; the tests must catch every one
+mutants: ## each planted bug in turn (forwarding 4 and 5 back, the check, the row port); the tests must catch every one
 	@for m in $(MUTANTS); do \
-	  $(MAKE) --no-print-directory mutant-one MUT_MASK=$$m || exit 1; \
+	  $(MAKE) --no-print-directory mutant-one MUT_BUGS=$$m || exit 1; \
 	done
-	@$(MAKE) --no-print-directory mutant-row
 
-MUT_DIR := build/isa_mut_$(MUT_MASK)
+MUT_DIR := build/isa_mut_$(MUT_BUGS)
 
 mutant-one:
-	@echo "forwarding mask $(MUT_MASK):"
-	$(call isa_build,$(MUT_DIR)/uvm,"+define+TILE_FWD=5'b$(MUT_MASK)")
+	@echo "planted bugs $(MUT_BUGS):"
+	$(call isa_build,$(MUT_DIR)/uvm,"+define+TILE_BUGS=4'b$(MUT_BUGS)")
 	@$(PYTHON) ../tools/regress.py --expect-mismatch --bin $(MUT_DIR)/uvm/Vtb_isa_top \
-	  --logs $(MUT_DIR)/logs --seed $(SEED) isa_bypass_test isa_hazard_test
-
-.PHONY: mutant-row
-mutant-row:
-	@echo "row port bug, read answered one clock early:"
-	$(call isa_build,build/isa_mut_rd_early/uvm,"+define+TILE_BUGS=1'b1")
-	@$(PYTHON) ../tools/regress.py --expect-mismatch --bin build/isa_mut_rd_early/uvm/Vtb_isa_top \
-	  --logs build/isa_mut_rd_early/logs --seed $(SEED) isa_host_test isa_port_test
+	  --logs $(MUT_DIR)/logs --seed $(SEED) $(MUT_TESTS_$(MUT_BUGS))
 
 # ---- Planted bug in a design: its checks must catch it, and the tile must still match the RTL --
 .PHONY: bug-demo
@@ -159,6 +160,10 @@ depth: ## gates on the longest path into every register of the tile (unit delay,
 
 fmax: ## place and route the tile for a Lattice ECP5-85 (nextpnr) and print its clock speed
 	@../tools/fmax.sh tile rtl/tile.f build/fmax
+
+.PHONY: fwd-sweep
+fwd-sweep: ## for MIN_DIST 1 to 6: LUTs, flip-flops, clock speed (2 seeds), program length of each test design
+	@$(PYTHON) syn/tile_fwd_sweep.py --out build/fwd_sweep
 
 # ---- Design reviews: figures drawn from the compiled program -----------------------------------
 # REVIEW defaults to the newest folder in docs/reviews (they are numbered 001-, 002-, ...).

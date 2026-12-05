@@ -66,6 +66,7 @@ class ClusterProgram:
     entries: list
     stalls: int
     clock: str = ''
+    latency: int = comp.DEFAULT_LATENCY           # every tile program keeps reads this far behind writes
     inputs: list = field(default_factory=list)    # (name, [[(tile, (addr, nb)), ...] per bit])
     outputs: list = field(default_factory=list)   # (name, [(tile, (addr, nb)) per bit])
     init: list = field(default_factory=list)      # ((tile, (addr, nb)), value)
@@ -159,7 +160,7 @@ class _Splitter:
 
 
 # ---- 2. Fill, 3. mailboxes, 4. per tile ---------------------------------------------------------
-def split(nl, tiles, rows=isa.ROWS, instr=1024, latency=1):
+def split(nl, tiles, rows=isa.ROWS, instr=1024, latency=comp.DEFAULT_LATENCY):
     """Split nl over `tiles` tiles of `rows` rows and `instr` instructions. Returns a
     ClusterProgram. Raises CompileError if a sink does not fit one tile or the design needs more
     tiles than there are."""
@@ -204,7 +205,8 @@ def split(nl, tiles, rows=isa.ROWS, instr=1024, latency=1):
             raise CompileError(f'tile {t} no longer fits once its flip-flop outputs are added')
         parts.append(Part(t, sub, prog, own, mailboxes))
 
-    cp = ClusterProgram(top=nl.top, tiles=tiles, parts=parts, entries=[], stalls=0, clock=nl.clock)
+    cp = ClusterProgram(top=nl.top, tiles=tiles, parts=parts, entries=[], stalls=0, clock=nl.clock,
+                        latency=latency)
     _make_map(nl, cp)
     cp.entries = order_entries(_entries(nl, cp, owner))
     cp.stalls = count_stalls(cp.entries)
@@ -402,7 +404,7 @@ def write_all(cp, out_dir, srcs):
         for e in cp.entries:
             f.write(f'{e.word():0{XCHG_HEX_DIGITS}x}\n')
     meta = {
-        'top': cp.top, 'clock': cp.clock, 'tiles': cp.tiles,
+        'top': cp.top, 'clock': cp.clock, 'tiles': cp.tiles, 'latency': cp.latency,
         'tile': [{'dir': f'tile{p.index}', 'ff_base': p.prog.ff_base,
                   'instructions': len(p.prog.words), 'rows_used': p.prog.rows_used,
                   'flops': len(p.flops),
@@ -445,6 +447,7 @@ def _write_cluster_map_pkg(cp, path, srcs):
          'package cluster_map_pkg;',
          f'  localparam string DESIGN_TOP = "{cp.top}";',
          f'  localparam int    TILES      = {cp.tiles};',
+         f'  localparam int    LATENCY    = {cp.latency};   // every read at least this many slots after its write',
          f'  localparam int    N_IN       = {len(ins)};   // input bits per lane',
          f'  localparam int    N_OUT      = {len(outs)};   // output bits per lane',
          f'  localparam int    N_IN_WR    = {len(wr)};   // input row writes per cycle',

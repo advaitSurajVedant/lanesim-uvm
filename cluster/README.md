@@ -163,13 +163,13 @@ instructions on one tile). Before → after is without and with the registers on
 | Flip-flops, same | 234 → 269 | `make synth` |
 | Block RAM, same | 1 RAMB36 (the exchange table) | `make synth` |
 | Longest path between registers, 2 tiles included | 20 → 10 gates | `make depth` (unit delay per gate, not timing) |
-| Clock speed, placed and routed, 2 tiles (estimate) | 83 MHz (82.8 to 83.5) → 148 to 157 MHz (147.8 to 156.5) | `make fmax`, 2 seeds |
-| Slowest path | a tile's memory bank block RAM output, one LUT, a flip-flop in the tile's `tile_read`: 6.39 ns (seed 1), 6.77 ns (seed 2) | `make fmax` |
+| Clock speed, placed and routed, 2 tiles (estimate) | 83 MHz (82.8 to 83.5) → 157 to 160 MHz (157.3 to 160.2) | `make fmax`, 2 seeds |
+| Slowest path | seed 1: a tile's program block RAM output to the instruction register in `tile_decode`, 6.36 ns. Seed 2: the exchange table's block RAM output, one LUT, the entry register, 6.24 ns | `make fmax` |
 
 The clock speed comes from nextpnr for a Lattice ECP5-85 (speed grade 8) with no I/O pads, so paths to and from the ports are not counted. It is the tool's estimate, not a measurement on a board.
 
-On both seeds the slowest path is inside a tile, in its pipeline. Seed 2 is below the tile
-alone (165 to 167 MHz) because that path is routed farther in the cluster.
+Both slowest paths start at a block RAM output. Both seeds are below the tile alone (164 to
+165 MHz) because the paths are routed farther in the cluster.
 
 A design this small is slower split than on one tile: the exchange adds its clocks and the host
 writes every input to each tile that reads it. A split pays off only for a design that does

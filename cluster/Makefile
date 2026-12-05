@@ -157,7 +157,7 @@ mutant-one:
 # (syn/cluster_tile_stub.sv). TILES = 2, the default. The tile's own numbers are in tile/README.md.
 .PHONY: synth depth fmax
 synth: ## synthesize the cluster without its tiles (Yosys synth_xilinx) and print what it uses
-	@SYNTH_PREP="setparam -unset LANES -unset PROG_DEPTH -unset FWD -unset TT_COPIES t:tile;" \
+	@SYNTH_PREP="setparam -unset LANES -unset PROG_DEPTH -unset MIN_DIST -unset TT_COPIES t:tile;" \
 	  ../tools/synth.sh cluster syn/cluster_syn.f build/synth
 
 depth: ## gates on the longest path into every register of the cluster, 2 tiles included

@@ -3,23 +3,42 @@ class isa_coverage extends uvm_subscriber #(host_obs);
   instr_t      prog [PROG_DEPTH];
   int unsigned runs = 0;
 
-  // Read-after-write distance, per source slot. 0 = no write earlier in this run.
+  // Distances below MIN_DIST are reads the tile must flag (the error bins). CLOSE_LO..CLOSE_HI
+  // is that range, or -1..-1 (no distance) when MIN_DIST = 1.
+  localparam int CLOSE_LO = MIN_DIST > 1 ? 1 : -1;
+  localparam int CLOSE_HI = MIN_DIST > 1 ? MIN_DIST - 1 : -1;
+  // Two writes in flight at legal distances need MIN_DIST < 5; above that the priority bins
+  // cannot be hit and do not count.
+  localparam int PRIO_WEIGHT = MIN_DIST < FWD_REACH ? 1 : 0;
+
+  // Read-after-write distance, per source slot. 0 = no write earlier in this run. With the
+  // tile's MIN_DIST: 1 to MIN_DIST - 1 is a read the tile flags (error), MIN_DIST to 5 is
+  // forwarded, 6 and up is read from the state memory.
   // Priority: the source matches two in-flight writes and must take the younger one.
-  covergroup cg_raw with function sample(int unsigned d, int unsigned slot, bit prio);
+  // err: the error flag after the run.
+  covergroup cg_raw with function sample(int d, int unsigned slot, bit prio, bit err);
     option.per_instance = 1;
     cp_dist: coverpoint d {
       bins none    = {0};
-      bins d1      = {1};       // forwarded in EX
-      bins d2      = {2};       // forwarded in OP
-      bins d3      = {3};       // forwarded in RD2, from WB
-      bins d4      = {4};       // forwarded in RD2, from the write before WB
-      bins d5      = {5};       // forwarded in RD2, from the write before that
-      bins far     = {[6:$]};   // read from the state memory
+      bins d1      = {1};       // forwarded in EX, or flagged
+      bins d2      = {2};       // forwarded in OP, or flagged
+      bins d3      = {3};       // forwarded in RD2 from WB, or flagged
+      bins d4      = {4};       // forwarded in RD2 from the write before WB, or flagged
+      bins d5      = {5};       // forwarded in RD2 from the write before that, or flagged
+      bins stored  = {[6:$]};   // read from the state memory
     }
     cp_slot: coverpoint slot { bins s[] = {[0:3]}; }
-    cp_prio: coverpoint prio { bins single = {0}; bins youngest_wins = {1}; }
+    cp_prio: coverpoint prio { option.weight = PRIO_WEIGHT;
+                               bins single = {0}; bins youngest_wins = {1}; }
+    cp_err:  coverpoint err;
     x_dist_slot: cross cp_dist, cp_slot;
-    x_prio_slot: cross cp_prio, cp_slot { ignore_bins single = binsof(cp_prio.single); }
+    // A read below MIN_DIST always sets error, so (close, no error) cannot happen.
+    x_dist_err:  cross cp_dist, cp_err {
+      ignore_bins close_no_error = binsof(cp_dist) intersect {[CLOSE_LO:CLOSE_HI]} &&
+                                   binsof(cp_err) intersect {0};
+    }
+    x_prio_slot: cross cp_prio, cp_slot { option.weight = PRIO_WEIGHT;
+                                          ignore_bins single = binsof(cp_prio.single); }
   endgroup
 
   covergroup cg_instr with function sample(op_e op, src_kind_e sk, bit dst_ff, tt_kind_e tk);
@@ -83,6 +102,7 @@ class isa_coverage extends uvm_subscriber #(host_obs);
       O_PROG_WRITE: prog[t.addr] = t.word;
       O_RUN:        sample_run(t);
       O_PORT_EVENT: cg_port.sample(t.port_ev);
+      O_RESET:      bank = 1'b0;
       default: ;
     endcase
   endfunction
@@ -103,7 +123,7 @@ class isa_coverage extends uvm_subscriber #(host_obs);
         row_t s [4] = '{w.src0, w.src1, w.src2, w.src3};
         for (int k = 0; k < 4; k++) begin
           cg_instr.sample(w.op, src_kind(s[k]), w.dst.addr >= ff_base, tt_kind(w.tt));
-          cg_raw.sample(raw[j][k], k, older_writer_in_flight(words, j, raw[j][k], s[k]));
+          cg_raw.sample(raw[j][k], k, older_writer_in_flight(words, j, raw[j][k], s[k]), t.error);
         end
       end
     end
@@ -112,11 +132,11 @@ class isa_coverage extends uvm_subscriber #(host_obs);
     runs++;
   endfunction
 
-  // The source's latest writer is d slots back and another write to the same row is also
-  // within forwarding reach (5 slots): the tile must pick the younger one.
+  // The source's latest writer is d slots back, at a legal distance, and another write to the
+  // same row is also within forwarding reach (5 slots): the tile must pick the younger one.
   function bit older_writer_in_flight(const ref instr_t words[$], int j, int d, row_t s);
-    int window = 5;                          // how far back forwarding reaches
-    if (d == 0 || d >= window) return 1'b0;
+    int window = FWD_REACH;                  // how far back forwarding reaches
+    if (d < MIN_DIST || d >= window) return 1'b0;
     for (int i = j - d - 1; i >= 0 && i >= j - window; i--)
       if (words[i].op == OP_LUT && words[i].dst == s) return 1'b1;
     return 1'b0;
@@ -124,7 +144,7 @@ class isa_coverage extends uvm_subscriber #(host_obs);
 
   function void report_phase(uvm_phase phase);
     `uvm_info("COVERAGE", $sformatf({"\n",
-      "  read-after-write (distance x source slot, forwarding priority)  %5.1f%%\n",
+      "  read-after-write (distance x source slot, x error, priority)  %5.1f%%\n",
       "  instructions (opcode, source kind, destination, table)      %5.1f%%\n",
       "  runs (bank x length, how the run ended, error)              %5.1f%%\n",
       "  row port (before start, after done, read after write)       %5.1f%%\n",

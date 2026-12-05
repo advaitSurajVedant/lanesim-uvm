@@ -26,7 +26,7 @@ python3 lsc.py --top <module> --out <folder> <file.v> ...
 | Verilog files | The design. Synthesizable, one clock, rising edge |
 | `--top` | The top module |
 | `--out` | Folder for the output files |
-| `--latency N` | Optional. Keep every read at least N slots after the write it needs, with NOPs if nothing else is ready. Default 1: the tile forwards results |
+| `--latency N` | Optional. Keep every read at least N slots after the write it needs, with NOPs if nothing else is ready. Default 4, the tile's `MIN_DIST`. The tile that runs the program needs N >= its `MIN_DIST` ([tile](../tile/README.md#read-after-write-distance)) |
 | `--check-cycles N` | Optional. Random cycles for the self-check. Default 200. 0 skips it |
 | `--tiles N` | Optional. Tiles in the cluster, 1 to 16. Default 1. See [Splitting over tiles](#splitting-over-tiles) |
 | `--tile-rows R`, `--tile-instr I` | Optional. Rows and instructions one tile may use. Default 1,024 each. Smaller values force a split, for tests |
@@ -55,6 +55,7 @@ The design map tells the host which row is which signal.
 |---|---|---|
 | First flip-flop row | `FF_BASE` | The value for the tile's `cfg_ff_base` |
 | Program length | `N_INSTR` | Instructions in `prog.hex` |
+| Latency | `LATENCY` | The `--latency` the program was compiled with. Also `latency` in `map.json`. A design-level testbench stops at the start if it is below the tile's `MIN_DIST` |
 | Input rows | `IN_FIELD[]` | The row to write for each input bit, every cycle |
 | Output rows | `OUT_FIELD[]` | The row to read for each output bit, after the run |
 | Starting rows | `INIT_FIELD[]`, `INIT_VALUE[]` | Rows to write once before the first cycle, and their value |
@@ -83,7 +84,7 @@ value.
 | 1. Yosys | `lanesim/netlist.py` | Synthesizes the design into 4-input LUTs and plain D flip-flops |
 | 2. Rows | `lanesim/compile.py` | Gives every signal a row. A flip-flop gets two |
 | 3. Memory banks | `lanesim/compile.py` | Gives every row a memory bank so that no LUT reads two rows of the same one |
-| 4. Order | `lanesim/compile.py` | Sorts the LUTs into levels so every LUT runs after the LUTs it reads |
+| 4. Order | `lanesim/compile.py` | Sorts the LUTs into levels so every LUT runs after the LUTs it reads, then schedules them so every read is at least `--latency` slots after its write, filling gaps with ready LUTs (longest remaining path first) and NOPs only when none is ready |
 | 5. Emit | `lanesim/emit.py`, `lanesim/isa.py` | Writes one instruction per LUT, then `EDGE`, and the output files |
 | 6. Self-check | `lanesim/model.py` | Runs a model of the program and a model of the netlist on the same random inputs and compares every output |
 
@@ -108,7 +109,9 @@ Two rows conflict if one LUT reads both. Giving every row one of 4 banks so that
 conflicting rows share one is graph coloring with 4 colors. The compiler colors the
 most-constrained row first (DSatur). Where that is not enough, the LUT reads a **bank copy**
 instead: a 1-input LUT that copies the row into a free bank. Each input of a LUT then goes into
-the source slot of its bank, and the truth table is permuted to match.
+the source slot of its bank, and the truth table is permuted to match. A source slot a LUT does
+not use reads its bank's constant 0 row (row 2*k*). No LUT writes a constant row, so an unused
+source is never a read too soon.
 
 ### 6. Self-check
 
@@ -156,6 +159,7 @@ no entry reads a row that another writes, and no row is written twice.
 | Entry | `cluster_map_pkg.sv` | Meaning |
 |---|---|---|
 | Tiles | `TILES` | Tiles the design is split over |
+| Latency | `LATENCY` | As in the design map. Also `latency` in `map.json` |
 | First flip-flop rows | `FF_BASE[]` | `LOAD_FF_BASE` for each tile |
 | Program lengths | `N_INSTR[]`, `LONGEST` | Instructions in each `tile<k>/prog.hex`; the longest |
 | Table | `N_XCHG`, `STALLS` | Entries in `xchg.hex`; clocks the exchange waits per run |

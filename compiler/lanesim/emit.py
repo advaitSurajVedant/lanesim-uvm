@@ -48,7 +48,7 @@ def write_all(prog, out_dir, srcs):
         f.write('\n'.join(prog.listing) + '\n')
 
     meta = {
-        'top': prog.top, 'clock': prog.clock, 'ff_base': prog.ff_base,
+        'top': prog.top, 'clock': prog.clock, 'ff_base': prog.ff_base, 'latency': prog.latency,
         'rows_used': prog.rows_used, 'instructions': len(prog.words), 'levels': prog.levels,
         'luts': prog.n_luts, 'copies': prog.n_buffers, 'flops': prog.n_flops,
         'inputs': [{'name': n, 'fields': fs} for n, fs in prog.inputs],
@@ -83,6 +83,7 @@ def _write_map_pkg(prog, path, srcs):
     L.append(f'  localparam string DESIGN_TOP = "{prog.top}";')
     L.append(f'  localparam int    FF_BASE    = {prog.ff_base};')
     L.append(f'  localparam int    N_INSTR    = {len(prog.words)};')
+    L.append(f'  localparam int    LATENCY    = {prog.latency};   // every read at least this many slots after its write')
     L.append(f'  localparam int    ROWS_USED  = {prog.rows_used};')
     L.append(f'  localparam int    N_IN       = {len(ins)};   // input bits per lane')
     L.append(f'  localparam int    N_OUT      = {len(outs)};   // output bits per lane')

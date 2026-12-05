@@ -46,10 +46,10 @@ Each part's page says exactly what goes into it and what comes out.
 
 | | Value | Measured by |
 |---|---|---|
-| One tile | 2,109 LUTs, 1,712 flip-flops, 9 block RAMs on an AMD 7-series FPGA | Yosys |
+| One tile | 1,378 LUTs, 1,715 flip-flops, 9 block RAMs on an AMD 7-series FPGA | Yosys |
 | Longest path in the tile | 6 gates between registers | Yosys netlist |
-| Clock speed of the tile | 165 to 167 MHz on a Lattice ECP5-85, placed and routed, an estimate | nextpnr |
-| Clock speed of a cluster of 2 tiles | 148 to 157 MHz, same method | nextpnr |
+| Clock speed of the tile | 164 to 165 MHz on a Lattice ECP5-85, placed and routed, an estimate | nextpnr |
+| Clock speed of a cluster of 2 tiles | 157 to 160 MHz, same method | nextpnr |
 
 Not known yet: how fast it runs on a board. The clock speeds are place-and-route estimates, so
 there is no speed comparison with a software simulator.
