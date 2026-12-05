@@ -261,6 +261,23 @@ mutant-sc: $(DBUILD)/xchg.hex
 	  --logs $(MUT_DIR)/design-logs --seed $(SEED) $(MUT_DESIGN)
 	@rm -r $(MUT_DIR)/design
 
+# ---- Every check, one table (tools/run_checks.py) ------------------------------------------------
+# JOBS and SEED are passed on only if given on the command line or in the environment (the script's
+# default for JOBS is 2). More options: make check ARGS="--only cluster --keep-going".
+RUN_CHECKS = $(PYTHON) tools/run_checks.py \
+  $(if $(filter command line environment,$(origin JOBS)),--jobs $(JOBS)) \
+  $(if $(filter command line environment,$(origin SEED)),--seed $(SEED)) $(ARGS)
+
+.PHONY: check-quick check check-full
+check-quick: ## every lint, tools/check_repo.py and the compiler's pytest, one table
+	@$(RUN_CHECKS) --level quick
+
+check: ## quick, plus every regress target of every part and of the main directory
+	@$(RUN_CHECKS) --level default
+
+check-full: ## default, plus every planted-bug target and perf, synth, depth, fmax (hours)
+	@$(RUN_CHECKS) --level full
+
 # ---- Static checks, logic depth, place and route ---------------------------------------------------
 .PHONY: lint depth fmax fmax-system fmax-system-cluster
 LINT := $(VERILATOR) --lint-only -Wall -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM

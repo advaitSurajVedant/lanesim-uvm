@@ -29,6 +29,8 @@ Read this page, then only the one task file for the work at hand. Each is a shor
 11. **Static checks first:** `make lint`, `tools/check_repo.py`, `py_compile`,
    `pytest --collect-only`. Run simulations when the owner asks or the stage calls for a result,
    and record each full run in the test plan's Status table with its date.
+12. **`make check` must pass before a branch is merged.** A new part needs no change to
+   `tools/run_checks.py`: it reads each part's Makefile for the targets it has.
 
 ## Task tree
 
