@@ -11,7 +11,7 @@ binary as an argument). A script that knows one part's details stays in that par
 | `fmax.sh` | Places and routes one module for a Lattice ECP5-85 FPGA with nextpnr and prints its clock speed per clock and seed, its slowest path and its cell counts. No I/O pads, so paths to and from ports are not timed. An estimate. | top module, `.f` file list, optional `read_slang` arguments | a few lines on stdout, `<top>_stat.txt`, one `pnr_s<seed>.log` per seed |
 | `draw.py` | Draws a block diagram from a short text description, always in the same colors. `--all` redraws every figure in the repository. | `docs/img/<name>.toml` | `docs/img/<name>.svg` |
 | `new_part.py` | Creates the folder of a new part from `templates/`: specification, test plan, interface diagram, RTL file list. | part name | `<part>/` |
-| `check_repo.py` | Checks the layout rules: every part has a specification and a test plan, file lists match the files, every figure has its source, links resolve, no old names. Reads files only. | nothing | list of problems |
+| `check_repo.py` | Checks the layout rules: every part has a specification and a test plan, file lists match the files (also `rtl/system.f` of the top level), every figure has its source, links resolve, no old names. Reads files only. | nothing | list of problems |
 | `depth.py` | Counts gates on the longest path into every register (unit delay). Shows where the critical paths of a pipeline are. Not timing. | top module, `.f` file list, optional RAM stub | table on stdout, `depth.json` |
 
 Each part's `Makefile` calls these, so the usual way to run them is `make regress`, `make synth`,

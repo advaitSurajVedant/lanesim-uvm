@@ -11,7 +11,8 @@ format. `tools/README.md` has the color of each kind. Commit both files.
 | `blocks` | The modules inside and what flows between them |
 | `tb` or `tb_<env>` | A UVM environment |
 
-The top level has `docs/img/system`: every part as one box.
+The top level has `docs/img/system`: every part as one box. The top-level RTL and its tests
+have `docs/img/system_blocks` and `system_tb`.
 
 ## Steps
 

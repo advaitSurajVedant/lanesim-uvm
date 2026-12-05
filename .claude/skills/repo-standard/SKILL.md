@@ -22,7 +22,11 @@ Read this page, then only the one task file for the work at hand. Each is a shor
    command that produced it. What has not been run is said so.
 8. **Design decisions are the owner's.** Ask before choosing. Until answered, list them under
    "Open decisions" in the part's README.
-9. **Static checks first:** `make lint`, `tools/check_repo.py`, `py_compile`,
+9. **A part's `uvm/` tests only that part's RTL;** its neighbours are models or responders in
+   the testbench. Tests of parts together live in `uvm/` in the main directory, on `rtl/` there.
+10. **The top level is not a part:** `rtl/` (`system.sv`, `system.f`, spec `rtl/README.md`),
+   `uvm/` (test plan `uvm/README.md`), `Makefile` and `docs/img/system*` in the main directory.
+11. **Static checks first:** `make lint`, `tools/check_repo.py`, `py_compile`,
    `pytest --collect-only`. Run simulations when the owner asks or the stage calls for a result,
    and record each full run in the test plan's Status table with its date.
 
