@@ -14,7 +14,7 @@ UVM_HOME  ?= $(TOOLS)/uvm-2017-1.0/src
 VERILATOR ?= verilator
 PYTHON    ?= python3
 
-# Use tools installed by ../tools/setup_tools.sh if they are there.
+# Use tools installed by ../../../tools/setup_tools.sh if they are there.
 ifneq ($(wildcard $(TOOLS)/oss-cad-suite/bin/verilator),)
   export PATH := $(TOOLS)/oss-cad-suite/bin:$(PATH)
 endif
@@ -60,11 +60,11 @@ $(UVM_BIN): $(BUILD)/prog.hex $(RTL) $(SRCS) $(shell find uvm -name "*.sv")
 	  > $(BUILD)/uvm/build.log 2>&1 || (grep -m 20 '%Error' $(BUILD)/uvm/build.log; false)
 
 sim: $(UVM_BIN) ## run one UVM test: make sim TEST=acc_random_test SEED=7
-	@$(PYTHON) ../tools/regress.py --bin $(UVM_BIN) --prog $(BUILD)/prog.hex \
+	@$(PYTHON) ../../../tools/regress.py --bin $(UVM_BIN) --prog $(BUILD)/prog.hex \
 	  --logs $(BUILD)/logs --seed $(SEED) $(TEST)
 
 regress: $(UVM_BIN) ## run every UVM test of the design
-	@$(PYTHON) ../tools/regress.py --bin $(UVM_BIN) --prog $(BUILD)/prog.hex \
+	@$(PYTHON) ../../../tools/regress.py --bin $(UVM_BIN) --prog $(BUILD)/prog.hex \
 	  --logs $(BUILD)/logs --seed $(SEED) $(TESTS)
 
 perf: ## tile clocks per simulated cycle of DESIGN, measured by the UVM driver (clk/cycle column)
@@ -100,10 +100,10 @@ $(ISA_BIN): $(ISA_SRCS) $(shell find uvm/isa -name "*.sv")
 	$(call isa_build,$(ISA_DIR)/uvm,$(ISA_DEFS))
 
 isa-sim: $(ISA_BIN) ## run one instruction-level test: make isa-sim ISA_TEST=isa_hazard_test SEED=3
-	@$(PYTHON) ../tools/regress.py --bin $(ISA_BIN) --logs $(ISA_DIR)/logs --seed $(SEED) $(ISA_TEST)
+	@$(PYTHON) ../../../tools/regress.py --bin $(ISA_BIN) --logs $(ISA_DIR)/logs --seed $(SEED) $(ISA_TEST)
 
 isa-regress: $(ISA_BIN) ## run every instruction-level test (MIN_DIST=n: a tile built with n)
-	@$(PYTHON) ../tools/regress.py --bin $(ISA_BIN) --logs $(ISA_DIR)/logs --seed $(SEED) $(ISA_TESTS)
+	@$(PYTHON) ../../../tools/regress.py --bin $(ISA_BIN) --logs $(ISA_DIR)/logs --seed $(SEED) $(ISA_TESTS)
 
 # Planted bugs (tile_pkg, parameter BUGS of tile), one build each, the tile's default MIN_DIST.
 # Bit 1: no forwarding 4 slots back. Bit 2: none 5 slots back. Bit 3: a read closer than MIN_DIST
@@ -125,21 +125,21 @@ MUT_DIR := build/isa_mut_$(MUT_BUGS)
 mutant-one:
 	@echo "planted bugs $(MUT_BUGS):"
 	$(call isa_build,$(MUT_DIR)/uvm,"+define+TILE_BUGS=4'b$(MUT_BUGS)")
-	@$(PYTHON) ../tools/regress.py --expect-mismatch --bin $(MUT_DIR)/uvm/Vtb_isa_top \
+	@$(PYTHON) ../../../tools/regress.py --expect-mismatch --bin $(MUT_DIR)/uvm/Vtb_isa_top \
 	  --logs $(MUT_DIR)/logs --seed $(SEED) $(MUT_TESTS_$(MUT_BUGS))
 
 # ---- Planted bug in a design: its checks must catch it, and the tile must still match the RTL --
 .PHONY: bug-demo
 bug-demo: ## run acc_mixed_test on uvm/designs/acc_bug and show which lanes catch the bug
 	@$(MAKE) --no-print-directory DESIGN=acc_bug uvm-build
-	@$(PYTHON) ../tools/regress.py --expect-bug --bin build/acc_bug/uvm/Vtb_top \
+	@$(PYTHON) ../../../tools/regress.py --expect-bug --bin build/acc_bug/uvm/Vtb_top \
 	  --prog build/acc_bug/prog.hex --logs build/acc_bug/logs acc_mixed_test
 
 # ---- Planted fault: one wrong bit in the program; the scoreboard must notice -------------------
 .PHONY: fault-demo
 fault-demo: $(UVM_BIN) ## flip one truth-table bit in the program and show the scoreboard catch it
 	@$(PYTHON) uvm/flip_bit.py $(BUILD)/prog.hex $(BUILD)/prog_fault.hex
-	@$(PYTHON) ../tools/regress.py --expect-mismatch --bin $(UVM_BIN) --prog $(BUILD)/prog_fault.hex \
+	@$(PYTHON) ../../../tools/regress.py --expect-mismatch --bin $(UVM_BIN) --prog $(BUILD)/prog_fault.hex \
 	  --logs $(BUILD)/logs_fault acc_mixed_test
 
 # ---- Static checks: no simulation --------------------------------------------------------------
@@ -152,14 +152,14 @@ lint: ## Verilator lint of the RTL
 # ---- Synthesis: resource counts for an AMD 7-series FPGA ---------------------------------------
 .PHONY: synth depth fmax
 synth: ## synthesize the tile with Yosys (synth_xilinx) and print what it uses
-	@../tools/synth.sh tile rtl/tile.f build/synth
+	@../../../tools/synth.sh tile rtl/tile.f build/synth
 
 depth: ## gates on the longest path into every register of the tile (unit delay, not timing)
-	@$(PYTHON) ../tools/depth.py --top tile --flist rtl/tile.f \
+	@$(PYTHON) ../../../tools/depth.py --top tile --flist rtl/tile.f \
 	  --swap tile_sdp_ram.sv=syn/tile_sdp_ram_stub.sv --out build/depth
 
 fmax: ## place and route the tile for a Lattice ECP5-85 (nextpnr) and print its clock speed
-	@../tools/fmax.sh tile rtl/tile.f build/fmax
+	@../../../tools/fmax.sh tile rtl/tile.f build/fmax
 
 .PHONY: fwd-sweep
 fwd-sweep: ## for MIN_DIST 1 to 6: LUTs, flip-flops, clock speed (2 seeds), program length of each test design

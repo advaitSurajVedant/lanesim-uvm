@@ -14,7 +14,7 @@ import pathlib
 import sys
 
 HERE = pathlib.Path(__file__).resolve()
-sys.path.insert(0, str(HERE.parents[3] / 'tools'))
+sys.path.insert(0, str(HERE.parents[5] / 'tools'))
 from draw import ARROWS, COLORS, FONT                     # noqa: E402  (the shared palette)
 
 STAGES = ['PC', 'IF1', 'IF2', 'DEC1', 'DEC2', 'RD1', 'RD2', 'OP', 'EX', 'WB']

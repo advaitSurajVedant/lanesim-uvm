@@ -28,7 +28,7 @@ import time
 
 TOOLS = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
-import check_repo  # noqa: E402  (its NOT_PARTS, so the two tools agree on what a part is)
+import check_repo  # noqa: E402  (its components(), so the two tools agree on what a part is)
 
 ROOT = check_repo.ROOT
 LOGS = ROOT / 'build' / 'checks'
@@ -41,9 +41,7 @@ HEAVY = {'regress', 'mutants', 'perf'}      # these build a Verilator testbench:
 
 def parts():
     """The parts, found as check_repo.main() finds them."""
-    return sorted(d for d in ROOT.iterdir()
-                  if d.is_dir() and not d.name.startswith('.') and d.name not in check_repo.NOT_PARTS
-                  and (d / 'README.md').exists())
+    return check_repo.components()
 
 
 def make_targets(folder):

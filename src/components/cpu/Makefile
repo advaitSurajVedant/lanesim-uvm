@@ -9,7 +9,7 @@ UVM_HOME  ?= $(TOOLS)/uvm-2017-1.0/src
 VERILATOR ?= verilator
 PYTHON    ?= python3
 
-# Use tools installed by ../tools/setup_tools.sh if they are there.
+# Use tools installed by ../../../tools/setup_tools.sh if they are there.
 ifneq ($(wildcard $(TOOLS)/oss-cad-suite/bin/verilator),)
   export PATH := $(TOOLS)/oss-cad-suite/bin:$(PATH)
 endif
@@ -79,10 +79,10 @@ $(UVM_BIN): $(RTL) $(TB_SRCS) $(shell find uvm -name "*.sv")
 	$(call uvm_build,build/uvm,)
 
 sim: $(UVM_BIN) progs ## run one UVM test: make sim TEST=cpu_ext_test SEED=7
-	@$(PYTHON) ../tools/regress.py --bin $(UVM_BIN) --logs build/logs --seed $(SEED) $(TEST)
+	@$(PYTHON) ../../../tools/regress.py --bin $(UVM_BIN) --logs build/logs --seed $(SEED) $(TEST)
 
 regress: $(UVM_BIN) progs ## run every UVM test
-	@$(PYTHON) ../tools/regress.py --bin $(UVM_BIN) --logs build/logs --seed $(SEED) $(TESTS)
+	@$(PYTHON) ../../../tools/regress.py --bin $(UVM_BIN) --logs build/logs --seed $(SEED) $(TESTS)
 
 # Clocks per instruction, by class (cpu_perf_test). CORE_OPTS measures another set of the core's
 # options in its own build: make perf CORE_OPTS="-GBARREL_SHIFTER=0"
@@ -123,7 +123,7 @@ MUT_DIR := build/mut_$(MUT_MASK)
 mutant-one:
 	@echo "planted bug mask $(MUT_MASK):"
 	$(call uvm_build,$(MUT_DIR)/uvm,"+define+CPU_BUGS=7'b$(MUT_MASK)")
-	@$(PYTHON) ../tools/regress.py --expect-mismatch --bin $(MUT_DIR)/uvm/Vtb_cpu_top \
+	@$(PYTHON) ../../../tools/regress.py --expect-mismatch --bin $(MUT_DIR)/uvm/Vtb_cpu_top \
 	  --logs $(MUT_DIR)/logs --seed $(SEED) $(MUT_$(MUT_MASK)); r=$$?; rm -rf $(MUT_DIR)/uvm; exit $$r
 
 # ---- Static checks: no simulation --------------------------------------------------------------
@@ -137,10 +137,10 @@ FMAX_ARGS ?=
 
 .PHONY: synth fmax
 synth: ## synthesize the cpu with Yosys (synth_xilinx) and print what it uses
-	@../tools/synth.sh cpu rtl/cpu.f build/synth
+	@../../../tools/synth.sh cpu rtl/cpu.f build/synth
 
 fmax: ## place and route the cpu for a Lattice ECP5-85 (nextpnr) and print its clock speed
-	@../tools/fmax.sh cpu rtl/cpu.f build/fmax $(if $(FMAX_ARGS),-- $(FMAX_ARGS))
+	@../../../tools/fmax.sh cpu rtl/cpu.f build/fmax $(if $(FMAX_ARGS),-- $(FMAX_ARGS))
 
 .PHONY: clean
 clean: ## delete build/

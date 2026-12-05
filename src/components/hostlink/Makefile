@@ -9,7 +9,7 @@ UVM_HOME  ?= $(TOOLS)/uvm-2017-1.0/src
 VERILATOR ?= verilator
 PYTHON    ?= python3
 
-# Use tools installed by ../tools/setup_tools.sh if they are there.
+# Use tools installed by ../../../tools/setup_tools.sh if they are there.
 ifneq ($(wildcard $(TOOLS)/oss-cad-suite/bin/verilator),)
   export PATH := $(TOOLS)/oss-cad-suite/bin:$(PATH)
 endif
@@ -64,13 +64,13 @@ $(UVM_BIN): $(RTL) $(TB_SRCS) $(shell find uvm -name "*.sv")
 	$(call uvm_build,build/uvm,)
 
 sim: $(UVM_BIN) ## run one UVM test: make sim TEST=hostlink_ratio_test SEED=7
-	@$(PYTHON) ../tools/regress.py --bin $(UVM_BIN) --logs build/logs --seed $(SEED) $(TEST)
+	@$(PYTHON) ../../../tools/regress.py --bin $(UVM_BIN) --logs build/logs --seed $(SEED) $(TEST)
 
 regress: $(UVM_BIN) $(REGS_BIN) ## run every UVM test: the link level, then the register front-end level
 	@echo "link level (tb_hostlink_top):"
-	@$(PYTHON) ../tools/regress.py --bin $(UVM_BIN) --logs build/logs --seed $(SEED) $(TESTS)
+	@$(PYTHON) ../../../tools/regress.py --bin $(UVM_BIN) --logs build/logs --seed $(SEED) $(TESTS)
 	@echo "register front-end level (tb_hostlink_regs_top):"
-	@$(PYTHON) ../tools/regress.py --bin $(REGS_BIN) --logs build/logs_regs --seed $(SEED) $(REGS_TESTS)
+	@$(PYTHON) ../../../tools/regress.py --bin $(REGS_BIN) --logs build/logs_regs --seed $(SEED) $(REGS_TESTS)
 
 .PHONY: uvm-build-regs sim-regs regress-regs
 uvm-build-regs: $(REGS_BIN) ## build the testbench of the register front-end level
@@ -79,10 +79,10 @@ $(REGS_BIN): $(RTL) $(REGS_SRCS) $(shell find uvm -name "*.sv")
 	$(call uvm_build,build/uvm_regs,,tb_hostlink_regs_top,$(REGS_SRCS))
 
 sim-regs: $(REGS_BIN) ## run one test of the register front-end level: make sim-regs TEST=hostlink_regs_wait_test
-	@$(PYTHON) ../tools/regress.py --bin $(REGS_BIN) --logs build/logs_regs --seed $(SEED) $(TEST)
+	@$(PYTHON) ../../../tools/regress.py --bin $(REGS_BIN) --logs build/logs_regs --seed $(SEED) $(TEST)
 
 regress-regs: $(REGS_BIN) ## run the tests of the register front-end level only
-	@$(PYTHON) ../tools/regress.py --bin $(REGS_BIN) --logs build/logs_regs --seed $(SEED) $(REGS_TESTS)
+	@$(PYTHON) ../../../tools/regress.py --bin $(REGS_BIN) --logs build/logs_regs --seed $(SEED) $(REGS_TESTS)
 
 # Measurements: hostlink_perf_test at host:cluster clock periods (ns) 10:10, 40:10, 10:40, 10:13.7.
 PERF_CLOCKS ?= 10:10 40:10 10:40 10:13.7
@@ -139,7 +139,7 @@ MUT_DIR := build/mut_$(MUT_MASK)
 mutant-one:
 	@echo "planted bug mask $(MUT_MASK):"
 	$(call uvm_build,$(MUT_DIR)/uvm,"+define+HOSTLINK_BUG=13'b$(MUT_MASK)")
-	@$(PYTHON) ../tools/regress.py $(MUT_EXPECT) --bin $(MUT_DIR)/uvm/Vtb_hostlink_top \
+	@$(PYTHON) ../../../tools/regress.py $(MUT_EXPECT) --bin $(MUT_DIR)/uvm/Vtb_hostlink_top \
 	  --logs $(MUT_DIR)/logs --seed $(SEED) $(MUT_TESTS); r=$$?; rm -rf $(MUT_DIR)/uvm; exit $$r
 
 MUT_TESTS_REGS ?= hostlink_regs_traffic_test hostlink_regs_wait_test
@@ -148,7 +148,7 @@ MUTANTS_REGS   ?= 0001000000000 0010000000000 0100000000000 1000000000000
 mutant-regs-one:
 	@echo "planted bug mask $(MUT_MASK), register front-end level:"
 	$(call uvm_build,$(MUT_DIR)/uvm_regs,"+define+HOSTLINK_BUG=13'b$(MUT_MASK)",tb_hostlink_regs_top,$(REGS_SRCS))
-	@$(PYTHON) ../tools/regress.py --expect-mismatch --bin $(MUT_DIR)/uvm_regs/Vtb_hostlink_regs_top \
+	@$(PYTHON) ../../../tools/regress.py --expect-mismatch --bin $(MUT_DIR)/uvm_regs/Vtb_hostlink_regs_top \
 	  --logs $(MUT_DIR)/logs --seed $(SEED) $(MUT_TESTS_REGS); r=$$?; rm -rf $(MUT_DIR)/uvm_regs; exit $$r
 
 # ---- Static checks: no simulation --------------------------------------------------------------
@@ -164,16 +164,16 @@ lint: ## Verilator lint of the RTL: hostlink_regs + hostlink, then each alone
 # ---- Synthesis: resource counts for an AMD 7-series FPGA ---------------------------------------
 .PHONY: synth depth fmax
 synth: ## synthesize hostlink, hostlink_regs and the two together (synth_xilinx); print what each uses
-	@../tools/synth.sh hostlink rtl/hostlink.f build/synth
-	@../tools/synth.sh hostlink_regs rtl/hostlink.f build/synth_regs | tail -n 1
-	@../tools/synth.sh hostlink_regs_pair $(PAIR_F) build/synth_pair | tail -n 1
+	@../../../tools/synth.sh hostlink rtl/hostlink.f build/synth
+	@../../../tools/synth.sh hostlink_regs rtl/hostlink.f build/synth_regs | tail -n 1
+	@../../../tools/synth.sh hostlink_regs_pair $(PAIR_F) build/synth_pair | tail -n 1
 
 depth: ## gates on the longest path into every register: hostlink, then hostlink_regs + hostlink (unit delay, not timing)
-	@$(PYTHON) ../tools/depth.py --top hostlink --flist rtl/hostlink.f --out build/depth
-	@$(PYTHON) ../tools/depth.py --top hostlink_regs_pair --flist $(PAIR_F) --out build/depth_pair
+	@$(PYTHON) ../../../tools/depth.py --top hostlink --flist rtl/hostlink.f --out build/depth
+	@$(PYTHON) ../../../tools/depth.py --top hostlink_regs_pair --flist $(PAIR_F) --out build/depth_pair
 fmax: ## place and route for a Lattice ECP5-85 (nextpnr) and print the clock speeds: hostlink, then hostlink_regs + hostlink
-	@../tools/fmax.sh hostlink rtl/hostlink.f build/fmax
-	@../tools/fmax.sh hostlink_regs_pair $(PAIR_F) build/fmax_pair
+	@../../../tools/fmax.sh hostlink rtl/hostlink.f build/fmax
+	@../../../tools/fmax.sh hostlink_regs_pair $(PAIR_F) build/fmax_pair
 
 .PHONY: clean
 clean: ## delete build/

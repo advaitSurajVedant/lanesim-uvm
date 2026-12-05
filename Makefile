@@ -28,8 +28,8 @@ endif
 
 # The RTL in compile order. rtl/system.f (the hostlink, the cluster, the tiles) and
 # rtl/system_cluster.f (the cluster and the tiles) are the lists; the tools read them too.
-RTL    := $(addprefix rtl/,$(shell cat rtl/system.f))
-SC_RTL := $(addprefix rtl/,$(shell cat rtl/system_cluster.f))
+RTL    := $(addprefix src/rtl/,$(shell cat src/rtl/system.f))
+SC_RTL := $(addprefix src/rtl/,$(shell cat src/rtl/system_cluster.f))
 
 .PHONY: help
 help: ## list the targets
@@ -40,27 +40,27 @@ SPLIT         ?= 2
 SPLITS        := 2 3
 SPLIT_INSTR_2 := 20
 SPLIT_INSTR_3 := 16
-ACC_DIR       := tile/uvm/designs/acc
+ACC_DIR       := src/components/tile/uvm/designs/acc
 ACC_SRCS      := $(ACC_DIR)/acc.v $(ACC_DIR)/acc_checked.v
-COMPILER      := $(wildcard compiler/*.py compiler/lanesim/*.py)
+COMPILER      := $(wildcard src/components/compiler/*.py src/components/compiler/lanesim/*.py)
 DBUILD        := build/acc$(SPLIT)
 
 .PHONY: split
 split: $(DBUILD)/xchg.hex ## split the accumulator over SPLIT tiles (2 or 3) into build/accSPLIT/
 
 $(DBUILD)/xchg.hex: $(ACC_SRCS) $(COMPILER)
-	$(PYTHON) compiler/lsc.py --top acc_checked --out $(DBUILD) --tiles $(SPLIT) \
+	$(PYTHON) src/components/compiler/lsc.py --top acc_checked --out $(DBUILD) --tiles $(SPLIT) \
 	  --tile-instr $(SPLIT_INSTR_$(SPLIT)) $(ACC_SRCS)
 
 # ---- UVM, common to every set -------------------------------------------------------------------
 VLT_QUIET := -Wno-fatal -Wno-lint -Wno-style
 UVM_FLAGS := --binary -j $(JOBS) --assert --timing --timescale 1ns/1ps $(VLT_QUIET) -Wno-SYMRSVDWORD \
   -Wno-ZERODLY -Wno-CONSTRAINTIGN +define+UVM_NO_DPI +define+LANESIM_UVM +incdir+$(UVM_HOME) \
-  +incdir+hostlink +incdir+cluster
+  +incdir+src +incdir+src/components +incdir+src/components/hostlink +incdir+src/components/cluster
 
 # The parts' own assertions stay bound in: tile_sva and cluster_sva in every set, hostlink_sva
 # through the hostlink. system_cluster_sva checks the wires between the cluster and its tiles.
-SC_SVA := tile/uvm/sva/tile_sva.sv cluster/uvm/sva/cluster_sva.sv uvm/sva/system_cluster_sva.sv
+SC_SVA := src/components/tile/uvm/sva/tile_sva.sv src/components/cluster/uvm/sva/cluster_sva.sv src/uvm/sva/system_cluster_sva.sv
 
 define need_uvm
 	@test -f $(UVM_HOME)/uvm_pkg.sv || \
@@ -70,11 +70,11 @@ endef
 # ---- Tiles + cluster, row level: cluster/uvm/rows/ on system_cluster with TILES real tiles ------
 ROWS_DIR   := build/rows$(TILES)
 ROWS_BIN   := $(ROWS_DIR)/uvm/Vtb_system_cluster_rows_top
-ROWS_SRCS  := $(SC_RTL) $(SC_SVA) cluster/uvm/cluster_if.sv cluster/uvm/cluster_tile_if.sv \
-  tile/uvm/isa/isa_gen_pkg.sv \
-  cluster/uvm/rows/rows_uvm_pkg.sv cluster/uvm/rows/rows_tests_pkg.sv \
-  uvm/system_cluster/tb_system_cluster_rows_top.sv
-ROWS_DEPS  := $(ROWS_SRCS) $(shell find cluster/uvm -name "*.sv") tile/uvm/isa/env/isa_model.sv
+ROWS_SRCS  := $(SC_RTL) $(SC_SVA) src/components/cluster/uvm/cluster_if.sv src/components/cluster/uvm/cluster_tile_if.sv \
+  src/components/tile/uvm/isa/isa_gen_pkg.sv \
+  src/components/cluster/uvm/rows/rows_uvm_pkg.sv src/components/cluster/uvm/rows/rows_tests_pkg.sv \
+  src/uvm/system_cluster/tb_system_cluster_rows_top.sv
+ROWS_DEPS  := $(ROWS_SRCS) $(shell find src/components/cluster/uvm -name "*.sv") src/components/tile/uvm/isa/env/isa_model.sv
 ROWS_TESTS := rows_smoke_test rows_random_test rows_host_test rows_length_test rows_xchg_test \
   rows_stall_test rows_error_test rows_missing_test rows_closure_test
 ROWS_TEST  ?= rows_smoke_test
@@ -103,12 +103,12 @@ rows-regress: $(ROWS_BIN) ## tiles + cluster: the 9 row-level tests on TILES rea
 
 # ---- Tiles + cluster, design level: uvm/system_cluster/design/ on system_cluster ---------------
 DESIGN_BIN   := $(DBUILD)/design/Vtb_design_top
-DESIGN_SRCS  := $(ACC_SRCS) $(DBUILD)/ref_lanes.sv tile/uvm/tile_if.sv tile/uvm/design/ref_lanes_if.sv \
-  $(SC_SVA) tile/uvm/sva/acc_sva.sv cluster/uvm/cluster_if.sv \
-  uvm/system_cluster/design/design_uvm_pkg.sv uvm/system_cluster/design/design_acc_tests_pkg.sv \
-  uvm/system_cluster/design/tb_design_top.sv
+DESIGN_SRCS  := $(ACC_SRCS) $(DBUILD)/ref_lanes.sv src/components/tile/uvm/tile_if.sv src/components/tile/uvm/design/ref_lanes_if.sv \
+  $(SC_SVA) src/components/tile/uvm/sva/acc_sva.sv src/components/cluster/uvm/cluster_if.sv \
+  src/uvm/system_cluster/design/design_uvm_pkg.sv src/uvm/system_cluster/design/design_acc_tests_pkg.sv \
+  src/uvm/system_cluster/design/tb_design_top.sv
 DESIGN_DEPS  := $(SC_RTL) $(filter-out $(DBUILD)/%,$(DESIGN_SRCS)) \
-  $(shell find uvm/system_cluster/design tile/uvm/design -name "*.sv")
+  $(shell find src/uvm/system_cluster/design src/components/tile/uvm/design -name "*.sv")
 DESIGN_TESTS := acc_smoke_test acc_random_test acc_mixed_test acc_corner_test acc_reset_test
 DESIGN_TEST  ?= acc_mixed_test
 
@@ -142,17 +142,17 @@ design-one: $(DESIGN_BIN)
 	  --seed $(SEED) $(DESIGN_TESTS)
 
 fault-demo: $(DESIGN_BIN) ## change one exchange entry of the split (SPLIT) and show the scoreboard catch it
-	@$(PYTHON) uvm/system_cluster/flip_entry.py $(DBUILD) $(DBUILD)_fault
+	@$(PYTHON) src/uvm/system_cluster/flip_entry.py $(DBUILD) $(DBUILD)_fault
 	@$(PYTHON) tools/regress.py --expect-mismatch --bin $(DESIGN_BIN) --prog $(DBUILD)_fault \
 	  --logs $(DBUILD)_fault/logs --seed $(SEED) acc_mixed_test
 
 # ---- Through the hostlink: a controller runs the design through the hostlink on system ---------
-TB_SRCS := $(DBUILD)/ref_lanes.sv tile/uvm/tile_if.sv tile/uvm/design/ref_lanes_if.sv \
-  hostlink/uvm/hostlink_if.sv hostlink/uvm/sva/hostlink_sva.sv $(SC_SVA) \
-  tile/uvm/sva/acc_sva.sv uvm/sva/system_sva.sv \
-  hostlink/uvm/hostlink/hostlink_uvm_pkg.sv uvm/system/system_uvm_pkg.sv \
-  uvm/system/system_tests_pkg.sv uvm/system/tb_system_top.sv
-TB_DEPS := $(shell find uvm/system uvm/sva hostlink/uvm tile/uvm/design -name "*.sv") $(SC_SVA)
+TB_SRCS := $(DBUILD)/ref_lanes.sv src/components/tile/uvm/tile_if.sv src/components/tile/uvm/design/ref_lanes_if.sv \
+  src/components/hostlink/uvm/hostlink_if.sv src/components/hostlink/uvm/sva/hostlink_sva.sv $(SC_SVA) \
+  src/components/tile/uvm/sva/acc_sva.sv src/uvm/sva/system_sva.sv \
+  src/components/hostlink/uvm/hostlink/hostlink_uvm_pkg.sv src/uvm/system/system_uvm_pkg.sv \
+  src/uvm/system/system_tests_pkg.sv src/uvm/system/tb_system_top.sv
+TB_DEPS := $(shell find src/uvm/system src/uvm/sva src/components/hostlink/uvm src/components/tile/uvm/design -name "*.sv") $(SC_SVA)
 UVM_BIN := $(DBUILD)/uvm/Vtb_system_top
 TESTS   := sys_smoke_test sys_random_test sys_ratio_test sys_slow_host_test sys_run_test \
   sys_reset_test sys_error_test sys_neighbour_test sys_closure_test
@@ -295,16 +295,16 @@ lint: ## Verilator lint of system and system_cluster with 1, 2, 3 and 16 tiles, 
 	done; done && echo "lint: clean"
 
 depth: ## gates on the longest path into every register of system_cluster with 2 tiles
-	@$(PYTHON) tools/depth.py --top system_cluster --flist rtl/system_cluster.f \
-	  --swap ../tile/rtl/tile_sdp_ram.sv=tile/syn/tile_sdp_ram_stub.sv --out build/depth
+	@$(PYTHON) tools/depth.py --top system_cluster --flist src/rtl/system_cluster.f \
+	  --swap ../components/tile/rtl/tile_sdp_ram.sv=src/components/tile/syn/tile_sdp_ram_stub.sv --out build/depth
 
 fmax: fmax-system fmax-system-cluster ## clock speed of system and of system_cluster, the next two targets
 
 fmax-system: ## place and route system with 2 tiles for a Lattice ECP5-85 (nextpnr): both clocks
-	@tools/fmax.sh system rtl/system.f build/fmax -- -G TILES=2
+	@tools/fmax.sh system src/rtl/system.f build/fmax -- -G TILES=2
 
 fmax-system-cluster: ## place and route system_cluster with 2 tiles for a Lattice ECP5-85 (nextpnr)
-	@tools/fmax.sh system_cluster rtl/system_cluster.f build/fmax_cluster -- -G TILES=2
+	@tools/fmax.sh system_cluster src/rtl/system_cluster.f build/fmax_cluster -- -G TILES=2
 
 .PHONY: clean
 clean: ## delete build/

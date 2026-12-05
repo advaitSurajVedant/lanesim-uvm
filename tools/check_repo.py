@@ -23,8 +23,9 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-NOT_PARTS = {'tools', 'docs', 'rtl', 'uvm'}
-TOP = 'system'    # name of the top-level RTL: rtl/system.f, rtl/system*.sv
+SRC = ROOT / 'src'
+COMPONENTS = SRC / 'components'
+TOP = 'system'    # name of the top-level RTL: src/rtl/system.f, src/rtl/system*.sv
 # old names that must not come back: (text, what replaced it)
 STALE = [
     ('TESTPLAN.md', 'uvm/README.md or tests/README.md'),
@@ -34,6 +35,14 @@ STALE = [
     ('fuzz_banks', 'compiler/tests/test_banks.py'),
 ]
 LINK = re.compile(r'!?\[[^\]]*\]\(([^)\s]+)\)')
+
+
+def components():
+    """The components: the folders of src/components/ that have a README.md."""
+    if not COMPONENTS.is_dir():
+        return []
+    return sorted(d for d in COMPONENTS.iterdir() if d.is_dir() and not d.name.startswith('.')
+                  and (d / 'README.md').exists())
 
 
 def frozen(path):
@@ -66,9 +75,7 @@ def main():
             if not f.name.startswith(name):
                 problem(f, f'name does not start with "{name}"')
 
-    parts = sorted(d for d in ROOT.iterdir()
-                   if d.is_dir() and not d.name.startswith('.') and d.name not in NOT_PARTS
-                   and (d / 'README.md').exists())
+    parts = components()
     top = (ROOT / 'README.md').read_text() if (ROOT / 'README.md').exists() else ''
     if not top:
         bad.append('README.md: missing')
@@ -77,17 +84,21 @@ def main():
         if not any((part / t).exists() for t in ('uvm/README.md', 'tests/README.md')) \
                 and any((part / d).exists() for d in ('rtl', 'uvm', 'tests')):
             problem(part, 'no test plan (uvm/README.md or tests/README.md)')
-        if f']({part.name}/README.md)' not in top:
+        if f']({part.relative_to(ROOT).as_posix()}/README.md)' not in top:
             problem(part, 'not linked from the top-level README')
         if (part / 'rtl').is_dir():
             check_rtl(part / 'rtl', part.name)
 
-    check_rtl(ROOT / 'rtl', TOP)
-    if not (ROOT / 'uvm/README.md').exists():
-        problem(ROOT / 'uvm', 'no test plan uvm/README.md')
-    for page in ('rtl/README.md', 'uvm/README.md'):
+    if not (SRC / 'README.md').exists():
+        problem(SRC, 'no README.md')
+    check_rtl(SRC / 'rtl', TOP)
+    if not (SRC / 'uvm/README.md').exists():
+        problem(SRC / 'uvm', 'no test plan uvm/README.md')
+    for page in ('src/rtl/README.md', 'src/uvm/README.md'):
         if f']({page})' not in top:
             bad.append(f'README.md: does not link {page}')
+    if (SRC / 'fw').is_dir() and not (SRC / 'fw/README.md').exists():
+        problem(SRC / 'fw', 'no README.md')
 
     for svg in tracked('**/docs/img/*.svg'):
         if not (svg.with_suffix('.toml').exists() or svg.with_suffix('.py').exists()):
@@ -128,7 +139,7 @@ def main():
     for line in bad:
         print(line)
     print(f'check_repo: {len(parts)} parts ({", ".join(p.name for p in parts)}) and the top level '
-          f'(rtl/, uvm/), {len(bad)} problem{"" if len(bad) == 1 else "s"}')
+          f'(src/rtl/, src/uvm/), {len(bad)} problem{"" if len(bad) == 1 else "s"}')
     return 1 if bad else 0
 
 

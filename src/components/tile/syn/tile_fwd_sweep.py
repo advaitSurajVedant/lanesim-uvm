@@ -19,7 +19,8 @@ import subprocess
 import sys
 
 TILE = pathlib.Path(__file__).resolve().parents[1]
-ROOT = TILE.parent
+ROOT = TILE.parent                       # src/components/
+REPO = TILE.parents[2]                   # the repository root (tools/)
 sys.path.insert(0, str(ROOT / 'compiler'))
 from lanesim import compile as comp, netlist  # noqa: E402
 
@@ -36,9 +37,9 @@ FWD_REACH = 5          # tile_pkg: the oldest result the tile forwards
 def hardware(n, out):
     """LUTs, flip-flops and the clock speed per seed of the tile built with MIN_DIST = n."""
     d = out / f'md{n}'
-    s = subprocess.run([str(ROOT / 'tools' / 'synth.sh'), 'tile', 'rtl/tile.f', str(d / 'synth'),
+    s = subprocess.run([str(REPO / 'tools' / 'synth.sh'), 'tile', 'rtl/tile.f', str(d / 'synth'),
                         '--', f'-G MIN_DIST={n}'], cwd=TILE, capture_output=True, text=True)
-    f = subprocess.run([str(ROOT / 'tools' / 'fmax.sh'), 'tile', 'rtl/tile.f', str(d / 'fmax'),
+    f = subprocess.run([str(REPO / 'tools' / 'fmax.sh'), 'tile', 'rtl/tile.f', str(d / 'fmax'),
                         '--', f'-G MIN_DIST={n}'], cwd=TILE, capture_output=True, text=True)
     if s.returncode or f.returncode:
         sys.exit(f'MIN_DIST {n}: synthesis or place and route failed:\n{s.stdout}{f.stdout}')

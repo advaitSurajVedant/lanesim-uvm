@@ -14,7 +14,7 @@ UVM_HOME  ?= $(TOOLS)/uvm-2017-1.0/src
 VERILATOR ?= verilator
 PYTHON    ?= python3
 
-# Use tools installed by ../tools/setup_tools.sh if they are there.
+# Use tools installed by ../../../tools/setup_tools.sh if they are there.
 ifneq ($(wildcard $(TOOLS)/oss-cad-suite/bin/verilator),)
   export PATH := $(TOOLS)/oss-cad-suite/bin:$(PATH)
 endif
@@ -62,10 +62,10 @@ $(ROWS_BIN): $(ROWS_DEPS)
 	$(call rows_build,$(ROWS_DIR)/uvm,)
 
 sim: $(ROWS_BIN) ## run one test: make sim TEST=rows_stall_test SEED=3
-	@$(PYTHON) ../tools/regress.py --bin $(ROWS_BIN) --logs $(ROWS_DIR)/logs --seed $(SEED) $(TEST)
+	@$(PYTHON) ../../../tools/regress.py --bin $(ROWS_BIN) --logs $(ROWS_DIR)/logs --seed $(SEED) $(TEST)
 
 regress: $(ROWS_BIN) ## run the 9 row-level tests
-	@$(PYTHON) ../tools/regress.py --bin $(ROWS_BIN) --logs $(ROWS_DIR)/logs --seed $(SEED) $(ROWS_TESTS)
+	@$(PYTHON) ../../../tools/regress.py --bin $(ROWS_BIN) --logs $(ROWS_DIR)/logs --seed $(SEED) $(ROWS_TESTS)
 
 # ---- Planted bugs in the RTL: one build each; the tests must catch every one ------------------
 # Bit 0: the exchange skips its last entry. Bit 1: no stall. Bit 2: the exchange starts when the
@@ -90,7 +90,7 @@ MUT_DIR := build/rows$(TILES)_mut_$(MUT_BUGS)
 mutant-one:
 	@echo "planted bugs $(MUT_BUGS):"
 	$(call rows_build,$(MUT_DIR)/uvm,"+define+CLUSTER_BUGS=5'b$(MUT_BUGS)")
-	@$(PYTHON) ../tools/regress.py $(or $(MUT_EXPECT_$(MUT_BUGS)),--expect-mismatch) \
+	@$(PYTHON) ../../../tools/regress.py $(or $(MUT_EXPECT_$(MUT_BUGS)),--expect-mismatch) \
 	  --bin $(MUT_DIR)/uvm/Vtb_rows_top --logs $(MUT_DIR)/logs --seed $(SEED) \
 	  $(or $(MUT_TESTS_$(MUT_BUGS)),$(MUT_TESTS))
 	@rm -r $(MUT_DIR)/uvm   # about 1 GB per build; the logs stay
@@ -98,14 +98,14 @@ mutant-one:
 # ---- Synthesis and timing: the cluster alone, TILES = 2 ----------------------------------------
 .PHONY: synth depth fmax
 synth: ## synthesize the cluster (Yosys synth_xilinx, TILES = 2) and print what it uses
-	@../tools/synth.sh cluster rtl/cluster.f build/synth
+	@../../../tools/synth.sh cluster rtl/cluster.f build/synth
 
 depth: ## gates on the longest path into every register of the cluster (TILES = 2)
-	@$(PYTHON) ../tools/depth.py --top cluster --flist rtl/cluster.f \
+	@$(PYTHON) ../../../tools/depth.py --top cluster --flist rtl/cluster.f \
 	  --swap ../../tile/rtl/tile_sdp_ram.sv=../tile/syn/tile_sdp_ram_stub.sv --out build/depth
 
 fmax: ## place and route the cluster (TILES = 2) for a Lattice ECP5-85 (nextpnr): clock speed
-	@../tools/fmax.sh cluster rtl/cluster.f build/fmax -- -G TILES=2
+	@../../../tools/fmax.sh cluster rtl/cluster.f build/fmax -- -G TILES=2
 
 # ---- Static checks: no simulation --------------------------------------------------------------
 .PHONY: lint
