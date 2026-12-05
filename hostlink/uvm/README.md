@@ -8,6 +8,7 @@ UVM. The specification is [../README.md](../README.md).
 | Level | What runs | The hostlink's answer is compared with | Why that is trusted |
 |---|---|---|---|
 | Link (`hostlink/`) | Directed and random commands, two clocks at any ratio, host stalls, resets | A prediction from the commands alone: every action on the cluster's ports and every result, in order | The prediction and the cluster model are written from the two specifications and know nothing about the FIFOs or the executor |
+| Register front-end (`hostlink/`, [below](#register-front-end-level)) | `hostlink_regs` in front of `hostlink`, the cluster model behind. A bus agent plays the CPU | Everything above, on the `cmd` and `rsp` wires between the two modules; plus the bus transfers, word by word, against those wires | The bus checks are written from the register table alone and know nothing about how `hostlink_regs` decodes |
 | Real cluster | A compiled design run through the hostlink on the cluster's RTL, in the [top-level tests](../../uvm/README.md) | The design's own RTL, 64 lanes, and a prediction of every result | Done at the top level, 2026-12-05 |
 
 ![The UVM environment](../docs/img/tb.svg)
@@ -166,6 +167,12 @@ mismatch: commands to the cluster, results to the host.
 
 | Date | Code | Result |
 |---|---|---|
+| 2026-12-05 | Specification and test plan | Not built, not run |
+
+## Status
+
+| Date | Code | Result |
+|---|---|---|
 | 2026-12-04 | First RTL and testbench, against the cluster model | 8 of 8 tests passed (`make regress`, seeds 1 and 2), 0 mismatches, 0 assertion errors. `hostlink_closure_test` reached 100% coverage. 5 of 5 planted bugs caught by both tests (`make mutants`). `make lint` clean. Measurements: in this page's git history |
 | 2026-12-05 | Cluster model with the cluster's 5-clock row read | 8 of 8 tests passed (`make regress`, seed 1), 0 mismatches, 0 assertion errors, `hostlink_closure_test` at 100%. 5 of 5 planted bugs caught by both tests (`make mutants`). `make lint` clean. Measurements: the Before column above |
 | 2026-12-05 | `READ`s in flight, return buffer, `RUN` with a count, `LOAD` and `RUN` as barriers, `head` and `spare` registers | 11 of 11 tests passed (`make regress`, seed 1, clean build; also seeds 2 and 3), 0 mismatches, 0 assertion errors, `hostlink_closure_test` at 100% of 12 covergroups. 9 of 9 planted bugs caught by both tests (`make mutants`). `make lint` clean. Measurements: the After column above |
@@ -176,3 +183,129 @@ reset pulse shorter than a cluster clock. It now clears them after any fall of `
 cluster is reset with the hostlink (`cluster_reset` = 1).
 
 Not run: timing of the synchronizers (no timing constraints written for them).
+
+## Register front-end level
+
+`hostlink_regs` in front of `hostlink`, with the cluster model behind, in a second testbench top
+(`regs/tb_hostlink_regs_top.sv`). The link level above stays as it is.
+
+### How correctness is decided
+
+The command and result monitors of the link level sit, passive, on the `cmd` and `rsp` wires
+between `hostlink_regs` and `hostlink`. So the scoreboard of the link level predicts, as before,
+every action on the cluster's ports and every result. `hostlink_regs_scoreboard` extends it with
+the checks of the bus:
+
+1. **Command.** From the bus transfers alone it keeps `CMD0` and `CMD1` as the register table
+   says. Each `CMD2` write that ends queues `{bus_wdata[28:0], CMD1, CMD0}`. Each command on the
+   `cmd` wires must be the next one, bit for bit, in the same clock. None may be missing or extra.
+2. **Result.** Each result taken on the `rsp` wires must come with an `RSP1` read that ends in the
+   same clock and returns its bits 63:32. Each `RSP0` read must return bits 31:0 of the result
+   on the `rsp` wires in its clock. An `RSP1` read with no take, or a take with no `RSP1` read, is
+   a mismatch.
+3. **Register reads.** `CMD0`, `CMD1`, `CMD2` read back as held; `STATUS` equals
+   `{cmd_ready, rsp_valid}` on the wires in the clock it is read; other offsets read 0.
+4. **Waits.** In every clock of a transfer the bus monitor works out from the wires whether it may
+   end: `CMD2` write when `cmd_ready`, `RSP0` and `RSP1` reads when `rsp_valid`, the rest at once,
+   none while `rst_n` is low or in the first clock after it rises. `bus_ready` must be exactly that.
+
+So a command or a result that is lost, repeated, reordered or changed between the bus and the
+wires is a mismatch, and the link-level checks still cover the wires to the cluster.
+
+### Environment
+
+![The UVM environment of the register front-end](../docs/img/tb_regs.svg)
+
+| Component | Clock | Job |
+|---|---|---|
+| Bus agent | Host | Plays the CPU. Its driver takes the link level's command items and turns each into stores: `CMD0` and `CMD1` only when the command needs a new value there (a `WRITE` or `LOAD`: both; a `RUN`: `CMD0`; a `READ`: none), then `CMD2`. It reads a result as `RSP0` then `RSP1`. It also does single transfers (any offset, byte enables, data). It holds every transfer until `bus_ready`. Gaps between transfers by knob: 0 is back to back, 4 is the CPU's pace of 5 clocks per access. On a reset it drops `bus_valid`, as the CPU would |
+| Bus monitor | Host | Reports every transfer that ends, with its waits and what the wires showed in its clock, every transfer cut by a reset, and every clock in which `bus_ready` was not what the wires allow |
+| Command and result monitors | Host | The link level's, passive, on the `cmd` and `rsp` wires |
+| Cluster agent | Cluster | The link level's cluster model and monitor |
+| `hostlink_regs_scoreboard` | | The link level's scoreboard, plus checks 1 to 4 |
+| `hostlink_regs_coverage` | | The covergroups below; the link level's are sampled but not a goal here |
+
+The virtual sequences decide when to read results: a knob keeps up to n results unread (at most
+24, the [deadlock limit](../README.md#limits)).
+
+### Requirements
+
+| # | `hostlink_regs` must | Test | Coverage | Checked by |
+|---|---|---|---|---|
+| R1 | Push exactly the command the bus wrote, once, in order | `hostlink_regs_smoke_test`: each command by hand; every other test | Register x read or write | Checks 1, 3; `a_one_push` |
+| R2 | Return each result through `RSP0` and `RSP1`, taken once, in order | Every test | Waits on a result read | Check 2; `a_one_take` |
+| R3 | Hold a push while the command FIFO is full and end it in the first clock with room | `hostlink_regs_traffic_test`: random commands at 1:4, 1:1, 4:1 and 10 ns : 13.7 ns, runs of 20 to 200 clocks, so the FIFO fills; gaps 0 to 4 | Waits on a push: 0, 1-3, 4+ | Check 4, `a_push_now`, link-level scoreboard |
+| R4 | Hold a result read until a result waits and end it in the first clock it does | `hostlink_regs_wait_test`: `RSP0` and `RSP1` right after a `READ`; after a `RUN` of 1 to 200 clocks; 30 commands behind a long `RUN`, so pushes wait too | Waits on a result read: 0, 1-3, 4+ | Check 4, `a_take_now` |
+| R5 | Tell the truth in `STATUS`, so a program can avoid every wait | `hostlink_regs_poll_test`: a program that pushes only when `STATUS` bit 1 is set and reads only when bit 0 is set, at all 4 ratios. The sequence fails if any transfer waits | `STATUS` values 0 to 3 | Check 3, check 4, waits counted |
+| R6 | Leave nothing half done when reset comes during a waiting push or read | `hostlink_regs_reset_test`: resets while idle, during a push waiting on a full FIFO, during a read waiting for a result; exact traffic after each | Reset while idle, in a waiting push, in a waiting read | Checks 1 and 2 across the reset; link-level flush; `a_reset_quiet` |
+| R7 | Answer other offsets, partial byte enables, writes to read-only registers and reads of `CMD2` at once, with no effect | `hostlink_regs_access_test`: every offset x read, write and 3 partial byte enables, at random between commands | Byte enable class: read, write, partial | Checks 1, 3, 4 |
+| R8 | Reach 100% of the coverage model below | `hostlink_regs_closure_test`: every sequence above in one simulation | All 6 covergroups | The test fails below 100% |
+
+### Coverage model (`regs/env/hostlink_regs_coverage.sv`)
+
+Sampled from the bus monitor.
+
+| Covergroup | Sampled | Bins |
+|---|---|---|
+| `cg_access` | Every transfer that ends, with byte enables `0000` or `1111` | Register (`CMD0`, `CMD1`, `CMD2`, `STATUS`, `RSP0`, `RSP1`, other) x read or write: 14 |
+| `cg_push_wait` | Every `CMD2` write | Clocks waited: 0, 1-3, 4+ |
+| `cg_rsp_wait` | Every `RSP0` and `RSP1` read | Clocks waited: 0, 1-3, 4+ |
+| `cg_status` | Every `STATUS` read | Value 0, 1, 2, 3 |
+| `cg_strb` | Every transfer that ends | `0000`, `1111`, any other |
+| `cg_reset` | Every fall of `rst_n` | Bus idle; in a waiting `CMD2` write; in a waiting `RSP0` or `RSP1` read |
+
+### Assertions (`sva/hostlink_regs_sva.sv`)
+
+Bound into `hostlink_regs`. A failure is a `uvm_error` with id `HOSTLINK_SVA`.
+
+| Assertion | Checks |
+|---|---|
+| `a_ready_valid` | `bus_ready` only with `bus_valid` |
+| `a_reset_quiet` | `bus_ready`, `cmd_valid`, `rsp_ready` low while `rst_n` is low and in the first clock after |
+| `a_one_push` | `cmd_valid` only during a `CMD2` write that has not ended; a push only in the clock that ends it |
+| `a_one_take` | `rsp_ready` only during an `RSP1` read that has not ended; a take only in the clock that ends it |
+| `a_push_now`, `a_take_now` | A waiting `CMD2` write ends in the first clock with `cmd_ready`; a waiting `RSP0` or `RSP1` read in the first clock with `rsp_valid` |
+| `a_cmd_stable` | While `cmd_valid` waits, `cmd` stays the same |
+
+### Planted bugs
+
+`BUG` bits 9 to 12, in `hostlink_regs`. `make mutants` builds each with the second top and runs
+`hostlink_regs_traffic_test` and `hostlink_regs_wait_test` on it. Both must catch it.
+
+| `BUG` bit | Planted problem | Expected |
+|---|---|---|
+| 9 | A `CMD2` write ends at once; the push happens only if the FIFO has room | A command is lost when the FIFO is full: check 1 |
+| 10 | `RSP0` also takes the result | Every other result is skipped: check 2 and the link-level result path |
+| 11 | A store to `CMD1` lands in `CMD0` | Commands carry wrong data: check 1 and the cluster model compare |
+| 12 | A `CMD2` write ends one clock after its push, with `cmd_valid` still high | The command is pushed twice: check 1 and the link-level command path |
+
+### Measurements
+
+`make perf-regs` (`hostlink_regs_perf_test`, not in `make regress`), at the 4 clock ratios of
+`make perf`, with the bus back to back and at 5 clocks per access:
+
+| Number | Source |
+|---|---|
+| Host clocks per `WRITE` (3 stores), a stream of 100 | Bus monitor timestamps |
+| Host clocks per `READ` (1 store, 2 loads), one at a time and a stream of 100 with up to 8 unread | Same |
+| Host clocks per `RUN` of 1 with the same N (1 store, 2 loads), runs of 1 clock | Same |
+| Host clocks and cluster clocks per simulated cycle of the example design: 6 `WRITE`s, `RUN` of 1, 8 `READ`s, then the 9 results, runs of 48 clocks | Same, and the cluster model's starts |
+
+Next to them: the same work with the 93-bit port driven directly, from [Measurements](#measurements).
+
+### Run it
+
+```bash
+make regress-regs                              # the register front-end's tests only
+make sim-regs TEST=hostlink_regs_wait_test SEED=7
+make perf-regs                                 # the measurements
+```
+
+| Knob | Default | Effect |
+|---|---:|---|
+| `+BUS_GAP_MIN`, `+BUS_GAP_MAX` | 0, 4 | Host clocks with `bus_valid` low between transfers |
+| `+UNREAD=n` | 8 | Results the program leaves unread before it reads one (at most 24) |
+
+The link level's knobs work here too.
+
+#

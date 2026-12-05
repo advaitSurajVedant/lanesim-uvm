@@ -3,7 +3,8 @@
 **Lets a host on its own clock queue work for the [cluster](../cluster/README.md) and collect the results.**
 
 **State: RTL and a UVM testbench against a model of the cluster. Synthesized, and placed and routed
-by an open tool as an estimate; not run on a board. Run with the real cluster in the
+by an open tool as an estimate; not run on a board. The [register front-end](#register-front-end-hostlink_regs)
+for a CPU: specified, not built yet. Run with the real cluster in the
 [top-level tests](../uvm/README.md).** What is tested, and how, is in
 [uvm/README.md](uvm/README.md).
 
@@ -23,9 +24,12 @@ command runs many simulated cycles.
 
 ## Interface
 
-![The hostlink between a host and the cluster](docs/img/blocks.svg)
+![The hostlink between a CPU, through its register front-end hostlink_regs, and the cluster](docs/img/blocks.svg)
 
 ### Host side (host clock)
+
+A host drives these ports directly, or a CPU drives them through the
+[register front-end](#register-front-end-hostlink_regs).
 
 | Signal | Direction | Bits | Meaning |
 |---|---|---:|---|
@@ -96,17 +100,95 @@ reset is released, on the second clock edge after `rst_n` goes high. Then the ex
 was in progress keeps `busy` high, and the executor waits for it. The rest of an interrupted
 `RUN` is dropped.
 
+## Register front-end: `hostlink_regs`
+
+A bus slave with 32-bit registers in front of the host side, for a CPU. It is a module beside
+`hostlink`, not inside it: the top level wires the CPU's bus to `hostlink_regs` and
+`hostlink_regs` to the host side above. A host that drives the 93-bit port directly does not
+use it. All of it runs on `host_clk`.
+
+### Bus side
+
+| Signal | Direction | Bits | Meaning |
+|---|---|---:|---|
+| `host_clk` | in | 1 | The host side's clock |
+| `rst_n` | in | 1 | Active low, asynchronous, released in step with `host_clk` (the top level provides that) |
+| `bus_valid` | in | 1 | A transfer is asked for. The master holds it, with address, data and byte enables, until `bus_ready` |
+| `bus_ready` | out | 1 | The transfer ends in this clock |
+| `bus_addr` | in | 32 | Only bits 4:2 are decoded |
+| `bus_wdata` | in | 32 | Write data |
+| `bus_wstrb` | in | 4 | `0000` is a read, `1111` a write. Any other value is ignored and answered at once |
+| `bus_rdata` | out | 32 | Valid in the clock of `bus_ready`. 0 for a write |
+| `cmd_valid`, `cmd_ready`, `cmd` | out, in, out | 1, 1, 93 | To the hostlink's host side |
+| `rsp_valid`, `rsp_ready`, `rsp` | in, out, in | 1, 1, 64 | From the hostlink's host side |
+| `BUG` (parameter) | | 13 | Planted bugs; bits 9 to 12 are in this block (`hostlink_pkg`). 0 = none |
+
+A transfer is taken on a rising edge of `host_clk` where `bus_valid` and `bus_ready` are both
+high. These are the names and the rule of the CPU's master port.
+
+### Registers
+
+| Offset | Name | Read | Write |
+|---|---|---|---|
+| `0x00` | `CMD0` | Command bits 31:0 as held | Command bits 31:0 |
+| `0x04` | `CMD1` | Command bits 63:32 as held | Command bits 63:32 |
+| `0x08` | `CMD2` | The 29 bits last pushed, in bits 28:0 | Push: the command `{bus_wdata[28:0], CMD1, CMD0}` goes to the command FIFO. The transfer waits until the FIFO takes it. `bus_wdata[31:29]` is not used |
+| `0x0C` | `STATUS` | Bit 0: a result waits (`rsp_valid`). Bit 1: the command FIFO has room (`cmd_ready`). Bits 31:2: 0 | Ignored |
+| `0x10` | `RSP0` | Result bits 31:0. Waits until a result waits. Does not take it | Ignored |
+| `0x14` | `RSP1` | Result bits 63:32. Waits until a result waits, and takes it | Ignored |
+| `0x18`, `0x1C` | | 0 | Ignored |
+
+`bus_addr` bits 31:5 and 1:0 are not decoded, so the 8 offsets repeat every 32 bytes. `CMD0`,
+`CMD1` and `CMD2` are 0 after reset. A command is `{op, tile, addr, data}` as in
+[Commands](#commands): `CMD2` holds `op`, `tile`, `addr` and `data[74:64]`; `CMD1` and `CMD0`
+hold `data[63:0]`. A store to `CMD0` or `CMD1` changes nothing that is queued.
+
+So a `READ` is one store (`CMD2`), a `RUN` one store if `CMD0` already holds its N, a `WRITE`
+three. A result is one or two loads: `RSP0`, then `RSP1`. A `RUN` result needs only `RSP1` for
+`error` (bit 0 of `RSP1`).
+
+### Timing
+
+| Transfer | `bus_ready` | Also in that clock |
+|---|---|---|
+| `CMD2` write | `cmd_ready` | `cmd_valid` is high in every clock of the transfer. The push and the end of the transfer are the same edge, so one push per transfer |
+| `RSP0` read | `rsp_valid` | `bus_rdata` = `rsp[31:0]` |
+| `RSP1` read | `rsp_valid` | `rsp_ready` is high in every clock of the transfer. The take and the end of the transfer are the same edge, so one take per transfer |
+| Any other | 1 | |
+
+A transfer that does not wait takes one clock. A waiting transfer ends in the first clock in
+which the FIFO has room or a result waits. While `rst_n` is low, and in the first clock after it
+rises, `bus_ready`, `cmd_valid` and `rsp_ready` are low; a transfer asked for then waits.
+`hostlink_regs` holds no transfer in a register, so a reset during a waiting push or read leaves
+nothing half done: the push or take either happened on an edge before the reset or not at all.
+
+`bus_ready`, `bus_rdata`, `cmd_valid`, `cmd` and `rsp_ready` are combinational. The paths through
+the block:
+
+| From | Through | To |
+|---|---|---|
+| `bus_valid`, `bus_addr[4:2]`, `bus_wstrb` | decode, `cmd_valid` | The command FIFO's write enable, write pointer, Gray pointer and `full` |
+| `bus_wdata` | `cmd` | The command FIFO's memory |
+| `bus_valid`, `bus_addr[4:2]`, `bus_wstrb` | decode, `rsp_ready` | The result FIFO's read pointer, Gray pointer and `empty` |
+| `cmd_ready`, `rsp_valid` (registered in the FIFOs) | decode | `bus_ready` |
+| `rsp` (the result FIFO's memory, read at its read pointer) | read mux | `bus_rdata` |
+
+`cmd_valid` does not depend on `cmd_ready`, and `rsp_ready` not on `rsp_valid`, so there is no
+loop. A CPU whose bus outputs and inputs are registers adds one register at each end of these
+paths; the clock speed below is measured that way.
+
 ## Inside
 
 | Module | Clock | Job |
 |---|---|---|
-| `hostlink_pkg` | | The command and its fields, the op codes, `RB_DEPTH`, the planted bugs |
+| `hostlink_pkg` | | The command and its fields, the op codes, `RB_DEPTH`, the planted bugs of `hostlink` and `hostlink_regs` |
 | `hostlink_reset` | Destination | Releases the reset in step with one clock, through 2 flip-flops |
 | `hostlink_sync` | Destination | Carries one Gray-coded pointer across, through 2 flip-flops |
 | `hostlink_fifo` | Both | Dual-clock FIFO, valid/ready on each side, 16 deep (a parameter). Registered `full` and `empty`, from Gray codes compared |
 | `hostlink_exec` | Cluster | Issues commands in order on the cluster's ports by rules 1 to 7. Counts `READ`s in flight and reserved slots. Runs a `RUN` of N cycles |
 | `hostlink_rbuf` | Cluster | The return buffer: a single-clock FIFO of 8 results of 64 bits, between the cluster's answers and the result FIFO. Never written when full, since every write has a reserved slot |
 | `hostlink` | Both | The two FIFOs, the two resets, the executor and the return buffer. No logic of its own |
+| `hostlink_regs` | Host | The register front-end for a CPU's bus: `CMD0`, `CMD1`, `CMD2`, the decode, the read mux. A module beside `hostlink`, wired to it by the top level |
 
 ### How a pointer crosses clocks
 
@@ -217,6 +299,12 @@ make help                 # every target
   later in order, and the row as it is on the clock of `row_re`. The [top-level tests](../uvm/README.md)
   run the hostlink on the real cluster, with a compiled design compared with its own RTL: 9 of 9
   tests pass on 2 and 3 tiles (2026-12-05).
+- **A CPU that blocks on a push can deadlock if it does not read results.** A push waits while the
+  command FIFO is full. The FIFO drains only while results find room: `RB_DEPTH` + `DEPTH` = 24
+  results can wait unread. A program that has sent 24 `READ`s and `RUN`s whose results it has
+  not read must read a result before it sends another, or check `STATUS` bit 1 before each push.
+- **`hostlink_regs` is tested with a bus agent in place of the CPU.** The CPU is another part. The
+  two together are for the top level.
 - **Clock speed is an estimate.** Placed and routed by an open tool, not run on a board. The timing
   constraints for the synchronizers are still not written, so the paths between the two clocks are not checked.
 
@@ -239,6 +327,11 @@ make help                 # every target
 | Reset | One input for both sides | A FIFO with one side reset and the other not is in no defined state |
 | The cluster in the testbench | A small model here; the real cluster in the [top-level tests](../uvm/README.md) on [`system`](../rtl/README.md) | The link is verified on its own first |
 | A read of a tile at or above `TILES` | The cluster answers it with 0 and sets `error` | The hostlink needs no timeout. See the [cluster's errors](../cluster/README.md#errors) |
+| Where the CPU's registers live | In `hostlink/`, as `hostlink_regs` beside `hostlink` | The hostlink owns its command format. The CPU stays a core with a generic bus. The top level only wires the bus to this block |
+| Command in three registers, pushed by the store to `CMD2` | `CMD0` and `CMD1` keep their value; the store to `CMD2` carries the top 29 bits and pushes | A `READ`, or a `RUN` with the same N, needs one store; a `WRITE` three. `CMD2` holds `op`, so the store that names the command is the one that sends it |
+| A full command FIFO or a missing result | The transfer waits (`bus_ready` low) | Waiting costs the CPU no instructions; a poll loop costs several per turn. `STATUS` is there for a program that must not block |
+| `RSP0` does not take, `RSP1` takes | The take is on the high word | A program reads the low word first, then the high word; a `RUN` result needs only `RSP1`. A result is taken exactly once |
+| No register between the bus and the FIFOs | `bus_ready`, `cmd_valid`, `rsp_ready` combinational | A transfer that does not wait takes one clock, and a push or take is the same edge as the end of its transfer, so it happens exactly once whatever the waits. A reset finds nothing half done |
 
 ## Stages
 
@@ -250,3 +343,9 @@ make help                 # every target
 - [x] 5. Coverage closure, planted bugs caught
 - [x] 6. Measurements written into this page
 - [x] 7. The real cluster in place of the model, in the [top-level tests](../uvm/README.md)
+- [x] 8. Register front-end `hostlink_regs`: specification and test plan
+- [ ] 9. `hostlink_regs` RTL, lint, synthesis, clock speed
+- [ ] 10. Bus agent, second testbench top, smoke test
+- [ ] 11. Checks, tests, assertions
+- [ ] 12. Coverage closure, planted bugs caught
+- [ ] 13. Measurements written into this page
