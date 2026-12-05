@@ -1,0 +1,111 @@
+# The hostlink's build. Run `make help` for the targets.
+
+SEED      ?= 1
+# Parallel C++ jobs for Verilator builds. The UVM build has a few files that each need about
+# 2 GB of RAM to compile, so this stays at 4 or fewer.
+JOBS      ?= $(shell n=$$(nproc 2>/dev/null || echo 4); [ $$n -gt 4 ] && n=4; echo $$n)
+TOOLS     ?= $(HOME)/tools
+UVM_HOME  ?= $(TOOLS)/uvm-2017-1.0/src
+VERILATOR ?= verilator
+PYTHON    ?= python3
+
+# Use tools installed by ../tools/setup_tools.sh if they are there.
+ifneq ($(wildcard $(TOOLS)/oss-cad-suite/bin/verilator),)
+  export PATH := $(TOOLS)/oss-cad-suite/bin:$(PATH)
+endif
+
+# The hostlink's RTL, in compile order. rtl/hostlink.f is the one list; the tools read it too.
+RTL := $(addprefix rtl/,$(shell cat rtl/hostlink.f))
+
+.PHONY: help
+help: ## list the targets
+	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-11s %s\n", $$1, $$2}'
+
+# ---- UVM: the hostlink between a host and a cluster model --------------------------------------
+VLT_QUIET := -Wno-fatal -Wno-lint -Wno-style
+UVM_FLAGS := --binary -j $(JOBS) --assert --timing --timescale 1ns/1ps $(VLT_QUIET) -Wno-SYMRSVDWORD \
+  -Wno-ZERODLY -Wno-CONSTRAINTIGN +define+UVM_NO_DPI +define+LANESIM_UVM +incdir+$(UVM_HOME)
+
+UVM_BIN := build/uvm/Vtb_hostlink_top
+TB_SRCS := uvm/hostlink_if.sv uvm/sva/hostlink_sva.sv uvm/hostlink/hostlink_uvm_pkg.sv uvm/hostlink/hostlink_tests_pkg.sv \
+  uvm/hostlink/tb_hostlink_top.sv
+TESTS   := hostlink_smoke_test hostlink_traffic_test hostlink_ratio_test hostlink_backpressure_test \
+  hostlink_reset_test hostlink_cmds_test hostlink_order_test hostlink_closure_test
+TEST    ?= hostlink_smoke_test
+
+define uvm_build   # $(1) = output directory, $(2) = extra defines
+	@test -f $(UVM_HOME)/uvm_pkg.sv || \
+	  (echo "UVM sources not found at $(UVM_HOME); run tools/setup_tools.sh or set UVM_HOME"; false)
+	@mkdir -p $(1)
+	@echo "verilator: building the UVM testbench, log in $(1)/build.log"
+	@$(VERILATOR) $(UVM_FLAGS) $(2) --top-module tb_hostlink_top -Mdir $(1) \
+	  $(UVM_HOME)/uvm_pkg.sv $(RTL) $(TB_SRCS) > $(1)/build.log 2>&1 \
+	  || (grep -m 20 -A3 '%Error' $(1)/build.log; false)
+endef
+
+.PHONY: uvm-build sim regress
+uvm-build: $(UVM_BIN) ## build the UVM testbench
+
+$(UVM_BIN): $(RTL) $(shell find uvm -name "*.sv")
+	$(call uvm_build,build/uvm,)
+
+sim: $(UVM_BIN) ## run one UVM test: make sim TEST=hostlink_ratio_test SEED=7
+	@$(PYTHON) ../tools/regress.py --bin $(UVM_BIN) --logs build/logs --seed $(SEED) $(TEST)
+
+regress: $(UVM_BIN) ## run every UVM test
+	@$(PYTHON) ../tools/regress.py --bin $(UVM_BIN) --logs build/logs --seed $(SEED) $(TESTS)
+
+# Measurements: hostlink_perf_test at host:cluster clock periods (ns) 10:10, 40:10, 10:40, 10:13.7.
+PERF_CLOCKS ?= 10:10 40:10 10:40 10:13.7
+
+.PHONY: perf
+perf: $(UVM_BIN) ## READ latency and clocks per simulated cycle at 4 clock ratios (hostlink_perf_test)
+	@mkdir -p build/perf
+	@for c in $(PERF_CLOCKS); do \
+	  h=$${c%%:*}; k=$${c##*:}; log=build/perf/perf_$$h-$$k.log; \
+	  $(UVM_BIN) +UVM_TESTNAME=hostlink_perf_test +SEED=$(SEED) +verilator+seed+$(SEED) \
+	    +HOST_NS=$$h +CLUSTER_NS=$$k > $$log 2>&1; \
+	  echo "host clock $$h ns, cluster clock $$k ns:"; \
+	  grep -h -E '\[PERF\] [^ ]|^  (cluster|host) clocks per' $$log \
+	    | sed -e 's/^UVM_INFO.*\[PERF\] /  /' -e 's/^  \(cluster\|host\) /    \1 /'; \
+	  grep -q 'UVM_ERROR :    0' $$log || { echo "  errors, see $$log"; exit 1; }; \
+	done
+
+# Planted bugs (BUG_* in rtl/hostlink_pkg.sv). Each mutant is the hostlink built with one bug and
+# both tests must catch it. Binary pointers still move every word right in a simulation, which
+# has no metastability, so that one must be caught by the pointer assertion with no mismatch
+# (--expect-bug); every other one by the scoreboard (--expect-mismatch).
+MUT_TESTS ?= hostlink_traffic_test hostlink_backpressure_test
+MUTANTS   ?= 00010 00100 01000 10000
+
+.PHONY: mutants mutant-one
+mutants: ## the hostlink with each planted bug in turn; the tests must catch every one
+	@$(MAKE) --no-print-directory mutant-one MUT_MASK=00001 MUT_EXPECT=--expect-bug
+	@for m in $(MUTANTS); do \
+	  $(MAKE) --no-print-directory mutant-one MUT_MASK=$$m MUT_EXPECT=--expect-mismatch || exit 1; \
+	done
+
+MUT_DIR := build/mut_$(MUT_MASK)
+
+mutant-one:
+	@echo "planted bug mask $(MUT_MASK):"
+	$(call uvm_build,$(MUT_DIR)/uvm,"+define+HOSTLINK_BUG=5'b$(MUT_MASK)")
+	@$(PYTHON) ../tools/regress.py $(MUT_EXPECT) --bin $(MUT_DIR)/uvm/Vtb_hostlink_top \
+	  --logs $(MUT_DIR)/logs --seed $(SEED) $(MUT_TESTS)
+
+# ---- Static checks: no simulation --------------------------------------------------------------
+.PHONY: lint
+lint: ## Verilator lint of the RTL
+	@$(VERILATOR) --lint-only -Wall --top-module hostlink $(RTL) && echo "lint: clean"
+
+# ---- Synthesis: resource counts for an AMD 7-series FPGA ---------------------------------------
+.PHONY: synth depth
+synth: ## synthesize the hostlink with Yosys (synth_xilinx) and print what it uses
+	@../tools/synth.sh hostlink rtl/hostlink.f build/synth
+
+depth: ## gates on the longest path into every register of the hostlink (unit delay, not timing)
+	@$(PYTHON) ../tools/depth.py --top hostlink --flist rtl/hostlink.f --out build/depth
+
+.PHONY: clean
+clean: ## delete build/
+	rm -rf build

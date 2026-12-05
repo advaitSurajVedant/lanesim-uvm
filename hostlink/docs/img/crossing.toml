@@ -9,7 +9,6 @@ at    = [0, 0]
 kind  = "logic"
 title = "write pointer"
 text  = ["binary, in the", "writer's clock"]
-state = "planned"
 
 [[block]]
 id    = "gray"
@@ -17,7 +16,6 @@ at    = [1, 0]
 kind  = "logic"
 title = "Gray code"
 text  = ["1 bit changes", "per step"]
-state = "planned"
 
 [[block]]
 id    = "sync"
@@ -25,7 +23,6 @@ at    = [2, 0]
 kind  = "memory"
 title = "2 flip-flops"
 text  = ["in the reader's", "clock"]
-state = "planned"
 
 [[block]]
 id    = "cmp"
@@ -33,7 +30,6 @@ at    = [3, 0]
 kind  = "logic"
 title = "compare"
 text  = ["with the read", "pointer"]
-state = "planned"
 
 [[block]]
 id    = "flag"
@@ -41,7 +37,6 @@ at    = [4, 0]
 kind  = "control"
 title = "empty"
 text  = ["(full: the same,", "the other way)"]
-state = "planned"
 
 [[arrow]]
 from = "bin"
