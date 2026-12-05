@@ -38,7 +38,7 @@ one per row copied between tiles.
 | [compiler](compiler/README.md) | Turns a Verilog design into a program, or into one program per tile of a cluster | Works for one tile and for a cluster |
 | [tile](tile/README.md) | Runs a program on 64 lanes | RTL and UVM testbench. Synthesized, placed and routed (estimate) |
 | [cluster](cluster/README.md) | Starts several tiles together, waits for all, and copies rows between them. The tiles are outside it | RTL and UVM testbench of the cluster alone, with a tile responder. Synthesized, placed and routed alone (estimate) |
-| [hostlink](hostlink/README.md) | Lets a host on its own clock queue work for the cluster | RTL and UVM testbench, against a cluster model. Also tested with the real cluster at the top level. Synthesized, placed and routed (estimate) |
+| [hostlink](hostlink/README.md) | Lets a host on its own clock queue work for the cluster; registers for a CPU's bus | RTL and UVM testbench, against a cluster model and, for the registers, a bus agent in place of the CPU. Also tested with the real cluster at the top level. Synthesized, placed and routed (estimate) |
 
 Each part's page says exactly what goes into it and what comes out.
 

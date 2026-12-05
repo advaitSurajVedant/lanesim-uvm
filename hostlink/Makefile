@@ -100,6 +100,19 @@ perf: $(UVM_BIN) ## READ latency, clocks per simulated cycle and per READ at 4 c
 	  grep -q 'UVM_ERROR :    0' $$log || { echo "  errors, see $$log"; exit 1; }; \
 	done
 
+# The same measurements through hostlink_regs: hostlink_regs_perf_test at the same clocks, the bus
+# back to back and at the CPU's pace of 5 clocks per access.
+.PHONY: perf-regs
+perf-regs: $(REGS_BIN) ## host clocks per WRITE, READ, RUN and per simulated cycle through hostlink_regs, 4 clock ratios
+	@mkdir -p build/perf
+	@for c in $(PERF_CLOCKS); do \
+	  h=$${c%%:*}; k=$${c##*:}; log=build/perf/perf_regs_$$h-$$k.log; \
+	  $(REGS_BIN) +UVM_TESTNAME=hostlink_regs_perf_test +SEED=$(SEED) +verilator+seed+$(SEED) \
+	    +HOST_NS=$$h +CLUSTER_NS=$$k > $$log 2>&1; \
+	  grep -h -E '\[PERF\] [^ ]|^  (host clocks|example)' $$log | sed -e 's/^UVM_INFO.*\[PERF\] //'; \
+	  grep -q 'UVM_ERROR :    0' $$log || { echo "  errors, see $$log"; exit 1; }; \
+	done
+
 # Planted bugs (BUG_* in rtl/hostlink_pkg.sv). Bits 0 to 8 are in hostlink: each mutant is the
 # link level's testbench built with one bug and both MUT_TESTS must catch it. Bits 9 to 12 are in
 # hostlink_regs: each is the register front-end level's testbench built with one bug, and both

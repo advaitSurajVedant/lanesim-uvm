@@ -10,6 +10,7 @@
 //   hostlink_regs_reset_test     reset idle, in a waiting push, in a waiting read     R6
 //   hostlink_regs_access_test    other offsets, partial byte enables, read-only       R7
 //   hostlink_regs_closure_test   all of the above in one simulation                   coverage 100%
+//   hostlink_regs_perf_test      host clocks per command and per simulated cycle      measurements
 //
 //   Every test checks R1 to R4 through the scoreboard and sva/hostlink_regs_sva.sv.
 package hostlink_regs_tests_pkg;
@@ -35,5 +36,7 @@ package hostlink_regs_tests_pkg;
   `include "uvm/regs/tests/hostlink_regs_access_test.sv"
   `include "uvm/regs/seq/hostlink_regs_closure_vseq.sv"
   `include "uvm/regs/tests/hostlink_regs_closure_test.sv"
+  `include "uvm/regs/seq/hostlink_regs_perf_vseq.sv"
+  `include "uvm/regs/tests/hostlink_regs_perf_test.sv"
 
 endpackage

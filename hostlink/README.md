@@ -284,6 +284,41 @@ f_host : f_cluster: 1:4 is a host clock of 40 ns and a cluster clock of 10 ns.
 | | 1:4 | 7 (same) | 4.00: the host sends one command per host clock |
 | Cluster clocks per simulated cycle inside one `RUN` of 100, runs of 48 clocks | all 4 | no such `RUN` | 50.0: 48 busy, 2 between runs |
 
+Through `hostlink_regs`, from `make perf-regs` (`hostlink_regs_perf_test`), 2026-12-05. A bus
+agent plays the CPU: back to back (a transfer every clock when nothing waits) and at the CPU's
+pace (5 clocks per access). In host clocks; direct is the 93-bit port driven by the host, from
+the table above.
+
+| | Ratio | Direct | Back to back | 5 clocks per access |
+|---|---|---:|---:|---:|
+| Per `WRITE` (3 stores), a stream of 100 | 1:1, 1:4, 10 ns : 13.7 ns | | 3.00 | 15.0 |
+| | 4:1 | | 3.54 (the FIFO fills) | 15.0 |
+| Per `READ`, one at a time: push, then its result (1 store, 2 loads) | 1:1 | 16 (latency) | 18.0 | 26.0 |
+| | 1:4 | 6 | 8.0 | 16.0 |
+| | 4:1 | 51 to 61 | 52.0 | 60.0 |
+| | 10 ns : 13.7 ns | 19 to 20 | 21.6 | 29.6 |
+| Per `READ`, a stream of 100, up to 8 unread | 1:1, 1:4, 10 ns : 13.7 ns | | 3.0 to 3.2 | 15.0 |
+| | 4:1 | | 6.9 | 15.1 |
+| Per `RUN` of 1 with the same N, one at a time, runs of 1 cluster clock (1 store, 2 loads) | 1:1 | | 15.0 | 23.0 |
+| | 1:4 | | 8.0 | 16.0 |
+| | 4:1 | | 40.0 | 48.0 |
+| | 10 ns : 13.7 ns | | 17.4 | 25.0 |
+| Per simulated cycle, the example design's host work, runs of 48 clocks | 1:1 | 65.2 | 102.0 | 245.0 |
+| | 1:4 | 16.4 | 54.0 | 230.0 |
+| | 4:1 | 260.5 | 308.0 | 428.0 |
+| | 10 ns : 13.7 ns | 89.2 | 124.0 | 264.4 |
+| Cluster clocks per simulated cycle, same work | 1:1 | 65 | 102.0 | 245.0 |
+| | 1:4 | 65 | 216.0 | 920.0 |
+| | 4:1 | 65 | 77.0 | 107.0 |
+| | 10 ns : 13.7 ns | 65 | 90.5 | 193.0 |
+
+The program for a simulated cycle is 46 transfers: 6 `WRITE`s of 3 stores, a `RUN` of 2 stores
+(`CMD0` held a row), 8 `READ`s of 1 store, then 9 results of 2 loads. It reads the results after
+its pushes and before the next cycle, so the bus waits for the run and the `READ`s once per cycle;
+the direct host sends the next cycle's commands while results come back. At the CPU's pace the
+46 transfers cost 230 host clocks, more than the run itself, so the CPU's bus, not the hostlink,
+sets the pace.
+
 With the host on the tile's ports the example design costs 74 clocks per simulated cycle: 48
 running, 26 for the I/O (`make perf` in `../tile`). Through the hostlink it costs 65.
 
@@ -371,4 +406,4 @@ make help                 # every target
 - [x] 10. Bus agent, second testbench top, smoke test
 - [x] 11. Checks, tests, assertions
 - [x] 12. Coverage closure, planted bugs caught
-- [ ] 13. Measurements written into this page
+- [x] 13. Measurements written into this page

@@ -169,15 +169,6 @@ mismatch: commands to the cluster, results to the host.
 
 | Date | Code | Result |
 |---|---|---|
-| 2026-12-05 | Specification and test plan | Not built, not run |
-| 2026-12-05 | Bus agent, second top, the link level's scoreboard on the wires, bus checks 1 to 4, smoke test | `hostlink_regs_smoke_test` passed (seed 1): 45 bus transfers, 12 pushes, 6 results, 0 mismatches. The link level's smoke, traffic and reset tests still pass on the changed agents. Other tests not built yet |
-| 2026-12-05 | Traffic, wait, poll, reset and access tests; `hostlink_regs_sva` | 6 of 6 tests passed (`make regress-regs`, seeds 1 and 2), 0 mismatches, 0 assertion errors. Poll test: 16,812 transfers, none waited. Closure test and planted bugs not run yet |
-| 2026-12-05 | Closure test; 4 planted bugs; each sequence starts with a `RUN` of 1 | 7 of 7 tests passed (`make regress-regs`, seed 1), 0 mismatches, 0 assertion errors, `hostlink_regs_closure_test` at 100% of 6 covergroups (17,141 transfers). `make mutants`: 13 of 13 planted bugs caught, the 9 of `hostlink` by both of their tests with the same numbers as before, the 4 of `hostlink_regs` by both of theirs |
-
-## Status
-
-| Date | Code | Result |
-|---|---|---|
 | 2026-12-04 | First RTL and testbench, against the cluster model | 8 of 8 tests passed (`make regress`, seeds 1 and 2), 0 mismatches, 0 assertion errors. `hostlink_closure_test` reached 100% coverage. 5 of 5 planted bugs caught by both tests (`make mutants`). `make lint` clean. Measurements: in this page's git history |
 | 2026-12-05 | Cluster model with the cluster's 5-clock row read | 8 of 8 tests passed (`make regress`, seed 1), 0 mismatches, 0 assertion errors, `hostlink_closure_test` at 100%. 5 of 5 planted bugs caught by both tests (`make mutants`). `make lint` clean. Measurements: the Before column above |
 | 2026-12-05 | `READ`s in flight, return buffer, `RUN` with a count, `LOAD` and `RUN` as barriers, `head` and `spare` registers | 11 of 11 tests passed (`make regress`, seed 1, clean build; also seeds 2 and 3), 0 mismatches, 0 assertion errors, `hostlink_closure_test` at 100% of 12 covergroups. 9 of 9 planted bugs caught by both tests (`make mutants`). `make lint` clean. Measurements: the After column above |
@@ -302,7 +293,10 @@ a test that then hangs has still checked a `RUN` result and `tools/regress.py` c
 | Host clocks per `RUN` of 1 with the same N (1 store, 2 loads), runs of 1 clock | Same |
 | Host clocks and cluster clocks per simulated cycle of the example design: 6 `WRITE`s, `RUN` of 1, 8 `READ`s, then the 9 results, runs of 48 clocks | Same, and the cluster model's starts |
 
-Next to them: the same work with the 93-bit port driven directly, from [Measurements](#measurements).
+Next to them: the same work with the 93-bit port driven directly, from [Measurements](#measurements). Results, 2026-12-05, seed 1: in
+[the hostlink's Numbers](../README.md#numbers). At 1:1, back to back: 3.00 host clocks per
+`WRITE`, 18.0 per `READ` one at a time, 3.10 per `READ` in a stream, 15.0 per `RUN`, 102.0 per
+simulated cycle (direct: 65.2). At 5 clocks per access: 15.0, 26.0, 15.0, 23.0 and 245.0.
 
 ### Run it
 
@@ -319,4 +313,12 @@ make perf-regs                                 # the measurements
 
 The link level's knobs work here too.
 
-#
+### Status
+
+| Date | Code | Result |
+|---|---|---|
+| 2026-12-05 | Specification and test plan | Not built, not run |
+| 2026-12-05 | Bus agent, second top, the link level's scoreboard on the wires, bus checks 1 to 4, smoke test | `hostlink_regs_smoke_test` passed (seed 1): 45 bus transfers, 12 pushes, 6 results, 0 mismatches. The link level's smoke, traffic and reset tests still pass on the changed agents. Other tests not built yet |
+| 2026-12-05 | Traffic, wait, poll, reset and access tests; `hostlink_regs_sva` | 6 of 6 tests passed (`make regress-regs`, seeds 1 and 2), 0 mismatches, 0 assertion errors. Poll test: 16,812 transfers, none waited. Closure test and planted bugs not run yet |
+| 2026-12-05 | Closure test; 4 planted bugs; each sequence starts with a `RUN` of 1 | 7 of 7 tests passed (`make regress-regs`, seed 1), 0 mismatches, 0 assertion errors, `hostlink_regs_closure_test` at 100% of 6 covergroups (17,141 transfers). `make mutants`: 13 of 13 planted bugs caught, the 9 of `hostlink` by both of their tests with the same numbers as before, the 4 of `hostlink_regs` by both of theirs |
+| 2026-12-05 | Measurements (`make perf-regs`) | Ran at 4 clock ratios, 2 bus paces, 0 errors: the numbers above |
