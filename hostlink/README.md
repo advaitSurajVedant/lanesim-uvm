@@ -12,7 +12,7 @@ Today the host drives a tile's ports directly. That has two costs:
 
 | Cost | Size |
 |---|---|
-| The tile waits while the host writes inputs and reads outputs | 24 of 72 clocks per simulated cycle on the example design (33%) |
+| The tile waits while the host writes inputs and reads outputs | 26 of 74 clocks per simulated cycle on the example design (35%) |
 | The host must run on the tile's clock | A real host (Ethernet, USB, a soft CPU) has its own clock |
 
 With the hostlink the host queues commands in one FIFO and collects results from another. Each
@@ -59,9 +59,9 @@ defines it. The kinds of `LOAD` are the cluster's [load kinds](../cluster/README
 
 The hostlink drives the load port, the row port and `start`. It waits for `row_rvalid` after a
 read and for `done` after a start. The result of a `RUN` is `error` and `cycles` as they are on
-the clock where `done` is high. The hostlink touches the cluster only while `busy` is low. It
-counts on the cluster to answer every `row_re` with `row_rvalid`, also for a tile at or above
-`TILES`: see [Open decisions](#open-decisions).
+the clock where `done` is high. The hostlink touches the cluster only while `busy` is low. The
+cluster answers every `row_re` with `row_rvalid`, also for a tile at or above `TILES` (with 0),
+so a `READ` always gets its result.
 
 ### Reset
 
@@ -99,7 +99,7 @@ it and takes no command, so a full result FIFO stalls the link and never loses a
 
 ## Numbers
 
-Measured on 2026-12-04, with `DEPTH = 16` and no planted bug.
+Measured on 2026-12-05, with `DEPTH = 16` and no planted bug.
 
 | | Value | From |
 |---|---:|---|
@@ -111,10 +111,10 @@ Measured on 2026-12-04, with `DEPTH = 16` and no planted bug.
 | Slowest path (`cluster_clk`) | a flip-flop, the command FIFO read, several LUTs, a flip-flop: 5.18 ns | `make fmax` |
 
 The clock speed comes from nextpnr for a Lattice ECP5-85 (speed grade 8) with no I/O pads, so paths to and from the ports are not counted. It is the tool's estimate, not a measurement on a board.
-| `READ` latency, command taken to result taken, host idle, 1:1 clocks | 12 host clocks | `make perf` |
-| The same, host clock 4 times slower / 4 times faster | 5 / 35 host clocks | `make perf` |
-| Cluster clocks per simulated cycle, example design's host work, runs of 48 clocks | 97: 48 busy, 49 for 6 writes and 8 reads | `make perf` |
-| The same with the host on the tile's ports | 72: 48 running, 24 for the writes and reads | The table under [Why](#why) |
+| `READ` latency, command taken to result taken, host idle, 1:1 clocks | 14 host clocks | `make perf` |
+| The same, host clock 4 times slower / 4 times faster | 6 / 43 host clocks | `make perf` |
+| Cluster clocks per simulated cycle, example design's host work, runs of 48 clocks | 113: 48 busy, 65 for 6 writes and 8 reads | `make perf` |
+| The same with the host on the tile's ports | 74: 48 running, 26 for the writes and reads | `make perf` in `../tile` |
 
 The example design's host work is 6 row writes, `RUN` and 8 row reads per simulated cycle. The
 model of the cluster stands in for the cluster here. Its runs last 48 clocks, as the tile's run
@@ -136,10 +136,10 @@ make help                 # every target
 
 ## Limits
 
-- **One command at a time.** A `READ` costs 5 cluster clocks: 1 to drive it, 3 for the row to
-  come back, 1 to queue it. 8 reads cost 40 clocks, where the host on the tile's ports reads one
-  row per clock. So the cluster waits 49 clocks per simulated cycle on the example design, not
-  24. What the hostlink gives is that the host no longer runs on the cluster's clock.
+- **One command at a time.** A `READ` costs 7 cluster clocks: 1 to drive it, 5 for the row to
+  come back, 1 to queue it. 8 reads cost 56 clocks, where the host on the tile's ports reads one
+  row per clock. So the cluster waits 65 clocks per simulated cycle on the example design, not
+  26. What the hostlink gives is that the host no longer runs on the cluster's clock.
 - **Tested against a model of the cluster only.** The real cluster takes the model's place in stage 7.
 - **Clock speed is an estimate.** Placed and routed by an open tool, not run on a board. The timing
   constraints for the synchronizers are still not written, so the paths between the two clocks are not checked.
@@ -156,13 +156,13 @@ make help                 # every target
 | Naming a tile | A tile field in every command | A command stands alone. The link keeps no state between commands |
 | Reset | One input for both sides | A FIFO with one side reset and the other not is in no defined state |
 | The cluster in the testbench | A small model first, then the real cluster | The link is verified on its own first |
+| A read of a tile at or above `TILES` | The cluster answers it with 0 and sets `error` | The hostlink needs no timeout. See the [cluster's errors](../cluster/README.md#errors) |
 
 ## Open decisions
 
 | Decision | Options |
 |---|---|
-| Reads in flight | One at a time, as built: 49 cluster clocks of I/O per simulated cycle. Or several `READ`s in flight, one per clock, results queued in order: about 21 (an estimate, not built) |
-| A read of a tile at or above `TILES` | The cluster answers it with `row_rvalid` (the model does, with 0). Or the hostlink gives up after a timeout. As built, the hostlink would wait forever if no answer came |
+| Reads in flight | One at a time, as built: 65 cluster clocks of I/O per simulated cycle. Or several `READ`s in flight, one per clock, results queued in order: about 23 (an estimate, not built) |
 
 ## Stages
 

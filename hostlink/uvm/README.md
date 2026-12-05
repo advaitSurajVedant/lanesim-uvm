@@ -16,7 +16,7 @@ UVM. The specification is [../README.md](../README.md).
 |---|---|---|
 | Command agent | Host | Drives `cmd_valid` and `cmd`, holds them until `cmd_ready`. Reports every command taken |
 | Result agent | Host | Drives `rsp_ready`, with stalls by knob. Reports every result taken |
-| Cluster model | Cluster | Stands in for the cluster: stores rows per tile and load words, answers `row_re` 3 clocks later, `start` then `busy` for a random number of clocks then `done`, `error`, `cycles` |
+| Cluster model | Cluster | Stands in for the cluster: stores rows per tile and load words, answers `row_re` `HOST_RD_LAT` = 5 clocks later (from `cluster_pkg`), with 0 for a tile at or above `TILES`, `start` then `busy` for a random number of clocks then `done`, `error`, `cycles` |
 | Scoreboard | | From the commands, predicts every port action the cluster model must see and every result that must come back, in order |
 
 The scoreboard checks three things:
@@ -93,15 +93,15 @@ Bound into every `hostlink_fifo` and into `hostlink_exec`. A failure is a `uvm_e
 | `a_one_action` | Executor | At most one of `load_we`, `row_we`, `row_re`, `start` per clock |
 
 The cluster model reports a check failure if it is touched or started while busy. The cluster
-monitor checks the model's own timing: `row_rvalid` exactly 3 clocks after `row_re`.
+monitor checks the model's own timing: `row_rvalid` exactly `HOST_RD_LAT` = 5 clocks after `row_re`.
 
 ## Measurements
 
-| Number | Run | Source | Result, 2026-12-04 |
+| Number | Run | Source | Result, 2026-12-05 |
 |---|---|---|---|
-| `READ` latency, command taken to result taken, host idle | `make perf` | Monitor timestamps in the scoreboard | 12 host clocks at 1:1; 5 at 1:4; 35 at 4:1; 13 to 14 at 10 ns : 13.7 ns |
-| Cluster clocks per simulated cycle: 6 writes, `RUN`, 8 reads, runs of 48 clocks | `make perf` | The cluster model counts clocks between starts | 97: 48 busy, 49 for the I/O. With the host on the tile's ports: 72, of them 24 for the I/O |
-| Host clocks per simulated cycle, same work | `make perf` | Time from the first command to the last result | 97.1 at 1:1; 24.4 at 1:4; 388.2 at 4:1; 133.0 at 10 ns : 13.7 ns |
+| `READ` latency, command taken to result taken, host idle | `make perf` | Monitor timestamps in the scoreboard | 14 host clocks at 1:1; 6 at 1:4; 43 to 45 at 4:1; 16 to 17 at 10 ns : 13.7 ns |
+| Cluster clocks per simulated cycle: 6 writes, `RUN`, 8 reads, runs of 48 clocks | `make perf` | The cluster model counts clocks between starts | 113: 48 busy, 65 for the I/O. With the host on the tile's ports: 74, of them 26 for the I/O |
+| Host clocks per simulated cycle, same work | `make perf` | Time from the first command to the last result | 113.1 at 1:1; 28.4 at 1:4; 452.2 at 4:1; 154.9 at 10 ns : 13.7 ns |
 | LUTs, flip-flops, LUTRAM | `make synth` | Yosys | 175 LUTs, 247 flip-flops, 27 `RAM32M` |
 | Gates on the longest path | `make depth` | Yosys netlist | 13 |
 
@@ -136,6 +136,7 @@ results to the host.
 | Date | Code | Result |
 |---|---|---|
 | 2026-12-04 | First RTL and testbench, against the cluster model | 8 of 8 tests passed (`make regress`, seeds 1 and 2), 0 mismatches, 0 assertion errors. `hostlink_closure_test` reached 100% coverage. 5 of 5 planted bugs caught by both tests (`make mutants`). `make lint` clean. Measurements as above |
+| 2026-12-05 | Cluster model with the cluster's 5-clock row read | 8 of 8 tests passed (`make regress`, seed 1), 0 mismatches, 0 assertion errors, `hostlink_closure_test` at 100%. 5 of 5 planted bugs caught by both tests (`make mutants`). `make lint` clean. Measurements as above |
 
 Not run: the real cluster in place of the model, timing of the synchronizers (not
 placed and routed).
