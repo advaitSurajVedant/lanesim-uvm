@@ -4,7 +4,8 @@
 
 **State: RTL and a UVM testbench against a model of the cluster. Synthesized, and placed and routed
 by an open tool as an estimate; not run on a board. The [register front-end](#register-front-end-hostlink_regs)
-for a CPU: RTL, synthesized, placed and routed; its tests are not built yet. Run with the real cluster in the
+for a CPU: RTL and a UVM testbench with a bus agent in place of the CPU; synthesized, placed and
+routed. Run with the real cluster in the
 [top-level tests](../uvm/README.md).** What is tested, and how, is in
 [uvm/README.md](uvm/README.md).
 
@@ -299,9 +300,11 @@ per simulated cycle are queued during the 48 clocks of the run.
 ```bash
 ../tools/setup_tools.sh   # once: Yosys, Verilator, UVM into ~/tools
 make lint                 # Verilator lint of the RTL
-make regress              # UVM: every test against the cluster model
+make regress              # UVM: every test against the cluster model, both levels
+make regress-regs         # UVM: the register front-end's tests only
 make mutants              # planted bugs, one build each: every one must be caught
 make perf                 # latency, clocks per simulated cycle and per READ at 4 clock ratios
+make perf-regs            # the same work through hostlink_regs, back to back and at 5 clocks per access
 make synth                # LUTs, flip-flops, LUTRAM
 make fmax                 # clock speed on a Lattice ECP5-85 (place and route), also with hostlink_regs
 make depth                # gates on the longest path into every register
@@ -367,5 +370,5 @@ make help                 # every target
 - [x] 9. `hostlink_regs` RTL, lint, synthesis, clock speed
 - [x] 10. Bus agent, second testbench top, smoke test
 - [x] 11. Checks, tests, assertions
-- [ ] 12. Coverage closure, planted bugs caught
+- [x] 12. Coverage closure, planted bugs caught
 - [ ] 13. Measurements written into this page

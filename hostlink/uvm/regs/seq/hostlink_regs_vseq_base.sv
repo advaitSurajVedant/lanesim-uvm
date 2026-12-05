@@ -94,6 +94,20 @@ class hostlink_regs_vseq_base extends hostlink_vseq_base;
     s = r[1:0];
   endtask
 
+  // Before the test's own traffic: a RUN of 1 and its result, read only once STATUS says it is
+  // there, so no transfer waits. A test whose program hangs later on a broken design (a result
+  // that never comes) has still checked a RUN result when the watchdog ends it.
+  task pre_body();
+    logic [1:0]  s;
+    logic [63:0] r;
+    send(make_run(1));
+    for (int i = 0; i < 10000; i++) begin
+      status(s);
+      if (s[0]) break;
+    end
+    if (s[0]) read_result(r);
+  endtask
+
   // Read every result owed, then wait until all is checked.
   virtual task drain();
     logic [63:0] r;

@@ -45,7 +45,7 @@ REGS_SRCS  := ../tile/rtl/tile_pkg.sv ../cluster/rtl/cluster_pkg.sv uvm/hostlink
   uvm/sva/hostlink_sva.sv uvm/sva/hostlink_regs_sva.sv uvm/hostlink/hostlink_uvm_pkg.sv uvm/hostlink/hostlink_tests_pkg.sv \
   uvm/regs/hostlink_regs_uvm_pkg.sv uvm/regs/hostlink_regs_tests_pkg.sv uvm/regs/tb_hostlink_regs_top.sv
 REGS_TESTS := hostlink_regs_smoke_test hostlink_regs_traffic_test hostlink_regs_wait_test hostlink_regs_poll_test \
-  hostlink_regs_reset_test hostlink_regs_access_test
+  hostlink_regs_reset_test hostlink_regs_access_test hostlink_regs_closure_test
 
 define uvm_build   # $(1) = output directory, $(2) = extra defines, $(3) = top (default tb_hostlink_top), $(4) = sources
 	@test -f $(UVM_HOME)/uvm_pkg.sv || \
@@ -100,19 +100,25 @@ perf: $(UVM_BIN) ## READ latency, clocks per simulated cycle and per READ at 4 c
 	  grep -q 'UVM_ERROR :    0' $$log || { echo "  errors, see $$log"; exit 1; }; \
 	done
 
-# Planted bugs (BUG_* in rtl/hostlink_pkg.sv). Each mutant is the hostlink built with one bug and
-# both tests must catch it. Binary pointers still move every word right in a simulation, which
+# Planted bugs (BUG_* in rtl/hostlink_pkg.sv). Bits 0 to 8 are in hostlink: each mutant is the
+# link level's testbench built with one bug and both MUT_TESTS must catch it. Bits 9 to 12 are in
+# hostlink_regs: each is the register front-end level's testbench built with one bug, and both
+# MUT_TESTS_REGS must catch it by a mismatch. Binary pointers still move every word right in a simulation, which
 # has no metastability, so that one must be caught by the pointer assertion with no mismatch
-# (--expect-bug); every other one by the scoreboard (--expect-mismatch).
+# (--expect-bug); every other one by the scoreboard (--expect-mismatch). Each build is deleted
+# once its tests have run; the logs stay in build/mut_<mask>/logs.
 MUT_TESTS ?= hostlink_traffic_test hostlink_backpressure_test
 MUTANTS   ?= 0000000000010 0000000000100 0000000001000 0000000010000 0000000100000 0000001000000 \
   0000010000000 0000100000000
 
-.PHONY: mutants mutant-one
-mutants: ## the hostlink with each planted bug in turn; the tests must catch every one
+.PHONY: mutants mutant-one mutant-regs-one
+mutants: ## hostlink and hostlink_regs with each planted bug in turn; the tests must catch every one
 	@$(MAKE) --no-print-directory mutant-one MUT_MASK=0000000000001 MUT_EXPECT=--expect-bug
 	@for m in $(MUTANTS); do \
 	  $(MAKE) --no-print-directory mutant-one MUT_MASK=$$m MUT_EXPECT=--expect-mismatch || exit 1; \
+	done
+	@for m in $(MUTANTS_REGS); do \
+	  $(MAKE) --no-print-directory mutant-regs-one MUT_MASK=$$m || exit 1; \
 	done
 
 MUT_DIR := build/mut_$(MUT_MASK)
@@ -121,7 +127,16 @@ mutant-one:
 	@echo "planted bug mask $(MUT_MASK):"
 	$(call uvm_build,$(MUT_DIR)/uvm,"+define+HOSTLINK_BUG=13'b$(MUT_MASK)")
 	@$(PYTHON) ../tools/regress.py $(MUT_EXPECT) --bin $(MUT_DIR)/uvm/Vtb_hostlink_top \
-	  --logs $(MUT_DIR)/logs --seed $(SEED) $(MUT_TESTS)
+	  --logs $(MUT_DIR)/logs --seed $(SEED) $(MUT_TESTS); r=$$?; rm -rf $(MUT_DIR)/uvm; exit $$r
+
+MUT_TESTS_REGS ?= hostlink_regs_traffic_test hostlink_regs_wait_test
+MUTANTS_REGS   ?= 0001000000000 0010000000000 0100000000000 1000000000000
+
+mutant-regs-one:
+	@echo "planted bug mask $(MUT_MASK), register front-end level:"
+	$(call uvm_build,$(MUT_DIR)/uvm_regs,"+define+HOSTLINK_BUG=13'b$(MUT_MASK)",tb_hostlink_regs_top,$(REGS_SRCS))
+	@$(PYTHON) ../tools/regress.py --expect-mismatch --bin $(MUT_DIR)/uvm_regs/Vtb_hostlink_regs_top \
+	  --logs $(MUT_DIR)/logs --seed $(SEED) $(MUT_TESTS_REGS); r=$$?; rm -rf $(MUT_DIR)/uvm_regs; exit $$r
 
 # ---- Static checks: no simulation --------------------------------------------------------------
 .PHONY: lint
