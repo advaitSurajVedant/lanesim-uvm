@@ -154,6 +154,10 @@ write wins. A program needs no padding and no special order.
 | Flip-flops | 1,554 | `make synth` |
 | Block RAM | 4 RAMB36 + 5 RAMB18 | `make synth` |
 | Longest path between registers | 6 gates | `make depth` (unit delay per gate, not timing) |
+| Clock speed, placed and routed (estimate) | 161 to 165 MHz | `make fmax`, 2026-12-05, 2 seeds |
+| Slowest path | block RAM output, one LUT, a flip-flop: 6.05 ns | `make fmax` |
+
+The clock speed comes from nextpnr for a Lattice ECP5-85 (speed grade 8) with no I/O pads, so paths to and from the ports are not counted. It is the tool's estimate, not a measurement on a board.
 
 ## Run it
 
@@ -164,12 +168,13 @@ make isa-regress          # UVM: random and directed programs
 make regress              # UVM: the test design on the tile against its own RTL
 make synth                # LUTs, flip-flops, block RAM
 make depth                # gates on the longest path into every register
+make fmax                 # clock speed on a Lattice ECP5-85 (place and route)
 make help                 # every target
 ```
 
 ## Limits
 
-- **No clock frequency.** The tile is synthesized but not placed and routed.
+- **Clock speed is an estimate.** The tile is placed and routed by an open tool (nextpnr), not by the vendor's, and has not run on a board.
 - **One design per tile.** 1,024 rows and 1,024 instructions. A larger design needs the [cluster](../cluster/README.md).
 - **Host I/O is one row per clock**, between runs. The [hostlink](../hostlink/README.md) is meant to cut that.
 

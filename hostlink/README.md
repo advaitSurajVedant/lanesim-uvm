@@ -2,8 +2,8 @@
 
 **Lets a host on its own clock queue work for the [cluster](../cluster/README.md) and collect the results.**
 
-**State: RTL and a UVM testbench against a model of the cluster. Synthesized, not placed and
-routed. Not yet run with the real cluster.** What is tested, and how, is in
+**State: RTL and a UVM testbench against a model of the cluster. Synthesized, and placed and routed
+by an open tool as an estimate; not run on a board. Not yet run with the real cluster.** What is tested, and how, is in
 [uvm/README.md](uvm/README.md).
 
 ## Why
@@ -107,6 +107,10 @@ Measured on 2026-12-04, with `DEPTH = 16` and no planted bug.
 | Flip-flops | 247 | `make synth` |
 | LUTRAM, the two FIFO memories | 27 `RAM32M` | `make synth` |
 | Longest path between registers | 13 gates, into the result FIFO's `full` | `make depth` (unit delay per gate, not timing) |
+| Clock speed, placed and routed (estimate) | `cluster_clk` 191 to 193 MHz, `host_clk` 207 to 213 MHz | `make fmax`, 2026-12-05, 2 seeds |
+| Slowest path (`cluster_clk`) | a flip-flop, the command FIFO read, several LUTs, a flip-flop: 5.18 ns | `make fmax` |
+
+The clock speed comes from nextpnr for a Lattice ECP5-85 (speed grade 8) with no I/O pads, so paths to and from the ports are not counted. It is the tool's estimate, not a measurement on a board.
 | `READ` latency, command taken to result taken, host idle, 1:1 clocks | 12 host clocks | `make perf` |
 | The same, host clock 4 times slower / 4 times faster | 5 / 35 host clocks | `make perf` |
 | Cluster clocks per simulated cycle, example design's host work, runs of 48 clocks | 97: 48 busy, 49 for 6 writes and 8 reads | `make perf` |
@@ -125,6 +129,7 @@ make regress              # UVM: every test against the cluster model
 make mutants              # planted bugs, one build each: every one must be caught
 make perf                 # latency and clocks per simulated cycle at 4 clock ratios
 make synth                # LUTs, flip-flops, LUTRAM
+make fmax                 # clock speed on a Lattice ECP5-85 (place and route)
 make depth                # gates on the longest path into every register
 make help                 # every target
 ```
@@ -136,8 +141,8 @@ make help                 # every target
   row per clock. So the cluster waits 49 clocks per simulated cycle on the example design, not
   24. What the hostlink gives is that the host no longer runs on the cluster's clock.
 - **Tested against a model of the cluster only.** The real cluster takes the model's place in stage 7.
-- **No clock frequency.** Synthesized, not placed and routed. The timing constraints for the
-  synchronizers are not written.
+- **Clock speed is an estimate.** Placed and routed by an open tool, not run on a board. The timing
+  constraints for the synchronizers are still not written, so the paths between the two clocks are not checked.
 
 ## Decisions
 

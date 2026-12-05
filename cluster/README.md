@@ -4,7 +4,7 @@
 
 **State: RTL and UVM testbench. 8 of 8 row-level tests pass with 2 and with 3 tiles, coverage
 100%. The accumulator split over 2 and over 3 tiles passes 5 of 5 design-level tests. Synthesized
-without the tiles, not placed and routed.** The test plan and results are in
+without the tiles. Placed and routed with 2 tiles by an open tool, as an estimate; not run on a board.** The test plan and results are in
 [uvm/README.md](uvm/README.md).
 
 ## Why
@@ -159,6 +159,12 @@ instructions on one tile).
 | Flip-flops, same | 234 | `make synth` |
 | Block RAM, same | 1 RAMB36 (the exchange table) | `make synth` |
 | Longest path between registers, 2 tiles included | 20 gates | `make depth` (unit delay per gate, not timing) |
+| Clock speed, placed and routed, 2 tiles (estimate) | 83 MHz (82.8 to 83.5) | `make fmax`, 2026-12-05, 2 seeds |
+| Slowest path | exchange table block RAM output, row port, the tile's row translation, row memory address: 11.98 ns | `make fmax` |
+
+The clock speed comes from nextpnr for a Lattice ECP5-85 (speed grade 8) with no I/O pads, so paths to and from the ports are not counted. It is the tool's estimate, not a measurement on a board.
+
+The cluster runs at about half the tile's clock speed because of that path. Registers on the row port are the next change.
 
 A design this small is slower split than on one tile: the exchange adds its clocks and the host
 writes every input to each tile that reads it. A split pays off only for a design that does
@@ -178,6 +184,7 @@ make split SPLIT=2        # only the compiler's split, into build/acc2/
 make perf SPLIT=3         # clocks per simulated cycle
 make synth                # LUTs, flip-flops, block RAM without the tiles
 make depth                # gates on the longest path into every register
+make fmax                 # clock speed with 2 tiles on a Lattice ECP5-85 (place and route)
 make help                 # every target
 ```
 
@@ -187,7 +194,7 @@ make help                 # every target
   on every tile that needs it.
 - **One row per clock.** The exchange copies one row per clock for the whole cluster.
 - **The table rules are not checked in hardware.**
-- **Not placed and routed.** No clock frequency yet.
+- **Clock speed is an estimate.** Placed and routed by an open tool (nextpnr) with no I/O pads. Not run on a board.
 
 ## Decisions
 

@@ -36,9 +36,9 @@ one per row copied between tiles.
 | Part | What it does | State |
 |---|---|---|
 | [compiler](compiler/README.md) | Turns a Verilog design into a program, or into one program per tile of a cluster | Works for one tile and for a cluster |
-| [tile](tile/README.md) | Runs a program on 64 lanes | RTL and UVM testbench. Synthesized, not placed and routed |
-| [cluster](cluster/README.md) | Several tiles running one design, and the exchange that copies rows between them | RTL and UVM testbench. Synthesized without the tiles, not placed and routed |
-| [hostlink](hostlink/README.md) | Lets a host on its own clock queue work for the cluster | RTL and UVM testbench against a cluster model. Synthesized, not placed and routed |
+| [tile](tile/README.md) | Runs a program on 64 lanes | RTL and UVM testbench. Synthesized, placed and routed (estimate) |
+| [cluster](cluster/README.md) | Several tiles running one design, and the exchange that copies rows between them | RTL and UVM testbench. Synthesized without the tiles, placed and routed with 2 tiles (estimate) |
+| [hostlink](hostlink/README.md) | Lets a host on its own clock queue work for the cluster | RTL and UVM testbench against a cluster model. Synthesized, placed and routed (estimate) |
 
 Each part's page says exactly what goes into it and what comes out.
 
@@ -48,9 +48,11 @@ Each part's page says exactly what goes into it and what comes out.
 |---|---|---|
 | One tile | 2,086 LUTs, 1,554 flip-flops, 9 block RAMs on an AMD 7-series FPGA | Yosys |
 | Longest path in the tile | 6 gates between registers | Yosys netlist |
+| Clock speed of the tile | 161 to 165 MHz on a Lattice ECP5-85, placed and routed, an estimate | nextpnr |
+| Clock speed of a cluster of 2 tiles | 83 MHz, same method | nextpnr |
 
-Not known yet: the clock frequency. The tile is synthesized but not placed and routed, so there
-is no speed comparison with a software simulator.
+Not known yet: how fast it runs on a board. The clock speeds are place-and-route estimates, so
+there is no speed comparison with a software simulator.
 
 ## Try it
 
