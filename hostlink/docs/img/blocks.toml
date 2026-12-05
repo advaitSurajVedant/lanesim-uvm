@@ -38,10 +38,18 @@ text  = ["16 deep"]
 [[block]]
 id    = "ex"
 at    = [2.65, 0.3]
-size  = [1, 2.2]
+size  = [1, 1]
 kind  = "control"
 title = "executor"
-text  = ["one command", "at a time"]
+text  = ["in order,", "READs in flight"]
+
+[[block]]
+id    = "rb"
+at    = [2.65, 1.5]
+size  = [1, 1]
+kind  = "memory"
+title = "return buffer"
+text  = ["8 deep,", "reserved slots"]
 
 [[block]]
 id    = "cluster"
@@ -62,6 +70,10 @@ to    = "ex"
 
 [[arrow]]
 from  = "ex"
+to    = "rb"
+
+[[arrow]]
+from  = "rb"
 to    = "rf"
 
 [[arrow]]
@@ -71,8 +83,14 @@ kind  = "host"
 label = ["rsp", "valid, ready"]
 
 [[arrow]]
-from  = "ex"
+from  = "ex.e@0.5"
 to    = "cluster"
 kind  = "host"
 both  = true
-label = ["load, write,", "run, read"]
+label = ["load, write,", "read, start;", "busy, done"]
+
+[[arrow]]
+from  = "cluster"
+to    = "rb.e@0.5"
+kind  = "host"
+label = ["rows; error,", "cycles"]
