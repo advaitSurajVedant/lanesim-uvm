@@ -1,12 +1,14 @@
 // tb_system_cluster_rows_top: system_cluster (the cluster and its real tiles) under the cluster's
 // row-level UVM environment (cluster/uvm/rows/), compiled in unchanged.
 //
-//   make rows-sim TEST=rows_stall_test         make rows-regress
+//   make rows-sim ROWS_TEST=rows_stall_test    make rows-regress
 //
 // The cluster's host side is a cluster_if, driven and watched by the environment's agent, as in
-// the cluster's own testbench (cluster/uvm/rows/tb_rows_top.sv). CLUSTER_TILES sets the number of
-// tiles (default 3). SYSTEM_BUGS plants wiring bugs between the cluster and the tiles
-// (system_pkg, `make mutants`): the tests must then fail.
+// the cluster's own testbench (cluster/uvm/rows/tb_rows_top.sv). The tile side is wired to real
+// tiles inside system_cluster, so the environment's tile responder is switched off
+// (cluster_agent_cfg.tile_responder = 0). CLUSTER_TILES sets the number of tiles (default 3).
+// SYSTEM_BUGS plants wiring bugs between the cluster and the tiles (system_pkg, `make mutants`):
+// the tests must then fail.
 `ifndef SYSTEM_BUGS
   `define SYSTEM_BUGS 5'b00000
 `endif
@@ -43,8 +45,9 @@ module tb_system_cluster_rows_top;
     cluster_agent_cfg   cfg = new("cfg");
     isa_skip_name_check no_check = new();
     uvm_coreservice_t::get().set_component_visitor(no_check);
-    cfg.vif = c;
-    uvm_config_db #(cluster_agent_cfg)::set(null, "uvm_test_top.env.agent.*", "cfg", cfg);
+    cfg.vif            = c;
+    cfg.tile_responder = 1'b0;           // real tiles: no responder on the tile side
+    uvm_config_db #(cluster_agent_cfg)::set(null, "uvm_test_top.env*", "cfg", cfg);
     run_test();
   end
 endmodule

@@ -1,10 +1,12 @@
 // rows_uvm_pkg: a UVM environment that checks the cluster row by row.
 //
 // A virtual sequence loads a random program into every tile and a random exchange table, then
-// runs, writes and reads rows through one agent on the cluster's ports. The monitor reports what
-// happened; the scoreboard replays it on rows_model (one instruction-set model per tile plus the
-// copy of every exchange entry) and checks every row read, the error flag, the cycle count and
-// the length of every run.
+// runs, writes and reads rows through one agent on the cluster's host side. The monitor reports
+// what happened; the scoreboard replays it on rows_model (one instruction-set model per tile plus
+// the copy of every exchange entry) and checks every row read, the error flag, the cycle count
+// and the length of every run. On the tile side the tile agent's responder plays the tiles, with
+// an instruction-set model of its own per tile. At the top level real tiles take its place
+// (cluster_agent_cfg.tile_responder = 0) and the rest is the same.
 //
 //                         +--------------------------------------------------------------+
 //                         | rows_env                                                     |
@@ -16,6 +18,8 @@
 //                         |           +-----------------------------+                    |
 //                         |           v                                                  |
 //                         |   rows_scoreboard (rows_model) --rows_info--> rows_coverage  |
+//                         |   cluster_tile_agent: cluster_tile_responder <--> cluster's  |
+//                         |                       (one isa_model per tile)    tile side  |
 //                         +--------------------------------------------------------------+
 //
 // The tile's program generator (isa_gen_pkg) and model (isa_model) are compiled in from
@@ -77,6 +81,8 @@ package rows_uvm_pkg;
   `include "uvm/rows/agent/cluster_driver.sv"
   `include "uvm/rows/agent/cluster_monitor.sv"
   `include "uvm/rows/agent/cluster_agent.sv"
+  `include "uvm/rows/agent/cluster_tile_responder.sv"
+  `include "uvm/rows/agent/cluster_tile_agent.sv"
   `include "uvm/rows/env/rows_scoreboard.sv"
   `include "uvm/rows/env/rows_coverage.sv"
   `include "uvm/rows/env/rows_vsqr.sv"

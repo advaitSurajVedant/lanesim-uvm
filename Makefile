@@ -70,7 +70,8 @@ endef
 # ---- Tiles + cluster, row level: cluster/uvm/rows/ on system_cluster with TILES real tiles ------
 ROWS_DIR   := build/rows$(TILES)
 ROWS_BIN   := $(ROWS_DIR)/uvm/Vtb_system_cluster_rows_top
-ROWS_SRCS  := $(SC_RTL) $(SC_SVA) cluster/uvm/cluster_if.sv tile/uvm/isa/isa_gen_pkg.sv \
+ROWS_SRCS  := $(SC_RTL) $(SC_SVA) cluster/uvm/cluster_if.sv cluster/uvm/cluster_tile_if.sv \
+  tile/uvm/isa/isa_gen_pkg.sv \
   cluster/uvm/rows/rows_uvm_pkg.sv cluster/uvm/rows/rows_tests_pkg.sv \
   uvm/system_cluster/tb_system_cluster_rows_top.sv
 ROWS_DEPS  := $(ROWS_SRCS) $(shell find cluster/uvm -name "*.sv") tile/uvm/isa/env/isa_model.sv

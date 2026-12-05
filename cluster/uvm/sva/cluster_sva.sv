@@ -1,9 +1,21 @@
 // cluster_sva: assertions and cover points on the cluster, bound into every instance of it.
 //
-// The host protocol, one access per tile per clock, no exchange read before every tile has
-// ended, `error` sticky, the run length L + 9 + X + S + C and the row read latency. L and X are
-// worked out here from the tile side (tile_start to each tile_done) and the load port, not from
-// the exchange's own registers.
+// The host protocol, no exchange read before every tile has ended, `error` sticky, the run length
+// L + 9 + X + S + C and the row read latency. L and X are worked out here from the tile side
+// (tile_start to each tile_done) and the load port, not from the exchange's own registers.
+//
+// The tile side: every rule tile/README.md puts on a tile's inputs, which the cluster must keep.
+// No tile_sva runs where the cluster is tested alone, so they are checked here, on the cluster's
+// own ports. A tile is taken to be busy, as its busy output would be, from the clock after
+// tile_start to the clock before its tile_done (tile/README.md, Timing):
+//
+//   a_tile_one_access      one row access per clock: no tile_row_we and tile_row_re together
+//   a_tile_quiet_while_busy  no row access and no program write while the tile is busy; the
+//                          clock before tile_start and the clock of tile_done are allowed
+//   a_tile_ff_base_steady  tile_cfg_ff_base steady from the clock before tile_start to the last
+//                          busy clock
+//   a_tile_ff_base_even    tile_cfg_ff_base even
+//   a_tile_start_idle      tile_start only while the tile is idle
 `ifdef LANESIM_UVM
   `define CLUSTER_SVA_ERR(msg) `uvm_error("CLUSTER_SVA", msg)
 `else
@@ -37,6 +49,8 @@ module cluster_sva
   input logic [31:0] cycles,
   input logic        tile_start,
   input logic        xchg_stall,
+  input logic        tile_prog_we [TILES],
+  input logic [AW-1:0] tile_cfg_ff_base [TILES],
   input logic        tile_row_we [TILES],
   input logic        tile_row_re [TILES],
   input logic        tile_done [TILES]
@@ -74,11 +88,37 @@ module cluster_sva
   a_tiles_start_together: assert property (start && !busy |-> tile_start)
     else `CLUSTER_SVA_ERR("start did not reach the tiles")
 
+  // ---- The tile side: the rules of a tile's inputs ------------------------------------------
+  // t_run[k]: tile k got tile_start and has not pulsed tile_done since. It is busy while t_run[k]
+  // is set and tile_done[k] is low.
+  logic t_run [TILES];
+  logic t_busy [TILES];
+  always_comb for (int k = 0; k < TILES; k++) t_busy[k] = t_run[k] && !tile_done[k];
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      for (int k = 0; k < TILES; k++) t_run[k] <= 1'b0;
+    end else begin
+      for (int k = 0; k < TILES; k++)
+        if (tile_start)        t_run[k] <= 1'b1;
+        else if (tile_done[k]) t_run[k] <= 1'b0;
+    end
+  end
+
   for (genvar k = 0; k < TILES; k++) begin : g_tile
-    // A tile's row port takes one access per clock: the exchange stalls rather than read and
-    // write one tile in the same clock.
-    a_one_access_per_tile: assert property (!(tile_row_we[k] && tile_row_re[k]))
+    // The exchange stalls rather than read and write one tile in the same clock.
+    a_tile_one_access: assert property (!(tile_row_we[k] && tile_row_re[k]))
       else `CLUSTER_SVA_ERR($sformatf("tile %0d was read and written in the same clock", k))
+    a_tile_quiet_while_busy: assert property (t_busy[k] |-> !tile_row_we[k] && !tile_row_re[k] && !tile_prog_we[k])
+      else `CLUSTER_SVA_ERR($sformatf("tile %0d was written, read or loaded while it ran", k))
+    a_tile_ff_base_steady: assert property (tile_start || t_busy[k] |-> $stable(tile_cfg_ff_base[k]))
+      else `CLUSTER_SVA_ERR($sformatf("tile %0d: its first flip-flop row changed at tile_start or during its run", k))
+    a_tile_ff_base_even: assert property (!tile_cfg_ff_base[k][0])
+      else `CLUSTER_SVA_ERR($sformatf("tile %0d: its first flip-flop row is odd", k))
+    a_tile_start_idle: assert property (tile_start |-> !t_busy[k])
+      else `CLUSTER_SVA_ERR($sformatf("tile %0d got tile_start while it ran", k))
+
+    c_tile_access_before_start: cover property ((tile_row_we[k] || tile_row_re[k]) ##1 tile_start);
+    c_tile_access_at_done:      cover property (tile_done[k] && (tile_row_we[k] || tile_row_re[k]));
   end
 
   // ---- The wait: no exchange read before every tile has ended its run ------------------------
@@ -102,7 +142,6 @@ module cluster_sva
   // L + 9 is the longest tile's busy time: a tile is busy from the clock after tile_start to the
   // clock before its tile_done (tile/README.md, Timing). X is the table length the host loaded. S
   // is the number of clocks the exchange's read slot waited.
-  logic        t_run [TILES];          // tile k was started and has not pulsed done yet
   int unsigned tile_clocks [TILES];
   int unsigned busy_clocks, stalls, x_len;
   always_ff @(posedge clk or negedge rst_n) begin
@@ -110,27 +149,18 @@ module cluster_sva
       busy_clocks <= 0;
       stalls      <= 0;
       x_len       <= 0;
-      for (int k = 0; k < TILES; k++) begin
-        tile_clocks[k] <= 0;
-        t_run[k]       <= 1'b0;
-      end
+      for (int k = 0; k < TILES; k++) tile_clocks[k] <= 0;
     end else begin
       if (load_we && !busy && load_sel == LOAD_XCHG_LEN && int'(load_wdata[10:0]) <= XCHG_DEPTH)
         x_len <= int'(load_wdata[10:0]);
       if (tile_start) begin
         busy_clocks <= 0;
         stalls      <= 0;
-        for (int k = 0; k < TILES; k++) begin
-          tile_clocks[k] <= 0;
-          t_run[k]       <= 1'b1;
-        end
+        for (int k = 0; k < TILES; k++) tile_clocks[k] <= 0;
       end else begin
         if (busy)       busy_clocks <= busy_clocks + 1;
         if (xchg_stall) stalls      <= stalls + 1;
-        for (int k = 0; k < TILES; k++) begin
-          if (t_run[k] && !tile_done[k]) tile_clocks[k] <= tile_clocks[k] + 1;
-          if (tile_done[k])              t_run[k]       <= 1'b0;
-        end
+        for (int k = 0; k < TILES; k++) if (t_busy[k]) tile_clocks[k] <= tile_clocks[k] + 1;
       end
     end
   end
