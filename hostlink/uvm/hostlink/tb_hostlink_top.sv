@@ -1,0 +1,63 @@
+// tb_hostlink_top: the hostlink under its UVM environment.
+//
+//   make sim TEST=hostlink_ratio_test SEED=3         make regress
+//
+// Two clocks, each with its own period, and the cluster clock starts PHASE_NS after the host
+// clock: +HOST_NS=10 +CLUSTER_NS=13.7 +PHASE_NS=2.9 (ns). A sequence may change the periods
+// between phases. rst_n is low for the first 5 periods of the slower clock.
+
+module tb_hostlink_top;
+  import uvm_pkg::*;
+  import hostlink_pkg::*;
+  import hostlink_uvm_pkg::*;
+  import hostlink_tests_pkg::*;
+
+  hostlink_if hif ();
+
+  real phase_ns = 0.0;
+
+  initial begin
+    real x;
+    if ($value$plusargs("HOST_NS=%f", x))    hif.host_ns    = x;
+    if ($value$plusargs("CLUSTER_NS=%f", x)) hif.cluster_ns = x;
+    if ($value$plusargs("PHASE_NS=%f", x))   phase_ns       = x;
+    hif.host_clk    = 1'b0;
+    hif.cluster_clk = 1'b0;
+    hif.rst_n       = 1'b0;
+    fork
+      forever #(hif.host_ns / 2.0) hif.host_clk = ~hif.host_clk;
+      begin
+        #(phase_ns);
+        forever #(hif.cluster_ns / 2.0) hif.cluster_clk = ~hif.cluster_clk;
+      end
+      begin
+        #(5.0 * (hif.host_ns > hif.cluster_ns ? hif.host_ns : hif.cluster_ns) + 0.1);
+        hif.rst_n = 1'b1;
+      end
+    join
+  end
+
+  hostlink dut (
+    .host_clk(hif.host_clk), .cluster_clk(hif.cluster_clk), .rst_n(hif.rst_n),
+    .cmd_valid(hif.cmd_valid), .cmd_ready(hif.cmd_ready), .cmd(hif.cmd),
+    .rsp_valid(hif.rsp_valid), .rsp_ready(hif.rsp_ready), .rsp(hif.rsp),
+    .load_we(hif.load_we), .load_sel(hif.load_sel), .load_tile(hif.load_tile),
+    .load_addr(hif.load_addr), .load_wdata(hif.load_wdata),
+    .row_we(hif.row_we), .row_re(hif.row_re), .row_tile(hif.row_tile), .row_addr(hif.row_addr),
+    .row_wdata(hif.row_wdata), .row_rdata(hif.row_rdata), .row_rvalid(hif.row_rvalid),
+    .start(hif.start), .busy(hif.busy), .done(hif.done), .error(hif.error), .cycles(hif.cycles)
+  );
+
+  // probes for coverage: words in each FIFO, from its two binary pointers
+  assign hif.cmdq_words = (int'(dut.u_cmdq.wbin) - int'(dut.u_cmdq.rbin)) & (2 * DEPTH - 1);
+  assign hif.rspq_words = (int'(dut.u_rspq.wbin) - int'(dut.u_rspq.rbin)) & (2 * DEPTH - 1);
+
+  initial begin
+    hostlink_cfg             cfg      = new("cfg");
+    hostlink_skip_name_check no_check = new();
+    uvm_coreservice_t::get().set_component_visitor(no_check);
+    cfg.vif = hif;
+    uvm_config_db #(hostlink_cfg)::set(null, "*", "cfg", cfg);
+    run_test();
+  end
+endmodule

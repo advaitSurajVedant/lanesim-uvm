@@ -21,6 +21,39 @@ RTL := $(addprefix rtl/,$(shell cat rtl/hostlink.f))
 help: ## list the targets
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-11s %s\n", $$1, $$2}'
 
+# ---- UVM: the hostlink between a host and a cluster model --------------------------------------
+VLT_QUIET := -Wno-fatal -Wno-lint -Wno-style
+UVM_FLAGS := --binary -j $(JOBS) --assert --timing --timescale 1ns/1ps $(VLT_QUIET) -Wno-SYMRSVDWORD \
+  -Wno-ZERODLY -Wno-CONSTRAINTIGN +define+UVM_NO_DPI +define+LANESIM_UVM +incdir+$(UVM_HOME)
+
+UVM_BIN := build/uvm/Vtb_hostlink_top
+TB_SRCS := uvm/hostlink_if.sv uvm/hostlink/hostlink_uvm_pkg.sv uvm/hostlink/hostlink_tests_pkg.sv \
+  uvm/hostlink/tb_hostlink_top.sv
+TESTS   := hostlink_smoke_test
+TEST    ?= hostlink_smoke_test
+
+define uvm_build   # $(1) = output directory, $(2) = extra defines
+	@test -f $(UVM_HOME)/uvm_pkg.sv || \
+	  (echo "UVM sources not found at $(UVM_HOME); run tools/setup_tools.sh or set UVM_HOME"; false)
+	@mkdir -p $(1)
+	@echo "verilator: building the UVM testbench, log in $(1)/build.log"
+	@$(VERILATOR) $(UVM_FLAGS) $(2) --top-module tb_hostlink_top -Mdir $(1) \
+	  $(UVM_HOME)/uvm_pkg.sv $(RTL) $(TB_SRCS) > $(1)/build.log 2>&1 \
+	  || (grep -m 20 -A3 '%Error' $(1)/build.log; false)
+endef
+
+.PHONY: uvm-build sim regress
+uvm-build: $(UVM_BIN) ## build the UVM testbench
+
+$(UVM_BIN): $(RTL) $(shell find uvm -name "*.sv")
+	$(call uvm_build,build/uvm,)
+
+sim: $(UVM_BIN) ## run one UVM test: make sim TEST=hostlink_ratio_test SEED=7
+	@$(PYTHON) ../tools/regress.py --bin $(UVM_BIN) --logs build/logs --seed $(SEED) $(TEST)
+
+regress: $(UVM_BIN) ## run every UVM test
+	@$(PYTHON) ../tools/regress.py --bin $(UVM_BIN) --logs build/logs --seed $(SEED) $(TESTS)
+
 # ---- Static checks: no simulation --------------------------------------------------------------
 .PHONY: lint
 lint: ## Verilator lint of the RTL
