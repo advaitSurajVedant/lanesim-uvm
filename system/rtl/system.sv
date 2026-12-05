@@ -20,9 +20,9 @@
 module system
   import hostlink_pkg::cmd_t;
   import hostlink_pkg::RSP_W;
+  import hostlink_pkg::ROW_W;
 #(
   parameter int                            TILES      = 2,      // tiles in the cluster, 1 to 16
-  parameter int                            LANES      = 64,     // must be 64: a row of the hostlink
   parameter int                            PROG_DEPTH = 1024,   // instructions per tile
   parameter int                            XCHG_DEPTH = 1024,   // entries in the exchange table
   parameter int                            DEPTH      = 16,     // words in each hostlink FIFO
@@ -54,11 +54,11 @@ module system
   logic                     row_re;
   logic [3:0]               row_tile;
   logic [10:0]              row_addr;
-  logic [LANES-1:0]         row_wdata;
+  logic [ROW_W-1:0]         row_wdata;
   logic                     start;
 
   // cluster to hostlink: rows and status
-  logic [LANES-1:0]         row_rdata;
+  logic [ROW_W-1:0]         row_rdata;
   logic                     row_rvalid;
   logic                     busy;
   logic                     done;
@@ -86,7 +86,7 @@ module system
 
   hostlink_reset u_clu_rst (.clk(cluster_clk), .rst_n, .rst_n_sync(clu_rst_n));
 
-  cluster #(.TILES(TILES), .XCHG_DEPTH(XCHG_DEPTH), .LANES(LANES), .PROG_DEPTH(PROG_DEPTH)) u_cluster (
+  cluster #(.TILES(TILES), .XCHG_DEPTH(XCHG_DEPTH), .LANES(ROW_W), .PROG_DEPTH(PROG_DEPTH)) u_cluster (
     .clk(cluster_clk), .rst_n(clu_rst_n),
     .load_we, .load_sel(clu_load_sel), .load_tile, .load_addr, .load_wdata,
     .row_we, .row_re, .row_tile(clu_row_tile), .row_addr, .row_wdata, .row_rdata, .row_rvalid,

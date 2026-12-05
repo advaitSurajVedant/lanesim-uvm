@@ -34,14 +34,13 @@ Everything else is the hostlink's and the cluster's. This part owns only the wir
 | Parameter | Default | Meaning |
 |---|---:|---|
 | `TILES` | 2 | Tiles in the cluster, 1 to 16 |
-| `LANES` | 64 | Must be 64: a result of the hostlink is one row |
 | `PROG_DEPTH` | 1,024 | Instructions per tile |
 | `XCHG_DEPTH` | 1,024 | Entries in the exchange table |
 | `DEPTH` | 16 | Words in each hostlink FIFO |
 | `BUGS` | 0 | One bit per planted wiring bug (`system_pkg`). Only testbenches change it |
 
 The hostlink's `ROW_LAT` is set from the cluster's `cluster_pkg::HOST_RD_LAT` (5), so the two
-cannot disagree.
+cannot disagree. The cluster's `LANES` is set from `hostlink_pkg::ROW_W` (64), for the same reason.
 
 ## Inside
 
@@ -59,6 +58,12 @@ One input, `rst_n`, resets the hostlink and the cluster. The hostlink releases i
 through its own `hostlink_reset`. The cluster gets a third copy, released in step with
 `cluster_clk`, so the cluster never leaves reset between two clock edges (assertion
 `a_reset_on_edge`).
+
+On hardware the two copies on `cluster_clk`, the hostlink's own and the cluster's, can release
+one clock apart. This is harmless. The hostlink issues nothing for `ROW_LAT` + 1 = 6 clocks after
+its reset (the `boot` counter in `hostlink_exec`), and its outputs `load_we`, `row_we`, `row_re`
+and `start` are low in reset. The simulation releases both on the same edge, so this is
+reasoning, not a test result.
 
 After a reset in traffic every queued command and result is gone, a `RUN` stops, and the
 cluster's `error`, `cycles`, table length and first flip-flop rows are 0. The cluster's
@@ -83,12 +88,13 @@ cycle the host sends 12 `WRITE`s, one `RUN` of 1 and 8 `READ`s on `acc2`.
 | Clock speed `host_clk`, same (estimate) | 210.3 to 218.0 MHz | `make fmax`, 2 seeds |
 | Slowest path (`cluster_clk`), seed 1 | 6.70 ns: a bank block RAM output of tile 1 into its read register in `tile_read` | `make fmax` |
 | Cells, 2 tiles | 6,629 LUT4, 4,764 flip-flops, 28 block RAMs (DP16KD), 56 LUT RAMs | `make fmax` (Yosys `synth_ecp5`) |
-| Time per simulated cycle at 149.2 MHz (estimate) | `acc2`: 503 ns with a `RUN` of 1, 362 ns inside a `RUN` of 100. `acc3`: 556 ns and 415 ns | `make perf` x `make fmax` |
+| Time per simulated cycle at 149.2 MHz (estimate) | `acc2`: 503 ns with a `RUN` of 1, 362 ns inside a `RUN` of 100. `acc3`: 556 ns and 415 ns. The cluster driven directly at its own 157.3 MHz: `acc2` 92 clocks = 585 ns, `acc3` 100 clocks = 636 ns | `make perf` x `make fmax`; the direct numbers from `../cluster` |
 | Simulation speed of the testbench | About 11,000 to 16,000 cluster clocks per second | `make regress` logs |
 
 The clock speed comes from nextpnr for a Lattice ECP5-85 (speed grade 8) with no I/O pads, so
 paths to and from the ports are not counted. It is the tool's estimate, not a measurement on a
-board. The `acc3` times use the clock speed of 2 tiles; 3 tiles were not placed and routed.
+board. The `acc3` times use the clock speed of 2 tiles; 3 tiles were not placed and routed. The
+direct times use the lower of the cluster's 2 seeds (`make fmax` in `../cluster`).
 
 The 22 clocks of host I/O on `acc2`: 12 `WRITE`s and 8 `READ`s go out one per clock, and
 `done`, the executor leaving its `RUN` state and `start` take one each. Driven directly, the
@@ -99,7 +105,8 @@ are not yet queued when the run ends. Inside one `RUN` of 100 only 1 clock per c
 
 The system's `cluster_clk` (149 to 151 MHz) is below the cluster alone (157 to 160 MHz, `make
 fmax` in `../cluster`) and the hostlink alone (177 to 190 MHz). The slowest path is inside a
-tile. The hostlink's logic in the same device leaves the tiles' paths routed farther.
+tile. A likely cause, not measured: the hostlink's logic in the same device leaves the tiles'
+paths routed farther.
 
 ## Run it
 
@@ -120,7 +127,7 @@ make help                 # every target
 - **No timing constraints between the clocks.** The synchronizers' paths are not constrained,
   so `make fmax` does not check them. Each clock's speed is for paths inside that clock.
 - **Clock speed is an estimate.** Placed and routed by an open tool, not run on a board.
-- **`LANES` is 64 only.** A hostlink result is one 64-bit row.
+- **64 lanes only.** A hostlink result is one 64-bit row.
 - **Toggle coverage leaves out `cycles[31:14]`.** Reaching bit 31 takes 2^31 simulated cycles,
   about 100 days of simulation (estimate). See [uvm/README.md](uvm/README.md#coverage-model-systemenvsystem_coveragesv).
 
