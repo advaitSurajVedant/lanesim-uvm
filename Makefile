@@ -1,4 +1,6 @@
-# The system's build: the hostlink and the cluster wired together. Run `make help` for the targets.
+# The top level's build: rtl/system.sv (the hostlink and the cluster wired together) and the
+# tests of the parts together in uvm/. Each part's own build is in its folder. Run `make help`
+# for the targets.
 #
 # The UVM testbench runs the tile's accumulator design, split by the compiler over SPLIT tiles
 # (2 or 3) as cluster/Makefile does, through the hostlink on the cluster. One build per split,
@@ -13,7 +15,7 @@ UVM_HOME  ?= $(TOOLS)/uvm-2017-1.0/src
 VERILATOR ?= verilator
 PYTHON    ?= python3
 
-# Use tools installed by ../tools/setup_tools.sh if they are there.
+# Use tools installed by tools/setup_tools.sh if they are there.
 ifneq ($(wildcard $(TOOLS)/oss-cad-suite/bin/verilator),)
   export PATH := $(TOOLS)/oss-cad-suite/bin:$(PATH)
 endif
@@ -31,33 +33,33 @@ SPLIT         ?= 2
 SPLITS        := 2 3
 SPLIT_INSTR_2 := 20
 SPLIT_INSTR_3 := 16
-ACC_DIR       := ../tile/uvm/designs/acc
+ACC_DIR       := tile/uvm/designs/acc
 ACC_SRCS      := $(ACC_DIR)/acc.v $(ACC_DIR)/acc_checked.v
-COMPILER      := $(wildcard ../compiler/*.py ../compiler/lanesim/*.py)
+COMPILER      := $(wildcard compiler/*.py compiler/lanesim/*.py)
 DBUILD        := build/acc$(SPLIT)
 
 .PHONY: split
 split: $(DBUILD)/xchg.hex ## split the accumulator over SPLIT tiles (2 or 3) into build/accSPLIT/
 
 $(DBUILD)/xchg.hex: $(ACC_SRCS) $(COMPILER)
-	$(PYTHON) ../compiler/lsc.py --top acc_checked --out $(DBUILD) --tiles $(SPLIT) \
+	$(PYTHON) compiler/lsc.py --top acc_checked --out $(DBUILD) --tiles $(SPLIT) \
 	  --tile-instr $(SPLIT_INSTR_$(SPLIT)) $(ACC_SRCS)
 
 # ---- UVM: a controller runs the design through the hostlink on the cluster ---------------------
 VLT_QUIET := -Wno-fatal -Wno-lint -Wno-style
 UVM_FLAGS := --binary -j $(JOBS) --assert --timing --timescale 1ns/1ps $(VLT_QUIET) -Wno-SYMRSVDWORD \
   -Wno-ZERODLY -Wno-CONSTRAINTIGN +define+UVM_NO_DPI +define+LANESIM_UVM +incdir+$(UVM_HOME) \
-  +incdir+../hostlink
+  +incdir+hostlink
 
 # The lower parts' own assertions stay bound in: hostlink_sva, cluster_sva, tile_sva (and acc_sva
 # in the reference copies).
-TB_SRCS := $(DBUILD)/ref_lanes.sv ../tile/uvm/tile_if.sv ../tile/uvm/design/ref_lanes_if.sv \
-  ../hostlink/uvm/hostlink_if.sv ../hostlink/uvm/sva/hostlink_sva.sv ../cluster/uvm/sva/cluster_sva.sv \
-  ../tile/uvm/sva/tile_sva.sv ../tile/uvm/sva/acc_sva.sv uvm/sva/system_sva.sv \
-  ../hostlink/uvm/hostlink/hostlink_uvm_pkg.sv uvm/system/system_uvm_pkg.sv \
+TB_SRCS := $(DBUILD)/ref_lanes.sv tile/uvm/tile_if.sv tile/uvm/design/ref_lanes_if.sv \
+  hostlink/uvm/hostlink_if.sv hostlink/uvm/sva/hostlink_sva.sv cluster/uvm/sva/cluster_sva.sv \
+  tile/uvm/sva/tile_sva.sv tile/uvm/sva/acc_sva.sv uvm/sva/system_sva.sv \
+  hostlink/uvm/hostlink/hostlink_uvm_pkg.sv uvm/system/system_uvm_pkg.sv \
   uvm/system/system_tests_pkg.sv uvm/system/tb_system_top.sv
-TB_DEPS := $(shell find uvm ../hostlink/uvm ../tile/uvm/design -name "*.sv") ../cluster/uvm/sva/cluster_sva.sv \
-  ../tile/uvm/sva/tile_sva.sv
+TB_DEPS := $(shell find uvm hostlink/uvm tile/uvm/design -name "*.sv") cluster/uvm/sva/cluster_sva.sv \
+  tile/uvm/sva/tile_sva.sv
 UVM_BIN := $(DBUILD)/uvm/Vtb_system_top
 TESTS   := sys_smoke_test sys_random_test sys_ratio_test sys_slow_host_test sys_run_test \
   sys_reset_test sys_error_test sys_neighbour_test sys_closure_test
@@ -80,7 +82,7 @@ $(UVM_BIN): $(DBUILD)/xchg.hex $(RTL) $(TB_DEPS)
 	$(call uvm_build,$(DBUILD)/uvm,)
 
 sim: $(UVM_BIN) ## run one test: make sim TEST=sys_ratio_test SPLIT=3 SEED=7
-	@$(PYTHON) ../tools/regress.py --bin $(UVM_BIN) --prog $(DBUILD) --logs $(DBUILD)/logs \
+	@$(PYTHON) tools/regress.py --bin $(UVM_BIN) --prog $(DBUILD) --logs $(DBUILD)/logs \
 	  --seed $(SEED) $(TEST)
 
 regress: ## every test on both splits (acc2, acc3)
@@ -90,7 +92,7 @@ regress: ## every test on both splits (acc2, acc3)
 	done
 
 regress-one: $(UVM_BIN)
-	@$(PYTHON) ../tools/regress.py --bin $(UVM_BIN) --prog $(DBUILD) --logs $(DBUILD)/logs \
+	@$(PYTHON) tools/regress.py --bin $(UVM_BIN) --prog $(DBUILD) --logs $(DBUILD)/logs \
 	  --seed $(SEED) $(TESTS)
 
 # ---- Measurements -----------------------------------------------------------------------------
@@ -127,7 +129,7 @@ MUT_DIR := $(DBUILD)/mut_$(MUT_MASK)
 mutant-one: $(DBUILD)/xchg.hex
 	@echo "planted bug mask $(MUT_MASK):"
 	$(call uvm_build,$(MUT_DIR)/uvm,"+define+SYSTEM_BUGS=3'b$(MUT_MASK)")
-	@$(PYTHON) ../tools/regress.py --expect-mismatch --bin $(MUT_DIR)/uvm/Vtb_system_top --prog $(DBUILD) \
+	@$(PYTHON) tools/regress.py --expect-mismatch --bin $(MUT_DIR)/uvm/Vtb_system_top --prog $(DBUILD) \
 	  --logs $(MUT_DIR)/logs --seed $(SEED) $(MUT_TESTS)
 
 # ---- Static checks and place and route -----------------------------------------------------------
@@ -143,7 +145,7 @@ lint: ## Verilator lint of the RTL with 1, 2, 3 and 16 tiles, and with each plan
 	done && echo "lint: clean"
 
 fmax: ## place and route the system with 2 tiles for a Lattice ECP5-85 (nextpnr): both clocks
-	@../tools/fmax.sh system rtl/system.f build/fmax -- -G TILES=2
+	@tools/fmax.sh system rtl/system.f build/fmax -- -G TILES=2
 
 .PHONY: clean
 clean: ## delete build/

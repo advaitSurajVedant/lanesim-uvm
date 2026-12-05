@@ -38,14 +38,14 @@ package system_uvm_pkg;
   `uvm_analysis_imp_decl(_sys_bnd)
   `uvm_analysis_imp_decl(_sys_link)
 
-  `include "../tile/uvm/design/seq/lane_stim.sv"
-  `include "../tile/uvm/design/agent/cycle_item.sv"
-  `include "../tile/uvm/design/agent/cycle_result.sv"
-  `include "../tile/uvm/design/agent/lanes_cfg.sv"
-  `include "../tile/uvm/design/seq/batch_seq.sv"
-  `include "../tile/uvm/design/agent/ref_monitor.sv"
-  `include "../tile/uvm/design/env/lanes_scoreboard.sv"
-  `include "../tile/uvm/design/env/skip_name_check.sv"
+  `include "tile/uvm/design/seq/lane_stim.sv"
+  `include "tile/uvm/design/agent/cycle_item.sv"
+  `include "tile/uvm/design/agent/cycle_result.sv"
+  `include "tile/uvm/design/agent/lanes_cfg.sv"
+  `include "tile/uvm/design/seq/batch_seq.sv"
+  `include "tile/uvm/design/agent/ref_monitor.sv"
+  `include "tile/uvm/design/env/lanes_scoreboard.sv"
+  `include "tile/uvm/design/env/skip_name_check.sv"
 
   `include "uvm/system/agent/system_cfg.sv"
   `include "uvm/system/agent/system_cycle_item.sv"
@@ -63,7 +63,7 @@ package system_uvm_pkg;
 
   typedef system_env lanes_env;
 
-  `include "../tile/uvm/design/tests/lanes_base_test.sv"
+  `include "tile/uvm/design/tests/lanes_base_test.sv"
   `include "uvm/system/seq/system_vseq_base.sv"
 
 endpackage

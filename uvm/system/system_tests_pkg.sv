@@ -11,17 +11,17 @@ package system_tests_pkg;
   import cluster_map_pkg::*;
   import system_uvm_pkg::*;
 
-  `include "../tile/uvm/design/seq/acc_stim.sv"
-  `include "../tile/uvm/design/seq/acc_random_stim.sv"
-  `include "../tile/uvm/design/seq/acc_overflow_stim.sv"
-  `include "../tile/uvm/design/seq/acc_hold_stim.sv"
-  `include "../tile/uvm/design/seq/acc_reset_stim.sv"
-  `include "../tile/uvm/design/seq/acc_count_stim.sv"
-  `include "../tile/uvm/design/seq/acc_walk_stim.sv"
-  `include "../tile/uvm/design/seq/acc_max_stim.sv"
-  `include "../tile/uvm/design/seq/acc_idle_stim.sv"
-  `include "../tile/uvm/design/env/acc_coverage.sv"
-  `include "../tile/uvm/design/tests/acc_base_test.sv"
+  `include "tile/uvm/design/seq/acc_stim.sv"
+  `include "tile/uvm/design/seq/acc_random_stim.sv"
+  `include "tile/uvm/design/seq/acc_overflow_stim.sv"
+  `include "tile/uvm/design/seq/acc_hold_stim.sv"
+  `include "tile/uvm/design/seq/acc_reset_stim.sv"
+  `include "tile/uvm/design/seq/acc_count_stim.sv"
+  `include "tile/uvm/design/seq/acc_walk_stim.sv"
+  `include "tile/uvm/design/seq/acc_max_stim.sv"
+  `include "tile/uvm/design/seq/acc_idle_stim.sv"
+  `include "tile/uvm/design/env/acc_coverage.sv"
+  `include "tile/uvm/design/tests/acc_base_test.sv"
 
   `include "uvm/system/seq/system_ratio_vseq.sv"
   `include "uvm/system/seq/system_slow_host_vseq.sv"
