@@ -11,7 +11,7 @@
 //    |            |                                       |          |<--> cluster     |
 //    v            |  rsp agent <--- rsp, valid/ready -----| hostlink |     agent       |
 //  vseq --> vsqr -|                                       +----------+     (model)     |
-//                 |     monitors ---> hostlink_scoreboard                              |
+//                 |     monitors ---> hostlink_scoreboard, hostlink_coverage           |
 //                 +--------------------------------------------------------------------+
 //
 // The scoreboard's reference of the cluster is written from cluster/README.md and knows nothing
@@ -75,6 +75,7 @@ package hostlink_uvm_pkg;
   `include "uvm/hostlink/agent/hostlink_cluster_monitor.sv"
   `include "uvm/hostlink/agent/hostlink_cluster_agent.sv"
   `include "uvm/hostlink/env/hostlink_scoreboard.sv"
+  `include "uvm/hostlink/env/hostlink_coverage.sv"
   `include "uvm/hostlink/env/hostlink_vsqr.sv"
   `include "uvm/hostlink/env/hostlink_env.sv"
   `include "uvm/hostlink/env/hostlink_skip_name_check.sv"

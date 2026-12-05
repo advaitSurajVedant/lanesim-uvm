@@ -9,6 +9,7 @@
 //   hostlink_reset_test         reset while both FIFOs hold words, 8 times         H5
 //   hostlink_cmds_test          command x previous command, every tile and kind   H6
 //   hostlink_order_test         RUN and READ mixed, slow host                      H7
+//   hostlink_closure_test       all of the above in one simulation                 coverage 100%
 //
 //   Every test checks H4 (pointers in Gray code) through the assertions in sva/hostlink_sva.sv.
 package hostlink_tests_pkg;
@@ -31,5 +32,7 @@ package hostlink_tests_pkg;
   `include "uvm/hostlink/tests/hostlink_cmds_test.sv"
   `include "uvm/hostlink/seq/hostlink_order_vseq.sv"
   `include "uvm/hostlink/tests/hostlink_order_test.sv"
+  `include "uvm/hostlink/seq/hostlink_closure_vseq.sv"
+  `include "uvm/hostlink/tests/hostlink_closure_test.sv"
 
 endpackage

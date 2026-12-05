@@ -30,7 +30,7 @@ UVM_BIN := build/uvm/Vtb_hostlink_top
 TB_SRCS := uvm/hostlink_if.sv uvm/sva/hostlink_sva.sv uvm/hostlink/hostlink_uvm_pkg.sv uvm/hostlink/hostlink_tests_pkg.sv \
   uvm/hostlink/tb_hostlink_top.sv
 TESTS   := hostlink_smoke_test hostlink_traffic_test hostlink_ratio_test hostlink_backpressure_test \
-  hostlink_reset_test hostlink_cmds_test hostlink_order_test
+  hostlink_reset_test hostlink_cmds_test hostlink_order_test hostlink_closure_test
 TEST    ?= hostlink_smoke_test
 
 define uvm_build   # $(1) = output directory, $(2) = extra defines
