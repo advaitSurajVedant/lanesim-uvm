@@ -15,6 +15,8 @@
 //   isa_hazard_test    random, most sources read a result 1..7 slots old   forwarding under load
 //   isa_ff_test        random, many flip-flop writes, 12 runs each         bank flips across runs
 //   isa_host_test      every row written and read back, both banks          the host port and bank rule
+//   isa_port_test      row writes and reads in the clock before start,       the row port's registers at
+//                      in the first clock after done, read after write       the edges of a run
 //   isa_error_test     a LUT that breaks the bank rule; unknown             error flag, stopping at the end
 //                      opcode; a program with no EDGE
 //   isa_closure_test   all of the above in one simulation                  coverage in one place: must
@@ -74,6 +76,8 @@ package isa_tests_pkg;
   `include "uvm/isa/tests/isa_ff_test.sv"
   `include "uvm/isa/seq/isa_host_vseq.sv"
   `include "uvm/isa/tests/isa_host_test.sv"
+  `include "uvm/isa/seq/isa_port_vseq.sv"
+  `include "uvm/isa/tests/isa_port_test.sv"
   `include "uvm/isa/seq/isa_error_vseq.sv"
   `include "uvm/isa/tests/isa_error_test.sv"
   `include "uvm/isa/seq/isa_closure_vseq.sv"

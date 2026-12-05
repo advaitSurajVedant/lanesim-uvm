@@ -75,7 +75,7 @@ ISA_BIN   := build/isa/uvm/Vtb_isa_top
 ISA_SRCS  := $(RTL) uvm/tile_if.sv uvm/sva/tile_sva.sv uvm/isa/isa_gen_pkg.sv uvm/isa/isa_uvm_pkg.sv \
              uvm/isa/isa_tests_pkg.sv uvm/isa/tb_isa_top.sv
 ISA_TESTS := isa_smoke_test isa_bypass_test isa_short_test isa_random_test isa_hazard_test \
-             isa_ff_test isa_host_test isa_error_test isa_closure_test
+             isa_ff_test isa_host_test isa_port_test isa_error_test isa_closure_test
 ISA_TEST  ?= isa_bypass_test
 
 define isa_build   # $(1) = output directory, $(2) = extra defines

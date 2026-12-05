@@ -9,6 +9,7 @@ class host_obs extends uvm_object;
   int unsigned   clocks;             // O_RUN: start to done
   logic          error;              // O_RUN: error flag after the run
   int unsigned   cycles;             // O_RUN: cycle counter after the run
+  port_event_e   port_ev;            // O_PORT_EVENT
 
   function new(string name = "host_obs");
     super.new(name);

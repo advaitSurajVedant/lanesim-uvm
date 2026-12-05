@@ -7,6 +7,8 @@ class host_item extends uvm_sequence_item;
   instr_t        words[$];           // H_PROG: written from address 0
   row_t          fields[$];          // H_WRITE, H_READ
   row_val_t      values[$];          // H_WRITE
+  bit            no_gap  = 1'b0;     // start in the clock right after the previous operation
+  bit            no_wait = 1'b0;     // H_READ: return without waiting for the answers
 
   function new(string name = "host_item");
     super.new(name);
@@ -18,6 +20,7 @@ class host_item extends uvm_sequence_item;
     $cast(r, rhs);
     kind = r.kind; prog_name = r.prog_name; ff_base = r.ff_base;
     words = r.words; fields = r.fields; values = r.values;
+    no_gap = r.no_gap; no_wait = r.no_wait;
   endfunction
 
   function string convert2string();

@@ -12,6 +12,7 @@ class isa_closure_vseq extends isa_vseq_base;
     isa_random_vseq rnd    = isa_random_vseq::type_id::create("random");
     isa_random_vseq haz    = isa_random_vseq::type_id::create("hazard");
     isa_host_vseq   host   = isa_host_vseq::type_id::create("host");
+    isa_port_vseq   port   = isa_port_vseq::type_id::create("port");
     isa_error_vseq  err    = isa_error_vseq::type_id::create("error");
     rnd.n_progs = n_progs;
     haz.n_progs = n_progs;
@@ -23,6 +24,7 @@ class isa_closure_vseq extends isa_vseq_base;
     rnd.start(m_sequencer, this);
     haz.start(m_sequencer, this);
     host.start(m_sequencer, this);
+    port.start(m_sequencer, this);
     err.start(m_sequencer, this);       // last: the error flag is sticky until reset
   endtask
 endclass

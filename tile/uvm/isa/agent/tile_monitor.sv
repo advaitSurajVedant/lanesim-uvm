@@ -22,13 +22,49 @@ class tile_monitor extends uvm_monitor;
     return o;
   endfunction
 
+  function void event_(port_event_e e);
+    host_obs o = make(O_PORT_EVENT);
+    o.port_ev = e;
+    ap.write(o);
+  endfunction
+
   task run_phase(uvm_phase phase);
     row_t        pending[$];               // rows asked for, waiting for row_rvalid
     bit          running = 1'b0;
     int unsigned clocks  = 0;
+    bit          was_wr  = 1'b0, was_rd = 1'b0;   // the row accesses of the clock before
+    row_t        was_wr_row;
     forever begin
+      bit is_wr, is_rd;
       @(posedge t.clk);
-      if (t.rst_n !== 1'b1) continue;
+      if (t.rst_n !== 1'b1) begin
+        was_wr = 1'b0;
+        was_rd = 1'b0;
+        continue;
+      end
+      is_wr = t.row_we === 1'b1 && t.busy !== 1'b1;
+      is_rd = t.row_re === 1'b1 && t.busy !== 1'b1;
+      // The run ended before this clock: report it before an access made in the clock of done.
+      if (running && t.done === 1'b1) begin
+        host_obs o = make(O_RUN);
+        o.clocks = clocks + 1;
+        o.error  = t.error;
+        o.cycles = t.cycles;
+        ap.write(o);
+        running = 1'b0;
+      end
+      if (t.start === 1'b1 && t.busy !== 1'b1) begin
+        if (was_wr) event_(PE_WR_BEFORE_START);
+        if (was_rd) event_(PE_RD_BEFORE_START);
+      end
+      if (t.done === 1'b1) begin
+        if (is_wr) event_(PE_WR_AFTER_DONE);
+        if (is_rd) event_(PE_RD_AFTER_DONE);
+      end
+      if (is_rd && was_wr && t.row_addr == was_wr_row) event_(PE_RD_AFTER_WR);
+      was_wr     = is_wr;
+      was_rd     = is_rd;
+      was_wr_row = t.row_addr;
       if (t.prog_we === 1'b1 && t.busy !== 1'b1) begin
         host_obs o = make(O_PROG_WRITE);
         o.addr = t.prog_addr;
@@ -55,13 +91,6 @@ class tile_monitor extends uvm_monitor;
       if (t.start === 1'b1 && t.busy !== 1'b1) begin
         running = 1'b1;
         clocks  = 0;
-      end else if (running && t.done === 1'b1) begin
-        host_obs o = make(O_RUN);
-        o.clocks = clocks;
-        o.error  = t.error;
-        o.cycles = t.cycles;
-        ap.write(o);
-        running = 1'b0;
       end
     end
   endtask
