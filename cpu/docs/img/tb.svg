@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1044 506" width="1044" height="506" font-family="Helvetica, Arial, sans-serif">
+<defs>
+<marker id="head-data" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#343a40"/></marker>
+<marker id="head-control" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#868e96"/></marker>
+<marker id="head-forward" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d9480f"/></marker>
+<marker id="head-write" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b8a3e"/></marker>
+<marker id="head-host" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1864ab"/></marker>
+</defs>
+<rect width="1044" height="506" fill="#ffffff"/>
+<rect x="36.0" y="102.0" width="154.0" height="68.0" rx="5" fill="#fff9db" stroke="#e67700" stroke-width="1.4"/>
+<text x="113.0" y="127.0" font-size="13" text-anchor="middle" font-weight="bold" fill="#212529">program</text>
+<text x="113.0" y="143.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">C or assembly,</text>
+<text x="113.0" y="157.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">built to a hex file</text>
+<rect x="36.0" y="222.0" width="154.0" height="68.0" rx="5" fill="#e6fcf5" stroke="#087f5b" stroke-width="1.4"/>
+<text x="113.0" y="247.0" font-size="13" text-anchor="middle" font-weight="bold" fill="#212529">virtual sequence</text>
+<text x="113.0" y="263.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">program, knobs,</text>
+<text x="113.0" y="277.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">resets</text>
+<rect x="296.4" y="162.0" width="172.6" height="168.0" rx="5" fill="#ffffff" stroke="#343a40" stroke-width="1.4"/>
+<text x="382.7" y="237.0" font-size="13" text-anchor="middle" font-weight="bold" fill="#212529">cpu</text>
+<text x="382.7" y="253.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">the design</text>
+<text x="382.7" y="267.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">under test</text>
+<rect x="594.0" y="162.0" width="154.0" height="58.0" rx="5" fill="#e6fcf5" stroke="#087f5b" stroke-width="1.4"/>
+<text x="671.0" y="182.0" font-size="13" text-anchor="middle" font-weight="bold" fill="#212529">bus responder</text>
+<text x="671.0" y="198.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">own memory,</text>
+<text x="671.0" y="212.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">0 to N waits</text>
+<rect x="594.0" y="277.0" width="154.0" height="53.0" rx="5" fill="#e6fcf5" stroke="#087f5b" stroke-width="1.4"/>
+<text x="671.0" y="301.5" font-size="13" text-anchor="middle" font-weight="bold" fill="#212529">pin monitor</text>
+<text x="671.0" y="317.5" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">bus, status pins</text>
+<rect x="296.4" y="402.0" width="172.6" height="48.0" rx="5" fill="#e6fcf5" stroke="#087f5b" stroke-width="1.4"/>
+<text x="382.7" y="417.0" font-size="13" text-anchor="middle" font-weight="bold" fill="#212529">core monitor</text>
+<text x="382.7" y="433.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">probe: the core's</text>
+<text x="382.7" y="447.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">memory interface</text>
+<rect x="594.0" y="402.0" width="154.0" height="48.0" rx="5" fill="#fff0f6" stroke="#a61e4d" stroke-width="1.4"/>
+<text x="671.0" y="424.0" font-size="13" text-anchor="middle" font-weight="bold" fill="#212529">memory-map model</text>
+<text x="671.0" y="440.0" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">and scoreboard</text>
+<rect x="854.4" y="402.0" width="154.0" height="48.0" rx="5" fill="#fff0f6" stroke="#a61e4d" stroke-width="1.4"/>
+<text x="931.4" y="431.0" font-size="13" text-anchor="middle" font-weight="bold" fill="#212529">coverage</text>
+<rect x="296.4" y="42.0" width="172.6" height="43.0" rx="5" fill="#fff0f6" stroke="#a61e4d" stroke-width="1.4"/>
+<text x="382.7" y="61.5" font-size="13" text-anchor="middle" font-weight="bold" fill="#212529">cpu_sva</text>
+<text x="382.7" y="77.5" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#343a40">bus rules, pins</text>
+<path d="M190.0,136.0 L243.2,136.0 L243.2,178.8 L296.4,178.8" fill="none" stroke="#2b8a3e" stroke-width="1.6" marker-end="url(#head-write)"/>
+<text x="216.6" y="129.0" font-size="11" text-anchor="middle" font-weight="normal" fill="#2b8a3e" paint-order="stroke" stroke="#fff" stroke-width="4">RAM</text>
+<path d="M190.0,262.8 L296.4,262.8" fill="none" stroke="#343a40" stroke-width="1.6" marker-end="url(#head-data)"/>
+<text x="243.2" y="255.8" font-size="11" text-anchor="middle" font-weight="normal" fill="#343a40" paint-order="stroke" stroke="#fff" stroke-width="4">reset</text>
+<path d="M469.0,195.6 L594.0,195.6" fill="none" stroke="#1864ab" stroke-width="1.6" marker-start="url(#head-host)" marker-end="url(#head-host)"/>
+<path d="M469.0,304.8 L594.0,304.8" fill="none" stroke="#343a40" stroke-width="1.6" marker-end="url(#head-data)"/>
+<path d="M382.7,330.0 L382.7,402.0" fill="none" stroke="#343a40" stroke-width="1.6" marker-end="url(#head-data)"/>
+<path d="M469.0,426.0 L594.0,426.0" fill="none" stroke="#343a40" stroke-width="1.6" marker-end="url(#head-data)"/>
+<path d="M671.0,330.0 L671.0,402.0" fill="none" stroke="#343a40" stroke-width="1.6" marker-end="url(#head-data)"/>
+<path d="M748.0,426.0 L854.4,426.0" fill="none" stroke="#343a40" stroke-width="1.6" marker-end="url(#head-data)"/>
+<path d="M382.7,85.0 L382.7,162.0" fill="none" stroke="#868e96" stroke-width="1.6" stroke-dasharray="2 3" marker-end="url(#head-control)"/>
+<text x="389.7" y="127.5" font-size="11" text-anchor="start" font-weight="normal" fill="#868e96" paint-order="stroke" stroke="#fff" stroke-width="4">bound in</text>
+<rect x="26" y="482.0" width="14" height="12" rx="2" fill="#fff9db" stroke="#e67700"/>
+<text x="46.0" y="492.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">file</text>
+<rect x="86.8" y="482.0" width="14" height="12" rx="2" fill="#e6fcf5" stroke="#087f5b"/>
+<text x="106.8" y="492.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">testbench</text>
+<rect x="176.10000000000002" y="482.0" width="14" height="12" rx="2" fill="#ffffff" stroke="#343a40"/>
+<text x="196.1" y="492.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">logic (RTL)</text>
+<rect x="276.8" y="482.0" width="14" height="12" rx="2" fill="#fff0f6" stroke="#a61e4d"/>
+<text x="296.8" y="492.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">check</text>
+<path d="M343.3,488.0 L365.3,488.0" stroke="#2b8a3e" stroke-width="1.6" marker-end="url(#head-write)"/>
+<text x="371.3" y="492.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">write</text>
+<path d="M417.8,488.0 L439.8,488.0" stroke="#343a40" stroke-width="1.6" marker-end="url(#head-data)"/>
+<text x="445.8" y="492.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">data</text>
+<path d="M486.6,488.0 L508.6,488.0" stroke="#1864ab" stroke-width="1.6" marker-end="url(#head-host)"/>
+<text x="514.6" y="492.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">host port</text>
+<path d="M583.9000000000001,488.0 L605.9000000000001,488.0" stroke="#868e96" stroke-width="1.6" stroke-dasharray="2 3" marker-end="url(#head-control)"/>
+<text x="611.9" y="492.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">control</text>
+</svg>

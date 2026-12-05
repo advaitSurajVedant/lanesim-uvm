@@ -1,0 +1,115 @@
+# The cpu's UVM environment (uvm/cpu). Drawn by tools/draw.py.
+grid = [186, 100]
+pad  = [16, 16]
+
+[[block]]
+id    = "prog"
+at    = [0, 0.7]
+kind  = "file"
+title = "program"
+text  = ["C or assembly,", "built to a hex file"]
+
+[[block]]
+id    = "vseq"
+at    = [0, 1.9]
+kind  = "testbench"
+title = "virtual sequence"
+text  = ["program, knobs,", "resets"]
+
+[[block]]
+id    = "dut"
+at    = [1.4, 1.3]
+size  = [1.1, 2.0]
+kind  = "logic"
+title = "cpu"
+text  = ["the design", "under test"]
+
+[[block]]
+id    = "resp"
+at    = [3.0, 1.3]
+size  = [1, 0.9]
+kind  = "testbench"
+title = "bus responder"
+text  = ["own memory,", "0 to N waits"]
+
+[[block]]
+id    = "pmon"
+at    = [3.0, 2.45]
+size  = [1, 0.85]
+kind  = "testbench"
+title = "pin monitor"
+text  = ["bus, status pins"]
+
+[[block]]
+id    = "cmon"
+at    = [1.4, 3.7]
+size  = [1.1, 0.8]
+kind  = "testbench"
+title = "core monitor"
+text  = ["probe: the core's", "memory interface"]
+
+[[block]]
+id    = "sb"
+at    = [3.0, 3.7]
+size  = [1, 0.8]
+kind  = "check"
+title = "memory-map model"
+text  = ["and scoreboard"]
+
+[[block]]
+id    = "cov"
+at    = [4.4, 3.7]
+size  = [1, 0.8]
+kind  = "check"
+title = "coverage"
+
+[[block]]
+id    = "sva"
+at    = [1.4, 0.1]
+size  = [1.1, 0.75]
+kind  = "check"
+title = "cpu_sva"
+text  = ["bus rules, pins"]
+
+[[arrow]]
+from  = "prog"
+to    = "dut.w@0.1"
+kind  = "write"
+label = "RAM"
+
+[[arrow]]
+from  = "vseq"
+to    = "dut.w@0.6"
+label = "reset"
+
+[[arrow]]
+from  = "dut.e@0.2"
+to    = "resp"
+kind  = "host"
+both  = true
+
+[[arrow]]
+from  = "dut.e@0.85"
+to    = "pmon"
+
+[[arrow]]
+from  = "dut.s"
+to    = "cmon"
+
+[[arrow]]
+from  = "cmon"
+to    = "sb"
+
+[[arrow]]
+from  = "pmon"
+to    = "sb"
+
+[[arrow]]
+from  = "sb"
+to    = "cov"
+
+[[arrow]]
+from  = "sva.s"
+to    = "dut.n"
+kind  = "control"
+label = "bound in"
