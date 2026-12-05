@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1480 734" width="1480" height="734" font-family="Helvetica, Arial, sans-serif" font-size="12">
-<title>tile: 10 stages, 4 memory banks, forwarding in RD2, OP and EX</title>
+<title>tile: 10 stages, 4 memory banks, forwarding of distances MIN_DIST to 5</title>
 <defs>
 <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker>
 <marker id="arrO" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d9480f"/></marker>
@@ -182,10 +182,10 @@
 <path d="M1189,470 L1189,416" stroke="#d9480f" stroke-width="2" fill="none" marker-end="url(#arrO)"/>
 <path d="M1065,470 L1065,414" stroke="#d9480f" stroke-width="2" fill="none" marker-end="url(#arrO)"/>
 <path d="M919,470 L919,424" stroke="#d9480f" stroke-width="2" fill="none" marker-end="url(#arrO)"/>
-<text x="1094" y="486" text-anchor="middle" font-size="11" fill="#d9480f">forwarding: wb_y to EX, OP and RD2; wb1_y, wb2_y to RD2</text>
+<text x="1094" y="486" text-anchor="middle" font-size="11" fill="#d9480f">forwarding of d = MIN_DIST to 5. Default MIN_DIST = 4: wb1_y, wb2_y to RD2. MIN_DIST = 1 adds wb_y to RD2, OP and EX</text>
 <path d="M1418,300 L1418,520 L750,520 L750,430" stroke="#2b8a3e" stroke-width="2" fill="none" marker-end="url(#arrG)"/>
 <text x="1064" y="514" text-anchor="middle" font-size="11" fill="#2b8a3e">write y into bank dst[2:1] (one write port per bank)</text>
-<text x="30" y="634" font-size="12" fill="#343a40">Every forwarding mux has a registered select: the row compares (source vs WB, WB+1, WB+2) are made one stage earlier, in RD1, RD2 and OP.</text>
+<text x="30" y="634" font-size="12" fill="#343a40">Every forwarding mux has a registered select: the row compares are made one stage earlier, in RD1, RD2 and OP. Below MIN_DIST a compare that hits sets error.</text>
 <text x="30" y="654" font-size="12" fill="#343a40">State memory: 4 memory banks x 256 rows x 64 lanes = 64 Kbit. Rows 0-7 are a 0 and a 1 for each bank.</text>
 <text x="30" y="674" font-size="12" fill="#343a40">Host port (not drawn): while idle, every bank reads the host row and the answer is picked by bank, 2 clocks after row_re; writes go to the row's bank.</text>
 </g>

@@ -4,7 +4,8 @@
     python3 tile/docs/img/pipeline.py        (tools/draw.py --all runs it too)
 
 Ten stage columns separated by register bars; RAMs straddle the bar in front of the stage that
-holds their output. Orange: forwarding from WB and the two results behind it. Green: the write of
+holds their output. Orange: forwarding from WB and the two results behind it, for the distances
+MIN_DIST to 5 (the default keeps 4 and 5; MIN_DIST = 1 has every path drawn). Green: the write of
 WB's result into its memory bank. The structure follows tile/rtl/; the colors are the ones every
 diagram uses (tools/draw.py). tools/draw.py cannot draw stage columns, so this figure has its own
 script.
@@ -49,7 +50,7 @@ def draw(out):
     W, H = x(len(STAGES)) + 30, 700
     s = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H + SHIFT}" width="{W}" '
          f'height="{H + SHIFT}" font-family="{FONT}" font-size="12">',
-         '<title>tile: 10 stages, 4 memory banks, forwarding in RD2, OP and EX</title>',
+         '<title>tile: 10 stages, 4 memory banks, forwarding of distances MIN_DIST to 5</title>',
          '<defs>']
     for mid, col in (('arr', '#333'), ('arrO', ORANGE), ('arrG', GREEN)):
         s.append(f'<marker id="{mid}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" '
@@ -157,7 +158,8 @@ def draw(out):
                     (x(6) + 37, 92 + 3 * 88 + 66)):
         arrow(s, [(xx, yb), (xx, top + 2)], color=ORANGE, marker='arrO', width=2)
     s.append(f'<text x="{x(7) + 70}" y="{yb + 16}" text-anchor="middle" font-size="11" fill="{ORANGE}">'
-             'forwarding: wb_y to EX, OP and RD2; wb1_y, wb2_y to RD2</text>')
+             'forwarding of d = MIN_DIST to 5. Default MIN_DIST = 4: wb1_y, wb2_y to RD2. '
+             'MIN_DIST = 1 adds wb_y to RD2, OP and EX</text>')
     # write path (green) to the banks
     yw = 520
     arrow(s, [(x(9) + 110, 300), (x(9) + 110, yw), (x(5) + 10, yw), (x(5) + 10, 92 + 3 * 88 + 74)],
@@ -166,8 +168,8 @@ def draw(out):
              'write y into bank dst[2:1] (one write port per bank)</text>')
     # compares note
     s.append(f'<text x="{X0}" y="{H - 66}" font-size="12" fill="#343a40">Every forwarding mux has a '
-             'registered select: the row compares (source vs WB, WB+1, WB+2) are made one stage '
-             'earlier, in RD1, RD2 and OP.</text>')
+             'registered select: the row compares are made one stage earlier, in RD1, RD2 and OP. '
+             'Below MIN_DIST a compare that hits sets error.</text>')
     s.append(f'<text x="{X0}" y="{H - 46}" font-size="12" fill="#343a40">State memory: 4 memory '
              'banks x 256 rows x 64 lanes = 64 Kbit. Rows 0-7 are a 0 and a 1 for each bank.</text>')
     s.append(f'<text x="{X0}" y="{H - 26}" font-size="12" fill="#343a40">Host port (not drawn): '

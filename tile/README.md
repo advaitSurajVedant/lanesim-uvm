@@ -32,9 +32,9 @@ it writes the input rows, pulses `start`, waits for `done` and reads the output 
 |---|---:|---|
 | `LANES` | 64 | Bits per row, which is tests per run |
 | `PROG_DEPTH` | 1,024 | Instructions in program memory |
-| `FWD` | `5'b11111` | One bit per forwarding path. Only testbenches change it, to plant bugs |
+| `MIN_DIST` | 4 | Slots from a `LUT` that writes a row to the first `LUT` that may read it, 1 to 6. See [Read-after-write distance](#read-after-write-distance). Another value fails elaboration |
 | `TT_COPIES` | 4 | Copies of the truth-table register, to keep its fanout low |
-| `BUGS` | 0 | One bit per planted bug in the row port. Only testbenches change it |
+| `BUGS` | 0 | One bit per planted bug: the row port, the forwarding of results 4 and 5 slots old, the read-after-write check (`tile_pkg`). Only testbenches change it |
 
 ## Rows and lanes
 
@@ -106,12 +106,22 @@ be read in the same clock with one read port each.
 
 Both rows of a flip-flop pair differ only in `addr[0]`, so they are in the same memory bank.
 
+## Read-after-write distance
+
+| Rule | |
+|---|---|
+| A `LUT` that reads a row | Must issue at least `MIN_DIST` slots after the `LUT` that writes it in the same run. Default 4 |
+| A slot | One instruction of the run: `LUT`, `NOP`, `EDGE` or an unknown opcode |
+| Rows compared | Physical rows, after the `bank` bit. The current and next rows of a flip-flop are different rows |
+| Who keeps it | The compiler (`--latency`, default 4). The tile checks it, see [Errors](#errors) |
+
 ## Errors
 
 | The program | The tile |
 |---|---|
 | Has an unknown opcode | Runs it as `NOP` and sets `error` |
 | Has a `LUT` with a source outside its memory bank | Sets `error`. That LUT's result is undefined |
+| Has a `LUT` that reads a row fewer than `MIN_DIST` slots after the `LUT` that writes it | Sets `error`. That LUT's result is undefined |
 | Reaches the last word of program memory without `EDGE` | Ends the run, pulses `done` and sets `error`. `bank` and `cycles` do not change |
 
 ## Timing
@@ -145,9 +155,12 @@ its own, and so does the RAM's output register, so the longest path between two 
 | [`tile`](rtl/tile.sv) | | Connects the modules. No logic of its own |
 
 **Hazards.** A result reaches the state memory 9 clocks after its instruction issues, so an
-instruction 1 to 5 slots behind the writer would read the old row. The tile forwards the result
-to it instead: in RD2 when it is 3 to 5 slots behind, in OP for 2, in EX for 1. The youngest
-write wins. A program needs no padding and no special order.
+instruction 1 to 5 slots behind the writer would read the old row. For a distance from
+`MIN_DIST` to 5 the tile forwards the result: in RD2 for 3 to 5, in OP for 2, in EX for 1. The
+youngest write wins. With the default, 4, only the two paths into RD2 exist. A distance below
+`MIN_DIST` has no path: the same row compare (writer valid and writing, destination equals
+source) is registered, ORed behind the reader and sets `error` when the reader is in WB. Only a
+`LUT` counts as a reader. The program must keep the rule; the compiler does.
 
 **Row port.** Stage P registers `row_we`, `row_re`, `row_addr` and `row_wdata`, with no logic in
 front. Stage T registers the row's compare with `cfg_ff_base` (from the same tables as DEC1), the
@@ -160,12 +173,13 @@ a clock.
 
 | | Value | From |
 |---|---:|---|
-| LUTs | 2,109 | `make synth` (Yosys `synth_xilinx`, AMD 7 series) |
-| Flip-flops | 1,712 | `make synth` |
+| LUTs | 1,378 | `make synth` (Yosys `synth_xilinx`, AMD 7 series), 2026-12-05 |
+| Flip-flops | 1,715 | `make synth`, 2026-12-05 |
 | Block RAM | 4 RAMB36 + 5 RAMB18 | `make synth` |
-| Longest path between registers | 6 gates | `make depth` (unit delay per gate, not timing) |
-| Clock speed, placed and routed (estimate) | 165 to 167 MHz | `make fmax`, 2026-12-05, 2 seeds |
-| Slowest path | program memory output, one LUT, a flip-flop in IF2: 6.06 ns | `make fmax` |
+| Longest path between registers | 6 gates | `make depth` (unit delay per gate, not timing), 2026-12-05 |
+| Clock speed, placed and routed (estimate) | 164 to 165 MHz | `make fmax`, 2026-12-05, 2 seeds |
+| Slowest path | program memory output, one LUT, a flip-flop in IF2: 6.09 ns | `make fmax` |
+| ECP5 cells | 3,028 LUT4, 2,189 flip-flops, 13 block RAMs (DP16KD) | `make fmax` |
 | Clocks per simulated cycle, test design | 48 running + 26 host I/O = 74 | `make perf`, 2026-12-05 |
 
 The clock speed comes from nextpnr for a Lattice ECP5-85 (speed grade 8) with no I/O pads, so paths to and from the ports are not counted. It is the tool's estimate, not a measurement on a board.
@@ -180,6 +194,7 @@ make regress              # UVM: the test design on the tile against its own RTL
 make synth                # LUTs, flip-flops, block RAM
 make depth                # gates on the longest path into every register
 make fmax                 # clock speed on a Lattice ECP5-85 (place and route)
+make fwd-sweep            # MIN_DIST 1 to 6: LUTs, flip-flops, clock speed, program lengths
 make help                 # every target
 ```
 
@@ -194,6 +209,27 @@ make help                 # every target
 | Decision | Choice | Why |
 |---|---|---|
 | Registers on the row port | Two stages, P and T. A row read takes 4 clocks | Cost: 2 clocks per simulated cycle (72 to 74 on the test design, `make perf`) and 158 flip-flops (1,554 to 1,712, `make synth`). Benefit: the cluster of 2 tiles goes from 83 MHz to 148 to 157 MHz (`make fmax`, 2026-12-05) |
+| Forwarding | `MIN_DIST` = 4: forward results 4 and 5 slots old; a closer read sets `error` | The smallest tile that added no NOP to any test design: 2,110 to 1,378 LUTs (-35%) for 3 more flip-flops, and the same clock speed within seed noise. Table below |
+
+`make fwd-sweep`, 2026-12-05. LUTs and flip-flops from `tools/synth.sh`, clock speed from
+`tools/fmax.sh` (ECP5-85, 2 seeds, an estimate), program length from the compiler at
+`--latency` = `MIN_DIST`, with the NOPs it added.
+
+| `MIN_DIST` | Forwarding kept | LUTs | Flip-flops | Clock speed, MHz | `acc` | `acc_checked` | `acc_bug` | `mac12` |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 1 to 5 | 2,110 | 1,712 | 165.4, 167.6 | 12 (+0) | 38 (+0) | 39 (+0) | 464 (+0) |
+| 2 | 2 to 5 | 1,885 | 1,713 | 170.1, 165.4 | 12 (+0) | 38 (+0) | 39 (+0) | 464 (+0) |
+| 3 | 3 to 5 | 1,638 | 1,714 | 169.7, 165.3 | 12 (+0) | 38 (+0) | 39 (+0) | 464 (+0) |
+| 4 | 4 to 5 | 1,378 | 1,715 | 164.2, 165.3 | 12 (+0) | 38 (+0) | 39 (+0) | 464 (+0) |
+| 5 | 5 | 1,380 | 1,715 | 165.2, 162.0 | 14 (+2) | 38 (+0) | 39 (+0) | 464 (+0) |
+| 6 | none | 1,131 | 1,587 | 163.2, 163.1 | 16 (+4) | 38 (+0) | 39 (+0) | 464 (+0) |
+
+- The flip-flops a removed path saves go to the check, which keeps the source rows of RD2 and OP
+  for its compares. Only `MIN_DIST` = 6 has no compare there.
+- Worst case, an estimate: a design that is a single chain of LUTs with nothing to interleave
+  needs up to `MIN_DIST` slots per LUT, so `MIN_DIST` times its length at `MIN_DIST` = 1.
+- LUTs saved do not add tiles on an ECP5-85. A tile uses 13 of its 208 block RAMs (`make fmax`
+  cell counts), so 16 tiles fit by block RAM. By logic, 3,028 of 83,640 LUT4 cells, 27 would fit.
 
 ## How it got here
 
