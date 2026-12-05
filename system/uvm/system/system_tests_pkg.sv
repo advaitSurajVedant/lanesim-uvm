@@ -23,7 +23,21 @@ package system_tests_pkg;
   `include "../tile/uvm/design/env/acc_coverage.sv"
   `include "../tile/uvm/design/tests/acc_base_test.sv"
 
+  `include "uvm/system/seq/system_ratio_vseq.sv"
+  `include "uvm/system/seq/system_slow_host_vseq.sv"
+  `include "uvm/system/seq/system_run_vseq.sv"
+  `include "uvm/system/seq/system_reset_vseq.sv"
+  `include "uvm/system/seq/system_error_vseq.sv"
+  `include "uvm/system/seq/system_neighbour_vseq.sv"
+
   `include "uvm/system/tests/system_base_test.sv"
   `include "uvm/system/tests/sys_smoke_test.sv"
+  `include "uvm/system/tests/sys_random_test.sv"
+  `include "uvm/system/tests/sys_ratio_test.sv"
+  `include "uvm/system/tests/sys_slow_host_test.sv"
+  `include "uvm/system/tests/sys_run_test.sv"
+  `include "uvm/system/tests/sys_reset_test.sv"
+  `include "uvm/system/tests/sys_error_test.sv"
+  `include "uvm/system/tests/sys_neighbour_test.sv"
 
 endpackage

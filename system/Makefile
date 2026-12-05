@@ -53,13 +53,14 @@ UVM_FLAGS := --binary -j $(JOBS) --assert --timing --timescale 1ns/1ps $(VLT_QUI
 # in the reference copies).
 TB_SRCS := $(DBUILD)/ref_lanes.sv ../tile/uvm/tile_if.sv ../tile/uvm/design/ref_lanes_if.sv \
   ../hostlink/uvm/hostlink_if.sv ../hostlink/uvm/sva/hostlink_sva.sv ../cluster/uvm/sva/cluster_sva.sv \
-  ../tile/uvm/sva/tile_sva.sv ../tile/uvm/sva/acc_sva.sv \
+  ../tile/uvm/sva/tile_sva.sv ../tile/uvm/sva/acc_sva.sv uvm/sva/system_sva.sv \
   ../hostlink/uvm/hostlink/hostlink_uvm_pkg.sv uvm/system/system_uvm_pkg.sv \
   uvm/system/system_tests_pkg.sv uvm/system/tb_system_top.sv
 TB_DEPS := $(shell find uvm ../hostlink/uvm ../tile/uvm/design -name "*.sv") ../cluster/uvm/sva/cluster_sva.sv \
   ../tile/uvm/sva/tile_sva.sv
 UVM_BIN := $(DBUILD)/uvm/Vtb_system_top
-TESTS   := sys_smoke_test
+TESTS   := sys_smoke_test sys_random_test sys_ratio_test sys_slow_host_test sys_run_test \
+  sys_reset_test sys_error_test sys_neighbour_test
 TEST    ?= sys_smoke_test
 
 define uvm_build   # $(1) = output directory, $(2) = extra defines
