@@ -70,5 +70,5 @@ random inputs) must find no mismatch. Every split gets the three the command lin
 | `design_map_pkg.sv` and `ref_lanes.sv` are correct SystemVerilog | The tile's design-level UVM testbench compiles and uses them |
 | The program runs correctly on the real tile | The tile's design-level UVM tests |
 | `docgen.py` (figures for design reviews) | Not checked |
-| `cluster_map_pkg.sv`, `xchg.hex` and the split programs run correctly on the cluster RTL | The cluster's design-level UVM tests ([`../../cluster/uvm/README.md`](../../cluster/uvm/README.md)) |
+| `cluster_map_pkg.sv`, `xchg.hex` and the split programs run correctly on the cluster and its tiles | The design-level UVM tests of tiles + cluster at the top level ([`../../uvm/README.md`](../../uvm/README.md)) |
 | With `--tiles 1` every output file is byte-identical to the compiler without the split | A diff of two builds, recorded under Status |

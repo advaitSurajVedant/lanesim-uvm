@@ -1,13 +1,6 @@
 ../../tile/rtl/tile_pkg.sv
 cluster_pkg.sv
 ../../tile/rtl/tile_sdp_ram.sv
-../../tile/rtl/tile_ctrl.sv
-../../tile/rtl/tile_fetch.sv
-../../tile/rtl/tile_decode.sv
-../../tile/rtl/tile_state.sv
-../../tile/rtl/tile_read.sv
-../../tile/rtl/tile_execute.sv
-../../tile/rtl/tile.sv
 cluster_ctrl.sv
 cluster_exchange.sv
 cluster.sv

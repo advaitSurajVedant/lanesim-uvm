@@ -1,5 +1,5 @@
-// tb_system_top: the system (the hostlink and the real cluster) running a split design, 64
-// reference copies of the design, and the UVM test that drives both.
+// tb_system_top: the system (the hostlink and system_cluster, the cluster with its real tiles)
+// running a split design, 64 reference copies of the design, and the UVM test that drives both.
 //
 //   make sim TEST=sys_ratio_test SEED=3           make regress
 //
@@ -12,10 +12,10 @@
 // the hostlink and the cluster, as the cluster's ports see it, for the monitors. Its probes are
 // the hostlink's FIFO levels and barrier waits, for coverage only.
 //
-// Build with +define+SYSTEM_BUGS=3'b001 (any mask of system_pkg's BUG_* bits) to plant wiring
+// Build with +define+SYSTEM_BUGS=5'b00001 (any mask of system_pkg's BUG_* bits) to plant wiring
 // bugs (`make mutants`): the tests must then fail.
 `ifndef SYSTEM_BUGS
-  `define SYSTEM_BUGS 3'b000
+  `define SYSTEM_BUGS 5'b00000
 `endif
 
 module tb_system_top;

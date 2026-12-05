@@ -1,5 +1,5 @@
-// system: the hostlink and the cluster wired together. A host on its own clock queues commands
-// and collects results; the cluster runs the compiled design on its tiles.
+// system: the hostlink and system_cluster (the cluster and its tiles) wired together. A host on
+// its own clock queues commands and collects results; the tiles run the compiled design.
 //
 // rtl/README.md is the specification. This file only connects the blocks; each module's
 // header, and the README of its part, says what it does.
@@ -10,10 +10,11 @@
 //                                               load port, row port and start
 //   u_clu_rst    hostlink_reset  cluster        rst_n, released in step with cluster_clk, for
 //                                               the cluster
-//   u_cluster    cluster         cluster        TILES tiles and the exchange
+//   u_cluster    system_cluster  cluster        TILES tiles and the cluster
 //
 // The signals between u_link and u_cluster carry the cluster's port names. Three of them pass
-// through a planted bug (BUGS, system_pkg); with BUGS = 0 each is a plain wire:
+// through a planted bug (BUGS, system_pkg); with BUGS = 0 each is a plain wire. BUGS goes down to
+// system_cluster too, which has the bugs between the cluster and the tiles:
 //   clu_row_tile  row_tile as the cluster gets it
 //   clu_load_sel  load_sel as the cluster gets it
 //   link_done     done as the hostlink gets it
@@ -86,7 +87,8 @@ module system
 
   hostlink_reset u_clu_rst (.clk(cluster_clk), .rst_n, .rst_n_sync(clu_rst_n));
 
-  cluster #(.TILES(TILES), .XCHG_DEPTH(XCHG_DEPTH), .LANES(ROW_W), .PROG_DEPTH(PROG_DEPTH)) u_cluster (
+  system_cluster #(.TILES(TILES), .XCHG_DEPTH(XCHG_DEPTH), .LANES(ROW_W), .PROG_DEPTH(PROG_DEPTH),
+                   .BUGS(BUGS)) u_cluster (
     .clk(cluster_clk), .rst_n(clu_rst_n),
     .load_we, .load_sel(clu_load_sel), .load_tile, .load_addr, .load_wdata,
     .row_we, .row_re, .row_tile(clu_row_tile), .row_addr, .row_wdata, .row_rdata, .row_rvalid,

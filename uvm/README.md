@@ -3,11 +3,67 @@
 **What the system must do, which test shows it, and what decides pass or fail.** All testing is
 UVM. The specification is [../rtl/README.md](../rtl/README.md).
 
-This folder is the top level's tests: the parts together, on [`rtl/system.sv`](../rtl/system.sv).
-Each part's own tests are in its folder (`tile/uvm/`, `cluster/uvm/`, `hostlink/uvm/`) and test
-only that part.
+This folder is the top level's tests: the parts together. Each part's own tests are in its
+folder (`tile/uvm/`, `cluster/uvm/`, `hostlink/uvm/`) and test only that part.
 
-## How correctness is decided
+| Level | DUT | Folder | Tests | `make` |
+|---|---|---|---|---|
+| Tiles + cluster, row level | [`system_cluster`](../rtl/system_cluster.sv), 3 tiles | `system_cluster/` | The cluster's 9 row-level tests, C1 to C8, C10, C11 ([cluster/uvm/README.md](../cluster/uvm/README.md)) | `rows-regress` |
+| Tiles + cluster, design level | `system_cluster`, `acc2` and `acc3` | `system_cluster/design/` | 5 design-level tests, C9 below | `design-regress` |
+| System | [`system`](../rtl/system.sv): the hostlink and `system_cluster` | `system/` | 9 sys tests, S1 to S10 below | `sys-regress` |
+
+`make regress` runs the three in this order.
+
+**Block-to-top reuse.** The row level compiles the cluster's own environment
+(`cluster/uvm/rows/`) unchanged. Only the top module is new:
+`system_cluster/tb_system_cluster_rows_top.sv` puts `system_cluster` where the cluster's test
+has the cluster alone, and switches the tile responder off (`cluster_agent_cfg.tile_responder`
+= 0), so the real tiles answer. Every test, sequence, check and covergroup is the cluster's.
+
+## Tiles + cluster, design level (`system_cluster/design/`)
+
+The tile's design-level environment with `system_cluster` in the tile's place. These tile classes
+are compiled in unchanged from `tile/uvm/design/`: `lane_stim`, `cycle_item`, `cycle_result`,
+`lanes_cfg`, `batch_seq`, `ref_monitor`, `lanes_scoreboard`, `skip_name_check`,
+`lanes_base_test`, and every `acc` stimulus, coverage class and test.
+
+| Component | File | Job |
+|---|---|---|
+| `design_driver` | `design/agent/design_driver.sv` | Loads every `tile<k>/prog.hex`, the first flip-flop rows, `xchg.hex` and the starting rows on the cluster's host side. Each cycle: writes the input rows of every tile that reads them, runs, reads the outputs. Counts clocks |
+| `design_monitor` | `design/agent/design_monitor.sv` | Passive. Collects the output rows, `HOST_RD_LAT` clocks after each read |
+| `design_env` | `design/env/design_env.sv` | Driver, monitor, the tile's `ref_monitor` and `lanes_scoreboard`. Named `lanes_env` by a typedef, so the tile's base test builds it |
+
+The map comes from the compiler's `cluster_map_pkg.sv`, which also exports its names as
+`design_map_pkg` for the tile's `ref_lanes_if` and `ref_lanes.sv`.
+
+| Split | Tiles x instructions | Programs | Exchange |
+|---|---|---|---|
+| `acc2` | 2 x 20 | 19, 20 instructions | 15 entries, 1 stall |
+| `acc3` | 3 x 16 | 16, 14, 9 instructions | 26 entries, 2 stalls |
+
+On one tile `acc` takes 38 instructions, so neither split fits on fewer tiles.
+
+| # | Tiles and cluster together must | Test | Coverage | Checked by |
+|---|---|---|---|---|
+| C9 | Run a split design exactly as its RTL | `acc_smoke_test`, `acc_random_test`, `acc_mixed_test`, `acc_corner_test`, `acc_reset_test`, on `acc2` and `acc3` | The design's own coverage (`acc_coverage`) | Scoreboard against the 64 RTL copies, `acc_sva`, `system_cluster_sva` |
+
+Results of 2026-12-05, seed 1 (`make design-regress`). Every test: 64/64 lanes, 0 mismatches,
+0 assertion errors.
+
+| Test | Cycles | `acc2`: clocks per cycle | `acc3`: clocks per cycle |
+|---|---:|---|---|
+| `acc_smoke_test` | 40 | 53 + 39 | 61 + 39 |
+| `acc_random_test` | 500 | 53 + 39 | 61 + 39 |
+| `acc_mixed_test` | 300 | 53 + 39 | 61 + 39 |
+| `acc_corner_test` | 200 | 53 + 39 | 61 + 39 |
+| `acc_reset_test` | 300 | 53 + 39 | 61 + 39 |
+
+## System (`system/`)
+
+The rest of this page is the system level: a controller runs the design through the hostlink on
+`system_cluster`.
+
+### How correctness is decided
 
 | Level | What runs | Compared with | Why that is trusted |
 |---|---|---|---|
@@ -23,14 +79,14 @@ only that part.
 | Command agent, result agent | [hostlink](../hostlink/uvm/README.md) | Drive `cmd` and `rsp_ready` on the host clock, with gaps and stalls by knob. Unchanged |
 | Cluster monitor (`hostlink_cluster_monitor`) | hostlink | On the boundary: `READ`s in flight, return buffer level and barrier waits (probes), and `row_rvalid` exactly 5 clocks after `row_re`. One change, see [Status](#status) |
 | Boundary monitor (`system_boundary_monitor`) | New | Every bit of the boundary on every cluster clock, and each reset with what was in progress |
-| Lane stimulus, `batch_seq`, `cycle_item`, `ref_monitor`, `lanes_scoreboard`, `acc_*_stim`, `acc_base_test` | [tile](../tile/uvm/README.md) | As in the cluster's design-level testbench. Compiled unchanged |
+| Lane stimulus, `batch_seq`, `cycle_item`, `ref_monitor`, `lanes_scoreboard`, `acc_*_stim`, `acc_base_test` | [tile](../tile/uvm/README.md) | As at the design level above. Compiled unchanged |
 | `cluster_map_pkg`, `ref_lanes` | [compiler](../compiler/README.md) | Tiles, rows, inputs and outputs of the split design |
 | Scoreboard (`system_scoreboard`) | Extends the tile's | The tile's row compare, plus the link checks. `mismatches` counts both |
 | Coverage (`system_coverage`), perf (`system_perf`) | New | From what the monitors saw |
 
 **Why a driver, not a layered sequence.** The design-level sequences (`batch_seq` and the lane
-stimulus) run unchanged on a sequencer of `cycle_item`, as on the tile and the cluster. The
-controller takes the place of the cluster's design driver one for one. A CPU keeps state between
+stimulus) run unchanged on a sequencer of `cycle_item`, as on the tile and at the design level
+above. The controller takes the place of `design_driver` one for one. A CPU keeps state between
 commands: what it loaded, which result is which. A driver holds that state for the whole test.
 Results come back in command order, so the controller does not wait for them. It queues one
 expectation per command and sends the next cycle's commands while the last answers are still
@@ -45,7 +101,7 @@ as `rst_n` falls; a result after that is an extra one. It then loads the design 
 2 cycles with `rst` = 1 in every lane, to the design and to the reference, not compared. After
 them every flip-flop of the accumulator holds the same value on both sides.
 
-## Requirements
+### Requirements
 
 | # | The system must | Test | Coverage | Checked by |
 |---|---|---|---|---|
@@ -64,15 +120,31 @@ them every flip-flop of the accumulator holds the same value on both sides.
 
 ## Do the tests fail when they should?
 
-`BUGS` is a 3-bit parameter of `system`, one bit per planted wiring bug (`BUG_*` in
-[`rtl/system_pkg.sv`](../rtl/system_pkg.sv)). `make mutants` builds each on `acc2` and runs
-`sys_random_test`, `sys_run_test` and `sys_neighbour_test`. Each must report mismatches.
+`BUGS` is a 5-bit parameter of `system` and `system_cluster`, one bit per planted wiring bug
+(`BUG_*` in [`rtl/system_pkg.sv`](../rtl/system_pkg.sv)). `make mutants` builds each and runs
+the tests below. Each must report mismatches. Then it changes one exchange entry
+(`system_cluster/flip_entry.py`) of `acc2` and of `acc3` and runs `acc_mixed_test`
+(`make fault-demo`). Results of 2026-12-05, seed 1.
 
-| `BUGS` | Planted problem | Result, 2026-12-05, seed 1: random, run, neighbour |
+Bits 0 to 2, between the hostlink and the cluster: `system` on `acc2`, `sys_random_test`,
+`sys_run_test` and `sys_neighbour_test`.
+
+| `BUGS` | Planted problem | Result: random, run, neighbour |
 |---|---|---|
 | `001` | `row_tile[1]` and `row_tile[0]` swapped | Caught by all 3. Tile 1 becomes tile 2, which does not exist: its rows are not written, reads of it return 0 and `error` rises. Mismatches 30,038, 25,045 and 5,986. Of them wrong design bits 29,538, 24,845 and 5,806; wrong link results 500, 200 and 180 (every `RUN` result has `error` = 1; in the neighbour test also 57 `READ`s of scratch rows). No assertion fires: every access is legal on the wires |
 | `010` | `load_sel[1]` tied low | Caught by all 3. Exchange entries are loaded as tile 0's program, and the table length as tile 0's first flip-flop row (15, odd). Mismatches 70,991, 22,968 and 12,937, all design bits. `tile_sva` "ff_base must be even" 29,582, 83,322 and 1,845 times |
-| `100` | The hostlink's `done` taken from `busy` | Caught by all 3. A `RUN` of 1 ends one clock after `start`, so its result has the old `cycles`: 500, 200 and 123 wrong `RUN` results. In a `RUN` of N > 1 the next `start` comes while the cluster is busy: 22,774 wrong design bits in the run test, and `system_sva` `a_quiet_while_busy`, `cluster_sva` "start pulsed while the cluster was running" and `hostlink_sva` "touched the cluster while it was busy" 2,069 times each (`hostlink_sva` 189 more on the count of starts). With `RUN`s of 1 every row is right: only the link checks see this bug |
+| `100` | The hostlink's `done` taken from `busy` | Caught by all 3. A `RUN` of 1 ends one clock after `start`, so its result has the old `cycles`: 500, 200 and 123 wrong `RUN` results. In a `RUN` of N > 1 the next `start` comes while the cluster is busy: 22,774 wrong design bits in the run test (22,974 mismatches with the 200 `RUN` results), and 6,396 assertion errors there: `system_sva` `a_quiet_while_busy`, `cluster_sva` "start pulsed while the cluster was running", `hostlink_sva` "touched the cluster while it was busy". With `RUN`s of 1 every row is right: only the link checks see this bug |
+
+The mismatch counts of bits 0 to 2 are the same as before the tiles left the cluster.
+
+Bits 3 and 4, between the cluster and the tiles: `system_cluster` with 3 tiles,
+`rows_random_test` and `rows_stall_test`; `system_cluster` on `acc2`, `acc_random_test`.
+
+| `BUGS` | Planted problem | Result: rows random, rows stall, `acc_random_test` |
+|---|---|---|
+| `01000` | The row read data of tiles 0 and 1 swapped on the way to the cluster | Caught by all 3. Mismatches 89,142, 20,690 and 75,246 (0 of 64 lanes pass). No assertion fires: every access is legal on the wires |
+| `10000` | Every tile gets tile 0's first flip-flop row | Caught by all 3. Mismatches 14,551, 2,214 and 59,114. `tile_sva` "a LUT writes flip-flop row ... with nb = 0" 456, 110 and 9,000 times: a tile's flip-flop rows overlap its other rows |
+| `xchg.hex` | Bit 0 of entry 0's `dst_row` flipped: a mailbox is never filled | Caught on both splits by `acc_mixed_test`: 7,250 mismatches on `acc2`, 7,472 on `acc3`, 56 of 64 lanes. The 8 lanes that pass run `acc_idle_stim`, which never enables the accumulator |
 
 ## Coverage model (`system/env/system_coverage.sv`)
 
@@ -97,9 +169,10 @@ cycle of `acc2` is 54 cluster clocks. Bit 31 would need 2^31 cycles: about 1.2 x
 clocks, about 100 days (estimate). The bits are left out of the count, and the coverage report
 says so.
 
-## Assertions (`sva/system_sva.sv`)
+## Assertions
 
-Bound into `system`. A failure is a `uvm_error` with id `SYSTEM_SVA`.
+`sva/system_sva.sv` is bound into `system`, `sva/system_cluster_sva.sv` into `system_cluster`.
+A failure is a `uvm_error` with id `SYSTEM_SVA` or `SYSTEM_CLUSTER_SVA`.
 
 | Assertion | Checks |
 |---|---|
@@ -109,13 +182,25 @@ Bound into `system`. A failure is a `uvm_error` with id `SYSTEM_SVA`.
 | `a_no_start_reading` | No `start` while a `row_re` is not answered (counted from the wires) |
 | `a_reset_on_edge` | The cluster's reset is released in the time step of a `cluster_clk` edge |
 
+`system_cluster_sva`, between the cluster and every tile k. It reads the tile outputs the
+cluster does not use, so it holds only with real tiles.
+
+| Assertion | Checks |
+|---|---|
+| `a_busy_after_start` | Tile k's `busy` is high in the clock after `tile_start` |
+| `a_busy_has_start` | Tile k's `busy` rises only in the clock after `tile_start` |
+| `a_read_valid` | Tile k's `row_rvalid` is high `ROW_RD_LAT` = 4 clocks after `tile_row_re[k]`, the clock the cluster takes the row |
+| `a_valid_has_read` | Every `row_rvalid` of tile k has its `tile_row_re[k]` 4 clocks earlier |
+| `a_quiet_while_busy` | No `tile_row_we[k]`, `tile_row_re[k]` or `tile_prog_we[k]` while tile k's `busy` is high |
+
 `hostlink_sva` (FIFOs, executor, return buffer), `cluster_sva` and `tile_sva` (every tile) stay
-bound in. A boundary problem that breaks an inner rule is seen where it happens.
+bound in, at every level. A boundary problem that breaks an inner rule is seen where it happens.
 
 ## Measurements
 
 | Number | Run | Source |
 |---|---|---|
+| Clocks per simulated cycle, `system_cluster` driven directly, `acc2` and `acc3` | `make perf` (`acc_random_test` at the design level) | `design_driver`: running and host I/O clocks |
 | Cluster clocks per simulated cycle, `RUN` of 1, and inside one `RUN` of 100. Host clock 10 ns and 30 ns, cluster clock 10 ns. `acc2` and `acc3` | `make perf` (`sys_perf_test`) | `system_perf`: `start` to `done` (running), `start` to the next `start` (per cycle), first `start` to last `done` of the `RUN` of 100 |
 
 Results are in [../rtl/README.md](../rtl/README.md#numbers).
@@ -125,15 +210,22 @@ Results are in [../rtl/README.md](../rtl/README.md#numbers).
 From the main directory of the repository:
 
 ```bash
-make regress                                   # every test on acc2 and acc3
+make regress                                   # rows-regress, design-regress, sys-regress
+make rows-regress                              # tiles + cluster, row level, 3 tiles
+make rows-sim ROWS_TEST=rows_stall_test        # one of them
+make design-regress                            # tiles + cluster, design level, acc2 and acc3
+make design-sim SPLIT=2 DESIGN_TEST=acc_random_test
+make sys-regress                               # through the hostlink, acc2 and acc3
 make sim TEST=sys_ratio_test SPLIT=3 SEED=7    # one of them
-make mutants                                   # 3 planted wiring bugs, one build each
+make mutants                                   # 5 planted wiring bugs, one build each, and a changed exchange entry
+make fault-demo SPLIT=2                        # only the changed exchange entry
 make perf                                      # the measurements
 ./build/acc2/uvm/Vtb_system_top +UVM_TESTNAME=sys_random_test +PROG=build/acc2 \
   +HOST_NS=10 +CLUSTER_NS=13.7 +PHASE_NS=2.9
 ```
 
-Logs go to `build/acc<SPLIT>/logs/`. One build takes about 2 minutes.
+Logs go to `build/rows3/logs/`, `build/acc<SPLIT>/design-logs/` and `build/acc<SPLIT>/logs/`.
+One build takes about 3 minutes.
 
 | Knob | Default | Effect |
 |---|---:|---|
@@ -154,6 +246,7 @@ bits plus wrong, lost or extra link results.
 |---|---|---|
 | 2026-12-05 | First RTL and testbench | 9 of 9 tests passed on `acc2` and `acc3` (`make regress`, seeds 1 and 2, clean build), 0 mismatches, 0 assertion errors. `sys_closure_test` at 100% on both. 3 of 3 planted wiring bugs caught by all 3 tests (`make mutants`). `make lint` clean. Measurements: [../rtl/README.md](../rtl/README.md#numbers) |
 | 2026-12-05 | Moved to the main directory (`rtl/`, `uvm/`, `Makefile`); `LANES` parameter removed | Clean tree (`git clean -xfdq`). 9 of 9 tests passed on `acc2` and `acc3` (`make regress`, seeds 1 and 2), 0 mismatches, 0 assertion errors, `sys_closure_test` at 100% on both. 3 of 3 planted wiring bugs caught by all 3 tests (`make mutants`, same mismatch counts as above). `make perf`: 75.0, 78.0, 83.0, 87.0; inside a `RUN` of 100: 53.99 and 61.99, unchanged. `make fmax`: `cluster_clk` 149.19 / 150.67 MHz, 6,629 LUT4, 4,764 FF, unchanged. `make lint` clean here and in `tile/`, `cluster/`, `hostlink/`. `tools/check_repo.py` 0 problems. `hostlink/`: 11 of 11 (`make regress`) |
+| 2026-12-05 | Tiles taken out of the cluster: `system_cluster` wires them; the cluster's row-level tests reused here on real tiles, its design-level tests moved here; `system_cluster_sva`; 2 more planted bugs | `make regress`, seed 1: row level 9 of 9 on 3 tiles, closure 100.0% (104 runs); design level 5 of 5 on `acc2` and `acc3`, 64/64 lanes; sys 9 of 9 on `acc2` and `acc3`, closure 100.0%; 0 mismatches, 0 assertion errors. `make mutants`: 5 of 5 planted bugs caught by 3 of 3 tests each, and the changed exchange entry on both splits. `make perf`: direct 92 and 100; hostlink 75.0, 78.0, 83.0, 87.0; inside a `RUN` of 100: 53.99 and 61.99, unchanged. `make fmax`: `system` `cluster_clk` 146.0 / 148.8 MHz, `system_cluster` 153.8 / 161.9 MHz. `make depth`: 10 gates |
 
 The hostlink's cluster monitor cleared its `READ`s in flight only on a clock edge with `rst_n`
 low. A pulse of half a cluster clock falls between two edges. It still resets the real cluster

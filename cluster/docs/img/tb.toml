@@ -28,7 +28,21 @@ at    = [2.4, 0.25]
 size  = [1, 2]
 kind  = "logic"
 title = "cluster"
-text  = ["tiles and exchange,", "under test"]
+text  = ["control and exchange,", "no tiles, under test"]
+
+[[group]]
+at    = [3.5, 0]
+size  = [1.2, 2.3]
+label = "cluster_tile_agent"
+kind  = "testbench"
+
+[[block]]
+id    = "resp"
+at    = [3.6, 0.25]
+size  = [1, 2]
+kind  = "testbench"
+title = "tile responder"
+text  = ["TILES tiles at the", "tile's timing,", "one isa_model each"]
 
 [[block]]
 id    = "sb"
@@ -63,7 +77,7 @@ id    = "sva"
 at    = [2.4, 2.45]
 kind  = "check"
 title = "cluster_sva"
-text  = ["and tile_sva in", "every tile"]
+text  = ["host side and the", "tile input rules"]
 
 [[arrow]]
 from  = "vseq"
@@ -97,3 +111,10 @@ from  = "sva"
 to    = "dut"
 kind  = "control"
 label = "bound in"
+
+[[arrow]]
+from  = "dut"
+to    = "resp"
+kind  = "data"
+label = ["tile side"]
+both  = true

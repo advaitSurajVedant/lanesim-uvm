@@ -1,24 +1,31 @@
 # system
 
-**The hostlink and the cluster wired together: a host on its own clock runs a compiled design on the tiles.**
+**The parts wired together: `system_cluster` (the cluster and its tiles) and `system` (the hostlink and `system_cluster`). A host on its own clock runs a compiled design on the tiles.**
 
 This is the top-level RTL, not a part. Each part is tested on its own in its folder; the parts
 are tested together in the top-level `uvm/`.
 
-**State: RTL and a UVM testbench in which a controller runs the accumulator design through the
-hostlink on the real cluster, compared with the design's own RTL. Placed and routed by an open
-tool as an estimate; not run on a board.** What is tested, and how, is in
+| Module | What it wires | Ports |
+|---|---|---|
+| `system_cluster` | The [cluster](../cluster/README.md) and `TILES` [tiles](../tile/README.md) | The cluster's host side |
+| `system` | The [hostlink](../hostlink/README.md) and `system_cluster` | The host's command and result ports, two clocks |
+
+**State: RTL and a UVM testbench at two levels: `system_cluster` driven directly on the
+cluster's ports, and `system` with a controller that runs the accumulator design through the
+hostlink, both compared with the design's own RTL. Placed and routed by an open tool as an
+estimate; not run on a board.** What is tested, and how, is in
 [uvm/README.md](../uvm/README.md).
 
 ## Why
 
 The [hostlink](../hostlink/README.md) was verified against a model of the cluster, and the
 [cluster](../cluster/README.md) with a host on its own ports. Neither showed that the two work
-together on a real design, or what the host I/O costs then. Driven directly, the cluster spends
-39 clocks per simulated cycle on host I/O for the accumulator split over 2 tiles (`make perf
-SPLIT=2` in `cluster/`). Through the hostlink it spends 22 ([Numbers](#numbers)).
+together on a real design, or what the host I/O costs then. And the cluster is tested alone,
+with a responder in place of its tiles, so the cluster wired to real tiles needs its own tests.
+Driven directly, `system_cluster` spends 39 clocks per simulated cycle on host I/O for the
+accumulator split over 2 tiles. Through the hostlink it spends 22 ([Numbers](#numbers)).
 
-## Interface
+## system: interface
 
 ![The system: a host, the hostlink, the cluster](../docs/img/system_blocks.svg)
 
@@ -45,15 +52,52 @@ Everything else is the hostlink's and the cluster's. The top level owns only the
 The hostlink's `ROW_LAT` is set from the cluster's `cluster_pkg::HOST_RD_LAT` (5), so the two
 cannot disagree. The cluster's `LANES` is set from `hostlink_pkg::ROW_W` (64), for the same reason.
 
-## Inside
+## system: inside
 
 | Module | Clock | Job |
 |---|---|---|
-| `system_pkg` | | The planted bugs |
+| `system_pkg` | | The planted bugs of `system` and `system_cluster` |
 | `hostlink` | Both | Commands in, results out. Drives the cluster's load port, row port and `start` |
 | `hostlink_reset` | Cluster | A second copy: releases `rst_n` in step with `cluster_clk` for the cluster |
-| `cluster` | Cluster | `TILES` tiles and the exchange |
+| `system_cluster` | Cluster | The cluster and `TILES` tiles, below |
 | `system` | Both | Wires only. The signals between the hostlink and the cluster carry the cluster's port names |
+
+## system_cluster
+
+![system_cluster: the cluster and its tiles](../docs/img/system_cluster.svg)
+
+Its ports are the cluster's [host side](../cluster/README.md#interface), one clock. Everything
+inside is wiring: each port of the cluster's [tile side](../cluster/README.md#interface) goes to
+the [tile port](../tile/README.md#interface) of the same name without `tile_`.
+
+| Parameter | Default | Meaning |
+|---|---:|---|
+| `TILES` | 2 | Tiles, 1 to 16 |
+| `XCHG_DEPTH` | 1,024 | Entries in the exchange table |
+| `LANES` | 64 | Bits per row |
+| `PROG_DEPTH` | 1,024 | Instructions per tile |
+| `BUGS` | 0 | One bit per planted wiring bug (`system_pkg`). `system` passes its own down |
+
+| Module | Job |
+|---|---|
+| `cluster` | Control and exchange: starts the tiles, waits for all, copies rows, the host side |
+| `tile` | `TILES` copies, `g_tile[k].u_tile` |
+| `system_cluster` | Wires only |
+
+**The wiring between the cluster and the tiles**
+
+| Cluster port | Tile port | To |
+|---|---|---|
+| `tile_start` | `start` | every tile |
+| `tile_prog_we[k]` | `prog_we` | tile k |
+| `tile_prog_addr` | `prog_addr` | every tile, the low log2(`PROG_DEPTH`) bits |
+| `tile_prog_wdata` | `prog_wdata` | every tile |
+| `tile_cfg_ff_base[k]` | `cfg_ff_base` | tile k |
+| `tile_row_we[k]`, `tile_row_re[k]`, `tile_row_addr[k]` | `row_we`, `row_re`, `row_addr` | tile k |
+| `tile_row_wdata` | `row_wdata` | every tile |
+| `tile_row_rdata[k]` | `row_rdata` | from tile k |
+| `tile_done[k]`, `tile_error[k]` | `done`, `error` | from tile k |
+| | `busy`, `row_rvalid`, `cycles` | not connected; `system_cluster_sva` reads `busy` and `row_rvalid` |
 
 ## Reset
 
@@ -74,42 +118,74 @@ memories keep their contents. A host must load the design again (the table lengt
 first flip-flop rows are lost), and the design's flip-flop rows hold whatever the last run left.
 The testbench then runs 2 simulated cycles with the design's own reset input high in every lane.
 
+## Planted wiring bugs
+
+`BUGS` is 5 bits (`BUG_*` in [`system_pkg.sv`](system_pkg.sv)). With `BUGS` = 0 every signal is
+a plain wire. Only testbenches change it.
+
+| Bit | In | Planted problem |
+|---:|---|---|
+| 0 | `system` | `row_tile[1]` and `row_tile[0]` swapped on the way to the cluster |
+| 1 | `system` | `load_sel[1]` tied low on the way to the cluster |
+| 2 | `system` | The hostlink's `done` taken from the cluster's `busy` |
+| 3 | `system_cluster` | The row read data of tiles 0 and 1 swapped on the way to the cluster (2 tiles or more) |
+| 4 | `system_cluster` | Every tile gets tile 0's first flip-flop row |
+
 ## Numbers
 
-Measured on 2026-12-05, `DEPTH` = 16, no planted bug. `make` commands run in the main directory. The design is the tile's accumulator,
-`acc_checked`, split over 2 tiles (`acc2`) and 3 tiles (`acc3`) by the compiler. Per simulated
-cycle the host sends 12 `WRITE`s, one `RUN` of 1 and 8 `READ`s on `acc2`.
+Measured on 2026-12-05, no planted bug. `make` commands run in the main directory. The design
+is the tile's accumulator, `acc_checked`, split over 2 tiles (`acc2`) and 3 tiles (`acc3`) by the
+compiler.
+
+**system_cluster**, driven directly on the cluster's host side.
+
+| | Value | From |
+|---|---:|---|
+| Clocks per simulated cycle, `acc2` | 92: 53 running, 39 host I/O | `make perf` (`acc_random_test`) |
+| Same, `acc3` | 100: 61 running, 39 host I/O | `make perf` |
+| Clock speed, 2 tiles, placed and routed (estimate) | 153.8 to 161.9 MHz | `make fmax-system-cluster`, 2 seeds |
+| Slowest path, seed 1 | 6.50 ns: tile 0's program block RAM output to the instruction register in `tile_decode` | `make fmax-system-cluster` |
+| Cells, 2 tiles | 6,455 LUT4, 4,336 flip-flops, 28 block RAMs (DP16KD) | `make fmax-system-cluster` (Yosys `synth_ecp5`) |
+| Longest path between registers, 2 tiles | 10 gates | `make depth` |
+
+Before the tiles left the cluster, the cluster with 2 tiles inside placed and routed at 157.3
+and 160.2 MHz (2026-12-05). `system_cluster` is the same logic: 153.8 and 161.9 MHz now, a
+change of -2.3% and +1.1%, within the spread between seeds.
+
+**system**, `DEPTH` = 16. Per simulated cycle the host sends 12 `WRITE`s, one `RUN` of 1 and 8 `READ`s on `acc2`.
 
 | | Value | From |
 |---|---:|---|
 | Cluster clocks per simulated cycle, `acc2`, `RUN` of 1, host clock = cluster clock (10 ns) | 75.0: 53.0 running, 22.0 host I/O | `make perf` |
 | Same, host clock 3x slower (30 ns) | 78.0: 53.0 running, 25.0 host I/O | `make perf` |
 | Same, `acc3`, host clock 10 ns and 30 ns | 83.0 (61.0 + 22.0) and 87.0 (61.0 + 26.0) | `make perf` |
-| The cluster driven directly, for comparison | `acc2` 92 (53 + 39), `acc3` 100 (61 + 39) | `make perf` in `cluster/` |
+| `system_cluster` driven directly, for comparison | `acc2` 92 (53 + 39), `acc3` 100 (61 + 39) | `make perf` |
 | Cluster clocks per simulated cycle inside one `RUN` of 100, inputs held | `acc2` 53.99, `acc3` 61.99, at both host clocks | `make perf` |
-| Clock speed `cluster_clk`, 2 tiles, placed and routed (estimate) | 149.2 to 150.7 MHz | `make fmax`, 2 seeds |
-| Clock speed `host_clk`, same (estimate) | 210.3 to 218.0 MHz | `make fmax`, 2 seeds |
-| Slowest path (`cluster_clk`), seed 1 | 6.70 ns: a bank block RAM output of tile 1 into its read register in `tile_read` | `make fmax` |
-| Cells, 2 tiles | 6,629 LUT4, 4,764 flip-flops, 28 block RAMs (DP16KD), 56 LUT RAMs | `make fmax` (Yosys `synth_ecp5`) |
-| Time per simulated cycle at 149.2 MHz (estimate) | `acc2`: 503 ns with a `RUN` of 1, 362 ns inside a `RUN` of 100. `acc3`: 556 ns and 415 ns. The cluster driven directly at its own 157.3 MHz: `acc2` 92 clocks = 585 ns, `acc3` 100 clocks = 636 ns | `make perf` x `make fmax`; the direct numbers from `cluster/` |
+| Clock speed `cluster_clk`, 2 tiles, placed and routed (estimate) | 146.0 to 148.8 MHz | `make fmax-system`, 2 seeds |
+| Clock speed `host_clk`, same (estimate) | 206.1 to 215.7 MHz | `make fmax-system`, 2 seeds |
+| Slowest path (`cluster_clk`), seed 1 | 6.85 ns: a bank block RAM output of tile 0 into its read register in `tile_read` | `make fmax-system` |
+| Cells, 2 tiles | 6,612 LUT4, 4,764 flip-flops, 28 block RAMs (DP16KD), 56 LUT RAMs | `make fmax-system` (Yosys `synth_ecp5`) |
+| Time per simulated cycle at 146.0 MHz (estimate) | `acc2`: 514 ns with a `RUN` of 1, 370 ns inside a `RUN` of 100. `acc3`: 569 ns and 425 ns. `system_cluster` driven directly at its own 153.8 MHz: `acc2` 92 clocks = 598 ns, `acc3` 100 clocks = 650 ns | `make perf` x `make fmax` |
 | Simulation speed of the testbench | About 11,000 to 16,000 cluster clocks per second | `make regress` logs |
 
 The clock speed comes from nextpnr for a Lattice ECP5-85 (speed grade 8) with no I/O pads, so
 paths to and from the ports are not counted. It is the tool's estimate, not a measurement on a
-board. The `acc3` times use the clock speed of 2 tiles; 3 tiles were not placed and routed. The
-direct times use the lower of the cluster's 2 seeds (`make fmax` in `cluster/`).
+board. The `acc3` times use the clock speed of 2 tiles; 3 tiles were not placed and routed. Each
+time uses the lower of 2 seeds.
 
 The 22 clocks of host I/O on `acc2`: 12 `WRITE`s and 8 `READ`s go out one per clock, and
 `done`, the executor leaving its `RUN` state and `start` take one each. Driven directly, the
-cluster pays 39, because that host waits for each `READ`'s answer. Through the hostlink the
+`system_cluster` pays 39, because that host waits for each `READ`'s answer. Through the hostlink the
 `READ`s are in flight together and the last answer is in before the next `RUN`. A host clock 3x
 slower costs 3 to 4 clocks more: its commands arrive one per 3 cluster clocks, so a few of them
 are not yet queued when the run ends. Inside one `RUN` of 100 only 1 clock per cycle is not running: the clock after `done`.
 
-The system's `cluster_clk` (149 to 151 MHz) is below the cluster alone (157 to 160 MHz, `make
-fmax` in `cluster/`) and the hostlink alone (177 to 190 MHz). The slowest path is inside a
-tile. A likely cause, not measured: the hostlink's logic in the same device leaves the tiles'
-paths routed farther.
+The system's `cluster_clk` (146 to 149 MHz) is below `system_cluster` alone (154 to 162 MHz) and
+the hostlink alone (177 to 190 MHz). The slowest path is inside a tile. A likely cause, not
+measured: the hostlink's logic in the same device leaves the tiles' paths routed farther. Before
+the tiles left the cluster the same build gave 149.2 and 150.7 MHz (2026-12-05): -2.1% and
+-1.2% now, for the same logic (6,629 to 6,612 LUT4, 4,764 flip-flops both). The slowest path is
+the same kind in both: a tile's bank block RAM into `tile_read`, 6.70 then 6.85 ns.
 
 ## Run it
 
@@ -117,11 +193,12 @@ From the main directory of the repository:
 
 ```bash
 tools/setup_tools.sh      # once: Yosys, Verilator, UVM into ~/tools
-make lint                 # Verilator lint with 1, 2, 3 and 16 tiles, and with each planted bug
-make regress              # UVM: every test on acc2 and acc3
-make mutants              # planted wiring bugs, one build each: every one must be caught
-make perf                 # cluster clocks per simulated cycle, 2 host clocks, 2 and 3 tiles
-make fmax                 # clock speed of both clocks with 2 tiles on a Lattice ECP5-85
+make lint                 # Verilator lint of system and system_cluster, 1, 2, 3 and 16 tiles, each planted bug
+make regress              # UVM: tiles + cluster (row level, design level), then through the hostlink
+make mutants              # 5 planted wiring bugs and a changed exchange entry: every one must be caught
+make perf                 # clocks per simulated cycle, driven directly and through the hostlink
+make fmax                 # clock speed of system and of system_cluster, 2 tiles, Lattice ECP5-85
+make depth                # gates on the longest path into every register of system_cluster, 2 tiles
 make help                 # every target
 ```
 
@@ -140,12 +217,13 @@ make help                 # every target
 
 | Decision | Choice | Why |
 |---|---|---|
-| What the top level adds | Wires only, plus one `hostlink_reset` | Both parts are verified. Any logic here would need its own tests |
+| What the top level adds | Wires only, plus one `hostlink_reset` | The parts are verified. Any logic here would need its own tests |
+| Where the tiles are wired to the cluster | Here, in `system_cluster`, not inside the cluster | Each part compiles and is tested alone. Every connection between parts lives at the top level |
 | The cluster's reset | A third `hostlink_reset`, on `cluster_clk` | The cluster's reset is asynchronous. Released between two edges, its flip-flops could leave reset in different clocks |
 | `ROW_LAT` | From `cluster_pkg::HOST_RD_LAT` | One number in one place |
 | What decides pass or fail | The design's own RTL, 64 lanes, as on the tile and the cluster; plus a prediction of every link result | The system is right when the design runs right. The link checks catch what the design rows do not show, such as `cycles` |
 | The controller | A UVM driver that runs the hostlink's command sequences | The design-level sequences of the tile run unchanged. See [uvm/README.md](../uvm/README.md) |
-| Planted bugs | Wiring only: a tile number, a load kind, `done` | The parts' own bugs are planted in their own testbenches. Here only the connection is new |
+| Planted bugs | Wiring only: a tile number, a load kind, `done` between the hostlink and the cluster; a row's read data and a first flip-flop row between the cluster and the tiles | The parts' own bugs are planted in their own testbenches. Here only the connections are new |
 
 ## Stages
 

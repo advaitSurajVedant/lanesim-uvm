@@ -202,13 +202,13 @@ make help                 # every target
 
 - **Clock speed is an estimate.** The tile is placed and routed by an open tool (nextpnr), not by the vendor's, and has not run on a board.
 - **One design per tile.** 1,024 rows and 1,024 instructions. A larger design needs the [cluster](../cluster/README.md).
-- **Host I/O is one row per clock**, between runs. Through the [hostlink](../hostlink/README.md) on a cluster of 2 tiles the host I/O costs 22 clocks per simulated cycle of the accumulator, not 39 (`make perf` at the [top level](../rtl/README.md#numbers), 2026-12-05).
+- **Host I/O is one row per clock**, between runs. Through the [hostlink](../hostlink/README.md) on a cluster wired to 2 tiles the host I/O costs 22 clocks per simulated cycle of the accumulator, not 39 (`make perf` at the [top level](../rtl/README.md#numbers), 2026-12-05).
 
 ## Decisions
 
 | Decision | Choice | Why |
 |---|---|---|
-| Registers on the row port | Two stages, P and T. A row read takes 4 clocks | Cost: 2 clocks per simulated cycle (72 to 74 on the test design, `make perf`) and 158 flip-flops (1,554 to 1,712, `make synth`). Benefit: the cluster of 2 tiles goes from 83 MHz to 148 to 157 MHz (`make fmax`, 2026-12-05) |
+| Registers on the row port | Two stages, P and T. A row read takes 4 clocks | Cost: 2 clocks per simulated cycle (72 to 74 on the test design, `make perf`) and 158 flip-flops (1,554 to 1,712, `make synth`). Benefit: the cluster with 2 tiles goes from 83 MHz to 148 to 157 MHz (`make fmax`, 2026-12-05) |
 | Forwarding | `MIN_DIST` = 4: forward results 4 and 5 slots old; a closer read sets `error` | The smallest tile that added no NOP to any test design: 2,110 to 1,378 LUTs (-35%) for 3 more flip-flops, and the same clock speed within seed noise. Table below |
 
 `make fwd-sweep`, 2026-12-05. LUTs and flip-flops from `tools/synth.sh`, clock speed from
