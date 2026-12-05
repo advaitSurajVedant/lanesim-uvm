@@ -78,4 +78,8 @@ package tile_pkg;
   // array and its output register). A write lands in its memory bank 2 clocks after row_we.
   localparam int ROW_RD_LAT = 4;
 
+  // Planted bugs in the row port, one bit each, for testbenches only (parameter BUGS of tile).
+  localparam int TILE_BUG_RD_EARLY = 0;   // row_rvalid and row_rdata one clock early
+  localparam int TILE_N_BUGS       = 1;
+
 endpackage

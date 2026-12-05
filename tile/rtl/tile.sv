@@ -29,10 +29,11 @@
 module tile
   import tile_pkg::*;
 #(
-  parameter int         LANES      = DEFAULT_LANES,
-  parameter int         PROG_DEPTH = 1024,
-  parameter logic [4:0] FWD        = 5'b11111,     // one bit per forwarding path, for planted bugs
-  parameter int         TT_COPIES  = 4             // copies of the truth-table register in EX
+  parameter int                     LANES      = DEFAULT_LANES,
+  parameter int                     PROG_DEPTH = 1024,
+  parameter logic [4:0]             FWD        = 5'b11111,  // one bit per forwarding path, for planted bugs
+  parameter int                     TT_COPIES  = 4,         // copies of the truth-table register in EX
+  parameter logic [TILE_N_BUGS-1:0] BUGS       = '0         // planted bugs in the row port (tile_pkg)
 ) (
   input  logic                          clk,
   input  logic                          rst_n,
@@ -163,7 +164,7 @@ module tile
     .dec_ge_lo_tab(dec_ge_lo_tab)
   );
 
-  tile_state #(.LANES(LANES)) u_state (
+  tile_state #(.LANES(LANES), .BUGS(BUGS)) u_state (
     .clk          (clk),
     .rst_n        (rst_n),
     .busy         (busy),

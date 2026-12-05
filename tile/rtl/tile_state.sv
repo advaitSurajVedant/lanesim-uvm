@@ -31,7 +31,8 @@
 module tile_state
   import tile_pkg::*;
 #(
-  parameter int LANES = DEFAULT_LANES
+  parameter int                     LANES = DEFAULT_LANES,
+  parameter logic [TILE_N_BUGS-1:0] BUGS  = '0         // planted bugs, one bit each (tile_pkg)
 ) (
   input  logic             clk,
   input  logic             rst_n,
@@ -67,7 +68,8 @@ module tile_state
   // Clocks from an address in stage T to its row at the memory bank's output (array, output
   // register): ROW_RD_LAT less the two port stages P and T.
   localparam int BK_LAT = ROW_RD_LAT - 2;
-  localparam int RD_TAP = BK_LAT - 1;
+  // The planted bug TILE_BUG_RD_EARLY takes the row one clock before it is there.
+  localparam int RD_TAP = BUGS[TILE_BUG_RD_EARLY] ? BK_LAT - 2 : BK_LAT - 1;
 
   // ---- P: the port ---------------------------------------------------------------------------
   logic             p_we, p_re;
