@@ -66,13 +66,13 @@ builds each one and runs two tests on it. Both must catch it with a scoreboard m
 
 | `BUGS` | Planted problem | Tests | Result |
 |---|---|---|---|
-| `0000001` | The RAM's byte enables in the wrong order | `cpu_ram_test`, `cpu_selfcheck_test` | Not run yet |
-| `0000010` | An external read returns the RAM's read data | `cpu_ext_test`, `cpu_reset_test` | Not run yet |
-| `0000100` | `bus_valid` only in the first clock of a waiting transfer | `cpu_ext_test`, `cpu_reset_test` | Not run yet |
-| `0001000` | A status write also writes `value` | `cpu_status_test`, `cpu_smoke_test` | Not run yet |
-| `0010000` | An unmapped access does not set `fault` | `cpu_fault_test`, `cpu_ram_test` | Not run yet |
-| `0100000` | The RAM is decoded from address bits 31:30 only: unmapped addresses below `0x4000_0000` reach the RAM | `cpu_ram_test`, `cpu_fault_test` | Not run yet |
-| `1000000` | `fault` does not follow the core's trap | `cpu_fault_test`, `cpu_reset_test` | Not run yet |
+| `0000001` | The RAM's byte enables in the wrong order | `cpu_ram_test`, `cpu_selfcheck_test` | Caught by both: 1 mismatch each |
+| `0000010` | An external read returns the RAM's read data | `cpu_ext_test`, `cpu_reset_test` | Caught by both: 16 and 247,472 mismatches |
+| `0000100` | `bus_valid` only in the first clock of a waiting transfer | `cpu_ext_test`, `cpu_reset_test` | Caught by both: 25 and 120 mismatches, 39 and 176 assertion errors |
+| `0001000` | A status write also writes `value` | `cpu_status_test`, `cpu_smoke_test` | Caught by both: 419 and 110 mismatches, 13 and 1 assertion errors |
+| `0010000` | An unmapped access does not set `fault` | `cpu_fault_test`, `cpu_ram_test` | Caught by both: 1,434 and 149 mismatches |
+| `0100000` | The RAM is decoded from address bits 31:30 only: unmapped addresses below `0x4000_0000` reach the RAM | `cpu_ram_test`, `cpu_fault_test` | Caught by both: 150 and 318 mismatches |
+| `1000000` | `fault` does not follow the core's trap | `cpu_fault_test`, `cpu_reset_test` | Caught by both: 11,999,355 and 5,999,689 mismatches |
 
 ## Coverage model (`cpu/env/cpu_coverage.sv`)
 
@@ -150,3 +150,4 @@ checked with `rst_n` high. `lanes ok` counts the runs of a program that ended as
 |---|---|---|
 | 2026-12-05 | UVM skeleton: bus responder, both monitors, a scoreboard that counts | `cpu_smoke_test` passed (`make sim`, seed 1): 180 clocks, the run ended in `pass`. No model yet |
 | 2026-12-05 | Memory-map model, scoreboard, 8 tests, assertions | 8 of 8 tests passed (`make regress`, seed 1), 0 mismatches, 0 assertion errors, 110 of 110 runs ended as they must. `cpu_closure_test` reached 100% of 5 covergroups. Planted bugs not run yet |
+| 2026-12-05 | Planted bugs | 7 of 7 caught by both of their tests (`make mutants`, seed 1), each with scoreboard mismatches. Mismatch counts in the table above. A bug that stops a run's end (`0000010`, `1000000`) runs to `MAX_CLOCKS`: up to 184 s per test |

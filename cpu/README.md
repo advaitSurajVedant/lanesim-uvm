@@ -237,5 +237,5 @@ What the table shows:
 - [x] 2. UVM skeleton, one passing test
 - [x] 3. Memory-map model and scoreboard
 - [x] 4. Tests and assertions
-- [ ] 5. Coverage closure, planted bugs caught
+- [x] 5. Coverage closure, planted bugs caught
 - [ ] 6. Measurements written into this page
