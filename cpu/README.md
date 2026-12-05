@@ -123,6 +123,7 @@ Measured on 2026-12-05 with the defaults (`RAM_WORDS` = 4,096, the core options 
 | Size, Lattice ECP5 | 1,609 `LUT4`, 553 flip-flops, 32 `TRELLIS_DPR16X4` (registers), 8 `DP16KD` (the RAM) | `make fmax` (Yosys `synth_ecp5`) |
 | Clock speed, placed and routed (estimate) | 106.8 MHz (seed 1), 102.4 MHz (seed 2) | `make fmax`: nextpnr, ECP5-85, speed grade 8, no I/O pads |
 | Slowest path, seed 1 | The RAM's read data, through the read-data mux, into the core's instruction decode (`instr_jalr`): 9.36 ns | `make fmax` |
+| Simulation speed | About 72,000 clocks/s (`cpu_closure_test`: 1,863,698 clocks in 25.8 s) | `make regress`, Verilator 5, one thread |
 
 The clock speed comes from nextpnr for a Lattice ECP5-85 (speed grade 8) with no I/O pads, so
 paths to and from the ports are not counted. It is the tool's estimate, not a measurement on a
@@ -131,8 +132,9 @@ board.
 Clocks per instruction, from the first clock of one instruction to the first clock of the next,
 with every answer at once (RAM, status registers, an external bus with 0 waits). Measured in
 simulation on 2026-12-05 with `uvm/prog/cpu_perf.S` (32 instructions of one class per block, the
-cost of the block's marker subtracted) on a scratch bench outside the repository. The UVM
-measurement (`make perf`) comes in stage 6.
+cost of the block's marker subtracted), by `make perf` (`cpu_perf_test`). `make perf
+CORE_OPTS="-GBARREL_SHIFTER=0"` gives the core's default shifts, 5 clocks by 1 and 14 by 31, as in
+the option table below.
 
 | Class | Clocks |
 |---|---:|
@@ -152,6 +154,7 @@ measurement (`make perf`) comes in stage 6.
 make lint                 # Verilator lint of the RTL
 make synth                # LUTs, flip-flops, block RAM (AMD 7 series)
 make fmax                 # clock speed on a Lattice ECP5-85 (place and route)
+make perf                 # clocks per instruction class, in simulation
 make help                 # every target
 ```
 
@@ -238,4 +241,4 @@ What the table shows:
 - [x] 3. Memory-map model and scoreboard
 - [x] 4. Tests and assertions
 - [x] 5. Coverage closure, planted bugs caught
-- [ ] 6. Measurements written into this page
+- [x] 6. Measurements written into this page
