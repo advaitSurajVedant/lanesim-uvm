@@ -27,7 +27,8 @@ UVM_FLAGS := --binary -j $(JOBS) --assert --timing --timescale 1ns/1ps $(VLT_QUI
   -Wno-ZERODLY -Wno-CONSTRAINTIGN +define+UVM_NO_DPI +define+LANESIM_UVM +incdir+$(UVM_HOME)
 
 UVM_BIN := build/uvm/Vtb_hostlink_top
-TB_SRCS := uvm/hostlink_if.sv uvm/sva/hostlink_sva.sv uvm/hostlink/hostlink_uvm_pkg.sv uvm/hostlink/hostlink_tests_pkg.sv \
+# The cluster model takes its row read latency from the cluster's package.
+TB_SRCS := ../tile/rtl/tile_pkg.sv ../cluster/rtl/cluster_pkg.sv uvm/hostlink_if.sv uvm/sva/hostlink_sva.sv uvm/hostlink/hostlink_uvm_pkg.sv uvm/hostlink/hostlink_tests_pkg.sv \
   uvm/hostlink/tb_hostlink_top.sv
 TESTS   := hostlink_smoke_test hostlink_traffic_test hostlink_ratio_test hostlink_backpressure_test \
   hostlink_reset_test hostlink_cmds_test hostlink_order_test hostlink_closure_test
@@ -46,7 +47,7 @@ endef
 .PHONY: uvm-build sim regress
 uvm-build: $(UVM_BIN) ## build the UVM testbench
 
-$(UVM_BIN): $(RTL) $(shell find uvm -name "*.sv")
+$(UVM_BIN): $(RTL) $(TB_SRCS) $(shell find uvm -name "*.sv")
 	$(call uvm_build,build/uvm,)
 
 sim: $(UVM_BIN) ## run one UVM test: make sim TEST=hostlink_ratio_test SEED=7

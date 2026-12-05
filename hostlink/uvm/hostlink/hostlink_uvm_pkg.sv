@@ -23,6 +23,10 @@ package hostlink_uvm_pkg;
 
   localparam int DEPTH = 16;              // words in each FIFO of the hostlink under test
 
+  // Clocks from row_re to row_rvalid on the cluster's row port (cluster/README.md), for the
+  // cluster model.
+  localparam int CLUSTER_RD_LAT = cluster_pkg::HOST_RD_LAT;
+
   // One thing a monitor saw.
   typedef enum {
     OBS_CMD,            // host: a command taken
