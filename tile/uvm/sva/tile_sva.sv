@@ -63,10 +63,10 @@ module tile_sva
     else `TILE_SVA_ERR("start pulsed while the tile was running")
   a_no_host_access_while_busy: assert property (busy |-> !row_we && !row_re && !prog_we)
     else `TILE_SVA_ERR("the host touched a row or the program while the tile was running")
-  a_read_latency_2: assert property (row_re && !busy |-> ##2 row_rvalid)
-    else `TILE_SVA_ERR("row_rvalid did not follow row_re by exactly 2 clocks")
-  a_rvalid_has_a_cause: assert property (row_rvalid |-> $past(row_re && !busy, 2))
-    else `TILE_SVA_ERR("row_rvalid without a read 2 clocks earlier")
+  a_read_latency: assert property (row_re && !busy |-> ##ROW_RD_LAT row_rvalid)
+    else `TILE_SVA_ERR($sformatf("row_rvalid did not follow row_re by exactly %0d clocks", ROW_RD_LAT))
+  a_rvalid_has_a_cause: assert property (row_rvalid |-> $past(row_re && !busy, ROW_RD_LAT))
+    else `TILE_SVA_ERR($sformatf("row_rvalid without a read %0d clocks earlier", ROW_RD_LAT))
 
   // ---- Run control ---------------------------------------------------------------------------
   a_done_is_one_pulse: assert property (done |=> !done)

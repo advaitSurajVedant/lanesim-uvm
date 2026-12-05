@@ -92,7 +92,7 @@ class lanes_driver extends uvm_driver #(cycle_item);
     do @(negedge t.clk); while (t.done !== 1'b1);
     run_clocks += clocks_now() - t_start;
 
-    // Read the output rows, one per clock. Each answer comes back 2 clocks later with
+    // Read the output rows, one per clock. Each answer comes back ROW_RD_LAT clocks later with
     // row_rvalid; the monitor pairs it with the out_idx it saw go out.
     for (int k = 0; k < N_OUT; k++) begin
       @(negedge t.clk);
@@ -104,7 +104,7 @@ class lanes_driver extends uvm_driver #(cycle_item);
     @(negedge t.clk);
     t.row_re    <= 1'b0;
     t.out_re    <= 1'b0;
-    repeat (2) @(negedge t.clk);              // the last answers are in
+    repeat (ROW_RD_LAT) @(negedge t.clk);     // the last answers are in
     t.cycle_end <= 1'b1;
     all_clocks += clocks_now() - t0;
     n_cycles++;

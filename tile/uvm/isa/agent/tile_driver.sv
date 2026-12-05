@@ -71,6 +71,6 @@ class tile_driver extends uvm_driver #(host_item);
       @(negedge t.clk);
     end
     t.row_re <= 1'b0;
-    repeat (3) @(negedge t.clk);           // let the last answers come back
+    repeat (ROW_RD_LAT + 1) @(negedge t.clk);   // let the last answers come back
   endtask
 endclass
