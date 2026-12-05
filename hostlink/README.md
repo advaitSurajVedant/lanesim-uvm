@@ -3,7 +3,7 @@
 **Lets a host on its own clock queue work for the [cluster](../cluster/README.md) and collect the results.**
 
 **State: RTL and a UVM testbench against a model of the cluster. Synthesized, not placed and
-routed. Not yet run with the real cluster, which has no RTL.** What is tested, and how, is in
+routed. Not yet run with the real cluster.** What is tested, and how, is in
 [uvm/README.md](uvm/README.md).
 
 ## Why
@@ -135,7 +135,7 @@ make help                 # every target
   come back, 1 to queue it. 8 reads cost 40 clocks, where the host on the tile's ports reads one
   row per clock. So the cluster waits 49 clocks per simulated cycle on the example design, not
   24. What the hostlink gives is that the host no longer runs on the cluster's clock.
-- **Tested against a model of the cluster only.** The cluster has no RTL yet.
+- **Tested against a model of the cluster only.** The real cluster takes the model's place in stage 7.
 - **No clock frequency.** Synthesized, not placed and routed. The timing constraints for the
   synchronizers are not written.
 
@@ -168,4 +168,4 @@ make help                 # every target
 - [x] 4. Tests and assertions
 - [x] 5. Coverage closure, planted bugs caught
 - [x] 6. Measurements written into this page
-- [ ] 7. The real cluster in place of the model (planned: the cluster has no RTL yet)
+- [ ] 7. The real cluster in place of the model

@@ -8,7 +8,7 @@ UVM. The specification is [../README.md](../README.md).
 | Level | What runs | The hostlink's answer is compared with | Why that is trusted |
 |---|---|---|---|
 | Link (`hostlink/`) | Directed and random commands, two clocks at any ratio, host stalls, resets | A prediction from the commands alone: every action on the cluster's ports and every result, in order | The prediction and the cluster model are written from the two specifications and know nothing about the FIFOs or the executor |
-| Real cluster | The same tests with the cluster's RTL in place of the model, compared with the cluster driven directly | The cluster driven directly | Planned. The cluster has no RTL yet |
+| Real cluster | The same tests with the cluster's RTL in place of the model, compared with the cluster driven directly | The cluster driven directly | Planned |
 
 ![The UVM environment](../docs/img/tb.svg)
 
@@ -137,5 +137,5 @@ results to the host.
 |---|---|---|
 | 2026-12-04 | First RTL and testbench, against the cluster model | 8 of 8 tests passed (`make regress`, seeds 1 and 2), 0 mismatches, 0 assertion errors. `hostlink_closure_test` reached 100% coverage. 5 of 5 planted bugs caught by both tests (`make mutants`). `make lint` clean. Measurements as above |
 
-Not run: the real cluster in place of the model (no RTL), timing of the synchronizers (not
+Not run: the real cluster in place of the model, timing of the synchronizers (not
 placed and routed).
