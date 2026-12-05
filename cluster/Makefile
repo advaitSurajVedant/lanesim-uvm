@@ -70,6 +70,7 @@ regress: $(ROWS_BIN) ## run the 9 row-level tests
 # ---- Planted bugs in the RTL: one build each; the tests must catch every one ------------------
 # Bit 0: the exchange skips its last entry. Bit 1: no stall. Bit 2: the exchange starts when the
 # first tile ends. Bit 3: the table entry in the read slot is not held on a stall.
+# Each build is deleted after its run; the logs stay.
 MUTANTS   ?= 0001 0010 0100 1000
 MUT_TESTS ?= rows_random_test rows_stall_test rows_length_test
 
@@ -86,6 +87,7 @@ mutant-one:
 	$(call rows_build,$(MUT_DIR)/uvm,"+define+CLUSTER_BUGS=4'b$(MUT_BUGS)")
 	@$(PYTHON) ../tools/regress.py --expect-mismatch --bin $(MUT_DIR)/uvm/Vtb_rows_top \
 	  --logs $(MUT_DIR)/logs --seed $(SEED) $(MUT_TESTS)
+	@rm -r $(MUT_DIR)/uvm   # about 1 GB per build; the logs stay
 
 # ---- Synthesis and timing: the cluster alone, TILES = 2 ----------------------------------------
 .PHONY: synth depth fmax

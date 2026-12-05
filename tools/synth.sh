@@ -13,8 +13,8 @@
 # with synth_xilinx. These are resource counts after technology mapping, not a placed-and-routed
 # result: there is no timing here.
 #
-# SYNTH_PREP, if set, is a list of Yosys commands run right after reading the sources. The cluster
-# uses it to drop the parameters of the tile black box it synthesizes against.
+# SYNTH_PREP, if set, is a list of Yosys commands run right after reading the sources, for example
+# to drop the parameters of a black box. No part's Makefile uses it today.
 set -euo pipefail
 [ $# -ge 2 ] || { sed -n '2,6p' "$0"; exit 2; }
 top="$1"; flist="$2"; shift 2

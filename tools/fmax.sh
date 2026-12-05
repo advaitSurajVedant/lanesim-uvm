@@ -3,7 +3,7 @@
 #
 #   tools/fmax.sh <top module> <file list> [output folder] [-- <read_slang arguments>]
 #   tools/fmax.sh tile tile/rtl/tile.f tile/build/fmax
-#   tools/fmax.sh cluster cluster/rtl/cluster.f cluster/build/fmax -- -G TILES=2
+#   tools/fmax.sh system_cluster rtl/system_cluster.f build/fmax_cluster -- -G TILES=2
 #
 # "Place and route" is the step that puts the logic on the FPGA and wires it up. The clock speed
 # is the tool's estimate after that step, not a measurement on a board.

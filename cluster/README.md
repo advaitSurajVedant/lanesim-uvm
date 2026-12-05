@@ -2,9 +2,11 @@
 
 **The control and the exchange that let several [tiles](../tile/README.md) run one design together.**
 
-**State: specification of the cluster without tiles. The tiles are outside the cluster and are
-wired to it at the [top level](../rtl/README.md) (`system_cluster`). RTL and tests follow this
-page.** The test plan and results are in [uvm/README.md](uvm/README.md).
+**State: RTL and a UVM testbench of the cluster alone, with a tile responder in place of the
+tiles. The tiles are outside the cluster and are wired to it at the [top level](../rtl/README.md)
+(`system_cluster`), where the cluster is also tested with real tiles. Synthesized; placed and
+routed alone and with 2 tiles (estimate).** The test plan and results are in
+[uvm/README.md](uvm/README.md).
 
 ## Why
 
@@ -182,14 +184,19 @@ passes the same 5 stages; when it leaves, every write is done and `done` pulses.
 
 ## Numbers
 
-The cluster alone, without tiles. Not measured yet for this layout.
+The cluster alone, without tiles, `TILES` = 2. Measured on 2026-12-05 in this folder.
 
 | | Value | From |
 |---|---|---|
-| LUTs, flip-flops, block RAM, 2 tiles | Not measured yet | `make synth` |
-| Longest path between registers, 2 tiles | Not measured yet | `make depth` |
-| Clock speed, placed and routed, 2 tiles (estimate) | Not measured yet | `make fmax` |
+| LUTs, flip-flops, block RAM | 292 (+ 23 SRL), 269, 1 RAMB36 | `make synth` (Yosys `synth_xilinx`, AMD 7 series) |
+| Longest path between registers | 10 gates | `make depth` (unit delay per gate, not timing) |
+| Clock speed, placed and routed (estimate) | 179.3 to 180.5 MHz | `make fmax`, 2 seeds (nextpnr, Lattice ECP5-85) |
+| Slowest path, seed 1 | 5.54 ns: the exchange table's block RAM output to the holding register (`xr_entry`) | `make fmax` |
+| Cells | 393 LUT4, 447 flip-flops, 2 block RAMs (DP16KD) | `make fmax` (Yosys `synth_ecp5`) |
 | With tiles: clocks per simulated cycle, clock speed, longest path | See `system_cluster` in [rtl/README.md](../rtl/README.md#numbers) | `make perf`, `make fmax`, `make depth` in the main directory |
+
+The clock speed has no I/O pads, so paths that start or end at a port are not timed. Alone, every
+path to and from the tile side ends at a port. With tiles the slowest path is inside a tile.
 
 ## Run it
 
@@ -224,7 +231,7 @@ Tests with real tiles, and the split designs, run in the main directory ([uvm/RE
 | How many tiles | `TILES`, 1 to 16 | 4 bits name a tile |
 | How a design is split | By flip-flop, tiles filled in order. See the [compiler](../compiler/README.md) | The simplest split that keeps the mailbox rule |
 | Start and end | One `start` and one `done` for the whole cluster | The host sees one machine |
-| Registers between the exchange table and the tiles | A holding register on the table output; the tile's row port in two stages. `XCHG_LAG` = 5, C = 7 | Cost: 2 clocks per run and 2 of host I/O, 88 → 92 clocks per simulated cycle on `acc2`, 96 → 100 on `acc3`. Benefit: 83 → 148 to 157 MHz with 2 tiles (`make fmax` with the tiles inside the cluster, 2026-12-05) |
+| Registers between the exchange table and the tiles | A holding register on the table output; the tile's row port in two stages. `XCHG_LAG` = 5, C = 7 | Cost: 2 clocks per run and 2 of host I/O, 88 → 92 clocks per simulated cycle on `acc2`, 96 → 100 on `acc3`. Benefit: 83 → 148 to 157 MHz with 2 tiles (`make fmax` with the tiles inside the cluster, 2026-12-05; 154 to 162 MHz for `system_cluster` with 2 tiles) |
 | A row read of a tile at or above `TILES` | Answered with 0, and `error` is set | A host that waits for every `row_rvalid` never hangs |
 | Where the tiles are | Outside the cluster. The cluster has a tile side; `system_cluster` at the [top level](../rtl/README.md) wires `TILES` tiles to it | Each part compiles and is tested alone. Every connection between parts lives at the top level |
 
@@ -237,4 +244,4 @@ Tests with real tiles, and the split designs, run in the main directory ([uvm/RE
 - [x] 4. UVM: a split design against its own RTL
 - [x] 5. Coverage closure, planted bugs caught
 - [x] 6. Measurements written into this page
-- [ ] 7. Tiles outside the cluster: the cluster tested alone with a tile responder, the tests with real tiles at the top level
+- [x] 7. Tiles outside the cluster: the cluster tested alone with a tile responder, the tests with real tiles at the top level

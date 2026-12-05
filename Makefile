@@ -221,6 +221,7 @@ perf-one: $(DESIGN_BIN) $(UVM_BIN)
 # ---- Planted wiring bugs (BUG_* in rtl/system_pkg.sv): one build each, the tests must catch each --
 # Bits 0 to 2 (hostlink to cluster) run through the hostlink on acc2. Bits 3 and 4 (cluster to
 # tiles) run at the tiles + cluster level: row level on TILES tiles, design level on acc2.
+# Each build is deleted after its run; the logs stay.
 SYS_MUTANTS ?= 00001 00010 00100
 SC_MUTANTS  ?= 01000 10000
 MUT_TESTS   ?= sys_random_test sys_run_test sys_neighbour_test
@@ -247,15 +248,18 @@ mutant-sys: $(DBUILD)/xchg.hex
 	$(call uvm_build,$(MUT_DIR)/uvm,"+define+SYSTEM_BUGS=5'b$(MUT_MASK)")
 	@$(PYTHON) tools/regress.py --expect-mismatch --bin $(MUT_DIR)/uvm/Vtb_system_top --prog $(DBUILD) \
 	  --logs $(MUT_DIR)/logs --seed $(SEED) $(MUT_TESTS)
+	@rm -r $(MUT_DIR)/uvm   # about 1 GB per build; the logs stay
 
 mutant-sc: $(DBUILD)/xchg.hex
 	@echo "planted bug mask $(MUT_MASK), tiles + cluster:"
 	$(call rows_build,$(ROWS_DIR)_mut_$(MUT_MASK)/uvm,"+define+SYSTEM_BUGS=5'b$(MUT_MASK)")
 	@$(PYTHON) tools/regress.py --expect-mismatch --bin $(ROWS_DIR)_mut_$(MUT_MASK)/uvm/Vtb_system_cluster_rows_top \
 	  --logs $(ROWS_DIR)_mut_$(MUT_MASK)/logs --seed $(SEED) $(MUT_ROWS)
+	@rm -r $(ROWS_DIR)_mut_$(MUT_MASK)/uvm
 	$(call design_build,$(MUT_DIR)/design,"+define+SYSTEM_BUGS=5'b$(MUT_MASK)")
 	@$(PYTHON) tools/regress.py --expect-mismatch --bin $(MUT_DIR)/design/Vtb_design_top --prog $(DBUILD) \
 	  --logs $(MUT_DIR)/design-logs --seed $(SEED) $(MUT_DESIGN)
+	@rm -r $(MUT_DIR)/design
 
 # ---- Static checks, logic depth, place and route ---------------------------------------------------
 .PHONY: lint depth fmax fmax-system fmax-system-cluster
