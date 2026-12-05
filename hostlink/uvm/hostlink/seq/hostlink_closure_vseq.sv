@@ -12,6 +12,9 @@ class hostlink_closure_vseq extends hostlink_vseq_base;
     hostlink_cmds_vseq         cmds  = hostlink_cmds_vseq::type_id::create("cmds");
     hostlink_order_vseq        order = hostlink_order_vseq::type_id::create("order");
     hostlink_reset_vseq        rst   = hostlink_reset_vseq::type_id::create("reset");
+    hostlink_burst_vseq        burst = hostlink_burst_vseq::type_id::create("burst");
+    hostlink_run_vseq          run   = hostlink_run_vseq::type_id::create("run");
+    hostlink_load_vseq         load  = hostlink_load_vseq::type_id::create("load");
     rnd.n_cmds = n_cmds; ratio.n_cmds = n_cmds; bp.n_cmds = n_cmds;
     cmds.n_cmds = n_cmds; order.n_cmds = n_cmds;
     smoke.start(m_sequencer, this);
@@ -20,6 +23,9 @@ class hostlink_closure_vseq extends hostlink_vseq_base;
     bp.start(m_sequencer, this);
     cmds.start(m_sequencer, this);
     order.start(m_sequencer, this);
+    burst.start(m_sequencer, this);
+    run.start(m_sequencer, this);
+    load.start(m_sequencer, this);
     rst.start(m_sequencer, this);
   endtask
 endclass

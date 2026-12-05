@@ -41,8 +41,13 @@ interface hostlink_if;
   logic             error;
   logic [31:0]      cycles;
 
-  // Testbench-only probes (not ports): words in each FIFO, from its two binary pointers. Coverage
-  // reads them; no check does.
+  // Testbench-only probes (not ports): words in each FIFO, from its two binary pointers; results
+  // in the return buffer; a RUN or a LOAD in the executor's head register that waits for a READ
+  // in flight or for the quiet window after a WRITE. Coverage reads them; no check does.
   int               cmdq_words;
   int               rspq_words;
+  int               rb_words;
+  logic             run_wait_read;
+  logic             load_wait_read;
+  logic             load_wait_write;
 endinterface

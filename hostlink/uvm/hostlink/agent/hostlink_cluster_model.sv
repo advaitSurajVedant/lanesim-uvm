@@ -4,16 +4,22 @@
 //   load_we    stores the word, by kind: LOAD_PROG by tile and address, LOAD_FF_BASE by tile,
 //              LOAD_XCHG by address, LOAD_XCHG_LEN once
 //   row_we     stores the row of tile row_tile at row field row_addr (any 11-bit field)
-//   row_re     answers row_rvalid with the row CLUSTER_RD_LAT clocks later; a row never written
-//              reads 0
-//   start      busy goes high for run_min to run_max clocks (cfg), then done pulses once, with
-//              busy low, and cycles counts the run
+//   row_re     answers row_rvalid with the row CLUSTER_RD_LAT clocks later, in order, one access
+//              per clock, also in the clock before start; a row never written reads 0. The row
+//              is the one on the clock of row_re, so a WRITE right after it does not change it
+//   start      busy goes high on the next clock for run_min to run_max clocks (cfg), then done
+//              pulses once, with busy low, and cycles counts the run. A read still in flight when
+//              start comes is answered with its row inverted: the cluster does not promise a row
+//              read across a run, and the hostlink must not start one
 //   tile >= TILES (cfg.tiles), on a load that names a tile or a row access: ignored, error is
 //              set until reset. A read of such a tile is still answered, with 0
+//   cfg.err_cycles  error goes high at the done of a run whose cycles count is in the list, as a
+//              tile's error would
 //
 // It reports a check failure when it is touched while busy, or started while busy. Its rows and
-// load words stay over a reset (they are memories); busy, done, error, cycles and pending reads
-// do not.
+// load words stay over a reset (they are memories). busy, done, error, cycles and pending reads
+// are reset by rst_n when cfg.cluster_reset is 1; with 0 the cluster has its own reset and keeps
+// all of them over the hostlink's reset.
 class hostlink_cluster_model extends uvm_component;
   `uvm_component_utils(hostlink_cluster_model)
   hostlink_cfg        cfg;
@@ -24,11 +30,12 @@ class hostlink_cluster_model extends uvm_component;
   bit           error  = 1'b0;
   logic [31:0]  cycles = '0;
   int unsigned  busy_left = 0;
-  logic [64:0]  pipe [CLUSTER_RD_LAT];   // pending reads: {valid, row}, oldest last
+  logic [65:0]  pipe [CLUSTER_RD_LAT];   // pending reads: {spoiled by a start, valid, row}, oldest last
   int unsigned  check_failures = 0;
   // for measurements: cluster clocks since time 0, and the clock of every start
   longint unsigned clocks = 0;
   longint unsigned start_clock[$];
+  longint unsigned read_clock[$];
 
   function new(string name, uvm_component parent);
     super.new(name, parent);
@@ -73,17 +80,23 @@ class hostlink_cluster_model extends uvm_component;
 
   task run_phase(uvm_phase phase);
     clear();
-    forever begin
-      @(posedge v.cluster_clk or negedge v.rst_n);
-      if (v.rst_n !== 1'b1) clear();
-      else step();
-    end
+    fork
+      forever begin
+        @(negedge v.rst_n);
+        if (cfg.cluster_reset) clear();
+      end
+      forever begin
+        @(posedge v.cluster_clk);
+        if (v.rst_n !== 1'b1 && cfg.cluster_reset) clear();
+        else step();
+      end
+    join
   endtask
 
   // One rising edge of the cluster clock. busy_left > 0 means busy was high before this edge.
   task step();
     bit          busy_now = busy_left > 0;
-    logic [64:0] answer   = '0;
+    logic [65:0] answer   = '0;
     clocks++;
     if (busy_now && (v.load_we === 1'b1 || v.row_we === 1'b1 || v.row_re === 1'b1))
       fail("the cluster was loaded, written or read while busy");
@@ -100,6 +113,7 @@ class hostlink_cluster_model extends uvm_component;
     end
     if (v.row_re === 1'b1 && !busy_now) begin
       answer[64] = 1'b1;
+      read_clock.push_back(clocks);
       if (v.row_tile >= cfg.tiles) error = 1'b1;
       else if (rows.exists({v.row_tile, v.row_addr})) answer[63:0] = rows[{v.row_tile, v.row_addr}];
     end
@@ -109,7 +123,8 @@ class hostlink_cluster_model extends uvm_component;
     for (int i = CLUSTER_RD_LAT - 1; i > 0; i--) pipe[i] = pipe[i - 1];
     pipe[0] = answer;
     v.row_rvalid <= pipe[CLUSTER_RD_LAT - 1][64];
-    v.row_rdata  <= pipe[CLUSTER_RD_LAT - 1][63:0];
+    v.row_rdata  <= pipe[CLUSTER_RD_LAT - 1][65] ? ~pipe[CLUSTER_RD_LAT - 1][63:0]
+                                                 : pipe[CLUSTER_RD_LAT - 1][63:0];
 
     // runs
     v.done <= 1'b0;
@@ -117,12 +132,14 @@ class hostlink_cluster_model extends uvm_component;
       busy_left--;
       if (busy_left == 0) begin
         cycles++;
+        if (cycles inside {cfg.err_cycles}) error = 1'b1;
         v.busy   <= 1'b0;
         v.done   <= 1'b1;
         v.cycles <= cycles;
       end
     end else if (v.start === 1'b1) begin
       busy_left = $urandom_range(cfg.run_max, cfg.run_min);
+      foreach (pipe[i]) if (pipe[i][64]) pipe[i][65] = 1'b1;
       v.busy <= 1'b1;
       start_clock.push_back(clocks);
     end

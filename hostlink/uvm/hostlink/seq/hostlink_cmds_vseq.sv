@@ -8,8 +8,8 @@ class hostlink_cmds_vseq extends hostlink_vseq_base;
   task body();
     cmd_op_e ops [4] = '{CMD_WRITE, CMD_RUN, CMD_READ, CMD_LOAD};
     foreach (ops[a]) foreach (ops[b]) begin
-      send(make(ops[a], $urandom_range(15), $urandom_range(15), rand_word()), 2);
-      send(make(ops[b], $urandom_range(15), $urandom_range(15), rand_word()));
+      send(rand_cmd_of(ops[a]), 2);
+      send(rand_cmd_of(ops[b]));
     end
     for (int t = 0; t < 16; t++) begin
       int unsigned row = $urandom_range(2047);
@@ -21,7 +21,7 @@ class hostlink_cmds_vseq extends hostlink_vseq_base;
     end
     for (int k = 0; k < 4; k++)
       for (int i = 0; i < 4; i++) send(make(CMD_LOAD, $urandom_range(15), (k << 10) | $urandom_range(1023), rand_word()));
-    send(make(CMD_RUN, 0, 0, '0));
+    send(make_run(1));
     p_gap = 0;
     traffic(n_cmds);
     drain();

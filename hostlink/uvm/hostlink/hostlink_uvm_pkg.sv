@@ -40,7 +40,9 @@ package hostlink_uvm_pkg;
     OBS_READ,           // cluster: row_re
     OBS_START,          // cluster: start
     OBS_RDATA,          // cluster: row_rvalid
-    OBS_DONE            // cluster: done
+    OBS_DONE,           // cluster: done
+    OBS_RB,             // cluster clock: results in the return buffer changed (probe)
+    OBS_WAIT            // cluster clock: a RUN or a LOAD starts to wait for a barrier (probe)
   } obs_kind_e;
 
   // The clock ratio f_host : f_cluster.
@@ -56,7 +58,7 @@ package hostlink_uvm_pkg;
   function automatic string cmd_str(cmd_t c);
     case (c.op)
       CMD_WRITE: return $sformatf("WRITE tile %0d row %0d value %h", c.tile, c.addr[10:0], c.data[63:0]);
-      CMD_RUN:   return "RUN";
+      CMD_RUN:   return $sformatf("RUN %0d", c.data[31:0]);
       CMD_READ:  return $sformatf("READ tile %0d row %0d", c.tile, c.addr[10:0]);
       default:   return $sformatf("LOAD kind %0d tile %0d addr %0d word %h", c.addr[11:10], c.tile,
                                   c.addr[9:0], c.data);

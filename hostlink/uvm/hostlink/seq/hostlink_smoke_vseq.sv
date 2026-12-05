@@ -10,9 +10,10 @@ class hostlink_smoke_vseq extends hostlink_vseq_base;
     send(make(CMD_WRITE, 1, 1024 + 3, 75'hfeed_f00d_dead_beef));
     send(make(CMD_READ, 0, 5, '0));
     send(make(CMD_READ, 1, 1024 + 3, '0));
-    send(make(CMD_RUN, 0, 0, '0));
+    send(make_run(1));
     send(make(CMD_READ, 2, 9, '0));                // a row never written reads 0
-    send(make(CMD_RUN, 0, 0, '0), 3);
+    send(make_run(3), 3);
+    send(make_run(0));
     drain();
   endtask
 endclass

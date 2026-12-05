@@ -8,15 +8,17 @@ by an open tool as an estimate; not run on a board. Not yet run with the real cl
 
 ## Why
 
-Today the host drives a tile's ports directly. That has two costs:
+Without the hostlink the host drives a tile's ports directly. That has two costs:
 
 | Cost | Size |
 |---|---|
-| The tile waits while the host writes inputs and reads outputs | 26 of 74 clocks per simulated cycle on the example design (35%) |
+| The tile waits while the host writes inputs and reads outputs | 26 of 74 clocks per simulated cycle on the example design (35%), `make perf` in `../tile` |
 | The host must run on the tile's clock | A real host (Ethernet, USB, a soft CPU) has its own clock |
 
 With the hostlink the host queues commands in one FIFO and collects results from another. Each
-side keeps its own clock.
+side keeps its own clock. The hostlink keeps several `READ`s in flight, so on the same work the
+cluster waits 17 clocks per simulated cycle, not 26 (`make perf`, [Numbers](#numbers)). One `RUN`
+command runs many simulated cycles.
 
 ## Interface
 
@@ -41,14 +43,18 @@ One command is 93 bits: `{op[1:0], tile[3:0], addr[11:0], data[74:0]}`.
 | `op` | Name | The cluster does | The host gets back |
 |---:|---|---|---|
 | 0 | `WRITE` | Writes `data[63:0]` to row `addr[10:0]` of tile `tile` | Nothing |
-| 1 | `RUN` | Runs one simulated cycle on every tile | `{31'b0, error, cycles[31:0]}` |
+| 1 | `RUN` | Runs N = `data[31:0]` simulated cycles on every tile, back to back. Stops early after a cycle that ends with `error` high | One result for the whole `RUN`: `{31'b0, error, cycles[31:0]}` as they are on the clock of its last `done` |
 | 2 | `READ` | Reads row `addr[10:0]` of tile `tile` | The 64-bit row |
 | 3 | `LOAD` | Loads one word of the compiled design: kind `addr[11:10]`, address `addr[9:0]`, word `data` | Nothing |
 
 `addr[10:0]` of `WRITE` and `READ` is a row field as the [tile](../tile/README.md#rows-and-lanes)
 defines it. The kinds of `LOAD` are the cluster's [load kinds](../cluster/README.md#loading).
-`addr[11]` of a `WRITE` or `READ`, `data[74:64]` of a `WRITE` and every field but `op` of a
-`RUN` are not used. Results come back in the order of their commands.
+`addr[11]` of a `WRITE` or `READ`, `data[74:64]` of a `WRITE`, and every field but `op` and
+`data[31:0]` of a `RUN` are not used. Results come back in the order of their commands.
+
+A `RUN` of N = 0 starts nothing. It answers with `error` and `cycles` as they are once the
+`READ`s before it have been answered. A `RUN` with `error` already high still runs one cycle,
+then stops.
 
 ### Cluster side (cluster clock)
 
@@ -57,30 +63,49 @@ defines it. The kinds of `LOAD` are the cluster's [load kinds](../cluster/README
 | `cluster_clk` | in | 1 | The cluster's clock |
 | The [cluster's ports](../cluster/README.md#interface) except `clk` and `rst_n` | the other way | | Same names and widths |
 
-The hostlink drives the load port, the row port and `start`. It waits for `row_rvalid` after a
-read and for `done` after a start. The result of a `RUN` is `error` and `cycles` as they are on
-the clock where `done` is high. The hostlink touches the cluster only while `busy` is low. The
-cluster answers every `row_re` with `row_rvalid`, also for a tile at or above `TILES` (with 0),
-so a `READ` always gets its result.
+The hostlink drives the load port, the row port and `start`, all from registers. It keeps
+these rules:
+
+| # | Rule |
+|---|---|
+| 1 | Commands reach the cluster in command order, at most one per cluster clock, only while `busy` is low |
+| 2 | A `READ` is issued without waiting for the answer of the `READ` before it. The cluster answers every `row_re` with `row_rvalid` `HOST_RD_LAT` = 5 clocks later, in order, so results stay in command order. Answers are matched by `row_rvalid` and a count of `READ`s in flight, not by counting clocks. An answer while no `READ` is in flight is ignored |
+| 3 | A `READ` or a `RUN` is issued only if it can reserve a slot in the return buffer: results not yet in the result FIFO (in flight plus in the buffer) < `RB_DEPTH` = 8. The slot is freed when the result goes into the result FIFO. So every result has a place and none is lost |
+| 4 | `RUN` is a barrier: it is issued only when no `READ` is in flight. Each next `start` comes on the clock after `done`. After each `done` the `RUN` stops if `error` is high. Nothing else is issued during a `RUN` |
+| 5 | `WRITE` goes one per clock, also while `READ`s are in flight, also in the clock before `start` |
+| 6 | `LOAD` is a barrier too: it is issued only when no `READ` is in flight and no `WRITE` was issued in the last `ROW_LAT` clocks. `LOAD_FF_BASE` changes how the cluster translates a row address. With this rule the link does not depend on the clock in which the cluster takes that value for an access already in its row port |
+| 7 | After reset the hostlink issues nothing for `ROW_LAT` + 1 clocks, so the answer to a `READ` from before the reset cannot be taken for a new `READ` |
+
+The cluster answers every `row_re`, also for a tile at or above `TILES` (with 0), so a `READ`
+always gets its result.
+
+| Parameter | Default | Meaning |
+|---|---:|---|
+| `DEPTH` | 16 | Words in each FIFO, a power of two |
+| `ROW_LAT` | 5 | The cluster's `HOST_RD_LAT`. The hostlink does not import the cluster's package. Used by rules 6 and 7 only |
+| `BUG` | 0 | One bit per planted bug (`hostlink_pkg`). Only testbenches change it. See [uvm/README.md](uvm/README.md) |
 
 ### Reset
 
 One reset input, `rst_n`, active low and asynchronous. The hostlink releases it in step with
 each clock, so both sides always leave reset empty. After a reset during traffic the commands
 and results that were queued are gone. `cmd_ready` and `rsp_valid` stay low until that side's
-reset is released, on the second clock edge after `rst_n` goes high. The hostlink does not
-reset the cluster.
+reset is released, on the second clock edge after `rst_n` goes high. Then the executor waits
+`ROW_LAT` + 1 cluster clocks more (rule 7). The hostlink does not reset the cluster. A run that
+was in progress keeps `busy` high, and the executor waits for it. The rest of an interrupted
+`RUN` is dropped.
 
 ## Inside
 
 | Module | Clock | Job |
 |---|---|---|
-| `hostlink_pkg` | | The command and its fields, the op codes, the planted bugs |
+| `hostlink_pkg` | | The command and its fields, the op codes, `RB_DEPTH`, the planted bugs |
 | `hostlink_reset` | Destination | Releases the reset in step with one clock, through 2 flip-flops |
 | `hostlink_sync` | Destination | Carries one Gray-coded pointer across, through 2 flip-flops |
 | `hostlink_fifo` | Both | Dual-clock FIFO, valid/ready on each side, 16 deep (a parameter). Registered `full` and `empty`, from Gray codes compared |
-| `hostlink_exec` | Cluster | Takes one command, drives the cluster for one clock, waits for the answer, queues the result |
-| `hostlink` | Both | The two FIFOs, the two resets and the executor. No logic of its own |
+| `hostlink_exec` | Cluster | Issues commands in order on the cluster's ports by rules 1 to 7. Counts `READ`s in flight and reserved slots. Runs a `RUN` of N cycles |
+| `hostlink_rbuf` | Cluster | The return buffer: a single-clock FIFO of 8 results of 64 bits, between the cluster's answers and the result FIFO. Never written when full, since every write has a reserved slot |
+| `hostlink` | Both | The two FIFOs, the two resets, the executor and the return buffer. No logic of its own |
 
 ### How a pointer crosses clocks
 
@@ -91,34 +116,80 @@ change is either the old value or the new one, never a value that was not there.
 arrives late makes the FIFO look fuller to the writer and emptier to the reader, never the other
 way.
 
-The executor has four states: `IDLE` (take a command while `busy` is low), `READ` (wait for
-`row_rvalid`), `RUN` (wait for `done`) and `PUSH` (wait for room in the result FIFO). A result
-goes into the result FIFO on the clock it arrives if there is room. If not, the executor holds
-it and takes no command, so a full result FIFO stalls the link and never loses a result.
-`WRITE` and `LOAD` take one cluster clock each, back to back.
+### The executor
+
+Commands from the command FIFO first go into two registers, `head` and `spare`. The executor
+decides from `head` alone. It takes a word from the FIFO whenever `spare` is empty, so the FIFO's
+read and the decision fall in different clocks. Commands still move one per clock; the cost is
+1 clock of latency.
+
+The executor has three states: `IDLE` (issue the command in `head` if its rule allows), `RUN`
+(wait for `done`, then start again or end) and `RUN0` (write the result of a `RUN` of N = 0 one
+clock after it is issued, so the `error` of a `WRITE` or `LOAD` right before it is seen). Four
+counters hold the rules: `READ`s in flight, reserved slots, clocks since the last `WRITE` (for
+`LOAD`) and clocks since reset. `row_rvalid` writes the row into the return buffer. The end of a
+`RUN` writes `{31'b0, error, cycles}`. Only one of them can happen in a clock, since no `READ` is
+in flight during a `RUN`. The oldest result in the buffer goes to the result FIFO on a clock
+where that FIFO has room, and frees its slot.
+
+A `READ` holds its slot for 7 cluster clocks when the result FIFO takes at once: 1 in the issue
+register, 5 in the cluster, 1 in the buffer. 8 slots is the next power of two, and sustains one
+`READ` per cluster clock: 1.00 cluster clock per `READ` in a burst of 100 (`make perf`). A full
+result FIFO fills the buffer and then holds `READ` and `RUN` back. It never loses a result.
 
 ## Numbers
 
-Measured on 2026-12-05, with `DEPTH = 16` and no planted bug.
+Measured on 2026-12-05, with `DEPTH = 16`, `ROW_LAT = 5` and no planted bug. Before is the
+hostlink that handles one command at a time (commit `3d76490`); after is the one this page
+specifies.
 
-| | Value | From |
-|---|---:|---|
-| LUTs | 175 | `make synth` (Yosys `synth_xilinx`, AMD 7 series) |
-| Flip-flops | 247 | `make synth` |
-| LUTRAM, the two FIFO memories | 27 `RAM32M` | `make synth` |
-| Longest path between registers | 13 gates, into the result FIFO's `full` | `make depth` (unit delay per gate, not timing) |
-| Clock speed, placed and routed (estimate) | `cluster_clk` 191 to 193 MHz, `host_clk` 207 to 213 MHz | `make fmax`, 2026-12-05, 2 seeds |
-| Slowest path (`cluster_clk`) | a flip-flop, the command FIFO read, several LUTs, a flip-flop: 5.18 ns | `make fmax` |
+| | Before | After | From |
+|---|---:|---:|---|
+| LUTs | 175 | 318 | `make synth` (Yosys `synth_xilinx`, AMD 7 series) |
+| Flip-flops | 247 | 428 | `make synth` |
+| LUTRAM | 27 `RAM32M` | 38 `RAM32M` | `make synth` |
+| Longest path between registers | 13 gates, into the result FIFO's `full` | 18 gates, into the count of starts left in a `RUN` (a 32-bit count down) | `make depth` (unit delay per gate, not timing) |
+| Clock speed `cluster_clk`, placed and routed (estimate) | 191 to 193 MHz | 177 to 190 MHz | `make fmax`, 2 seeds |
+| Clock speed `host_clk`, same | 207 to 213 MHz | 212 to 215 MHz | `make fmax`, 2 seeds |
+| Slowest path (`cluster_clk`), seed 1 | a flip-flop, the command FIFO read, several LUTs, a flip-flop: 5.18 ns | the command FIFO read, the test for N = 0 of a `RUN`, into `spare`: 5.27 ns | `make fmax` |
 
 The clock speed comes from nextpnr for a Lattice ECP5-85 (speed grade 8) with no I/O pads, so paths to and from the ports are not counted. It is the tool's estimate, not a measurement on a board.
-| `READ` latency, command taken to result taken, host idle, 1:1 clocks | 14 host clocks | `make perf` |
-| The same, host clock 4 times slower / 4 times faster | 6 / 43 host clocks | `make perf` |
-| Cluster clocks per simulated cycle, example design's host work, runs of 48 clocks | 113: 48 busy, 65 for 6 writes and 8 reads | `make perf` |
-| The same with the host on the tile's ports | 74: 48 running, 26 for the writes and reads | `make perf` in `../tile` |
 
-The example design's host work is 6 row writes, `RUN` and 8 row reads per simulated cycle. The
-model of the cluster stands in for the cluster here. Its runs last 48 clocks, as the tile's run
-of the example design does.
+The `head` and `spare` registers are there for the clock speed. Without them the decision
+depends on the word read from the command FIFO, and that FIFO's `empty` depends on the decision:
+`cluster_clk` 160 MHz on both seeds, below the tile's 164 to 165 MHz. With `head` alone: 163.5 to
+163.7 MHz. Both registers cost 103 LUTs and 190 flip-flops (215 LUTs and 238 flip-flops without
+them, `make synth`) and 1 cluster clock of latency. Measured on 2026-12-05.
+
+Performance, from `make perf` (`hostlink_perf_test`), 2026-12-05. The clock ratio is
+f_host : f_cluster: 1:4 is a host clock of 40 ns and a cluster clock of 10 ns.
+
+| | Ratio | Before | After |
+|---|---|---:|---:|
+| `READ` latency, command taken to result taken, host idle, in host clocks | 1:1 | 14 | 16 |
+| | 1:4 | 6 | 6 |
+| | 4:1 | 43 to 45 | 51 to 61 (mean 51.2) |
+| | 10 ns : 13.7 ns | 16 to 17 | 19 to 20 |
+| Cluster clocks per simulated cycle, the example design's host work, runs of 48 clocks | 1:1 | 113: 48 busy, 65 for the I/O | 65: 48 busy, 17 for the I/O |
+| | 1:4, 4:1, 10 ns : 13.7 ns | 113 at each | 65 at each |
+| Host clocks per simulated cycle, same work | 1:1 | 113.1 | 65.2 |
+| | 1:4 | 28.4 | 16.4 |
+| | 4:1 | 452.2 | 260.5 |
+| | 10 ns : 13.7 ns | 154.9 | 89.2 |
+| Cluster clocks per `READ`, a burst of 100 | 1:1, 4:1, 10 ns : 13.7 ns | 7 (by design, not measured) | 1.00 |
+| | 1:4 | 7 (same) | 4.00: the host sends one command per host clock |
+| Cluster clocks per simulated cycle inside one `RUN` of 100, runs of 48 clocks | all 4 | no such `RUN` | 50.0: 48 busy, 2 between runs |
+
+With the host on the tile's ports the example design costs 74 clocks per simulated cycle: 48
+running, 26 for the I/O (`make perf` in `../tile`). Through the hostlink it costs 65.
+
+The example design's host work is 6 row writes, `RUN` of 1 and 8 row reads per simulated cycle.
+The model of the cluster stands in for the cluster here. Its runs last 48 clocks, as the tile's
+run of the example design does. The 17 clocks of I/O are: 1 with `done` high, 1 for the executor
+to leave `RUN`, 8 `READ`s, 6 `WRITE`s, 1 with `start` high. The 8 `READ`s and the next 6 `WRITE`s
+go back to back, and the last answer is in before the `RUN` is next, so the barrier costs
+nothing here. The command FIFO does not hold the host back either: at 1:4 the host's 15 commands
+per simulated cycle are queued during the 48 clocks of the run.
 
 ## Run it
 
@@ -127,7 +198,7 @@ of the example design does.
 make lint                 # Verilator lint of the RTL
 make regress              # UVM: every test against the cluster model
 make mutants              # planted bugs, one build each: every one must be caught
-make perf                 # latency and clocks per simulated cycle at 4 clock ratios
+make perf                 # latency, clocks per simulated cycle and per READ at 4 clock ratios
 make synth                # LUTs, flip-flops, LUTRAM
 make fmax                 # clock speed on a Lattice ECP5-85 (place and route)
 make depth                # gates on the longest path into every register
@@ -136,11 +207,13 @@ make help                 # every target
 
 ## Limits
 
-- **One command at a time.** A `READ` costs 7 cluster clocks: 1 to drive it, 5 for the row to
-  come back, 1 to queue it. 8 reads cost 56 clocks, where the host on the tile's ports reads one
-  row per clock. So the cluster waits 65 clocks per simulated cycle on the example design, not
-  26. What the hostlink gives is that the host no longer runs on the cluster's clock.
-- **Tested against a model of the cluster only.** The real cluster takes the model's place in stage 7.
+- **A `RUN` cannot be cut short from the host.** It ends after N cycles or on `error`. A host
+  that sent a large N can only reset the hostlink, and the cluster still ends its current cycle.
+- **A host that does not take results holds `READ`s back.** At most 8 results wait in the return
+  buffer and 16 in the result FIFO. Then `READ` and `RUN` wait, and the command FIFO fills.
+- **Tested against a model of the cluster only.** The real cluster takes the model's place in
+  stage 7. The model follows the [cluster side](#cluster-side-cluster-clock) facts: one access
+  per clock, every answer 5 clocks later in order, and the row as it is on the clock of `row_re`.
 - **Clock speed is an estimate.** Placed and routed by an open tool, not run on a board. The timing
   constraints for the synchronizers are still not written, so the paths between the two clocks are not checked.
 
@@ -151,18 +224,18 @@ make help                 # every target
 | Handshake | valid/ready | The AXI-Stream rule |
 | Clock crossing | Gray pointers through 2 flip-flops | See above |
 | FIFO depth | 16, a parameter | Tests reach full and empty quickly |
-| `RUN` | One simulated cycle per command | The smallest state machine |
+| `READ`s in flight | One per cluster clock, answers matched by `row_rvalid` and a count | The cluster's row port is a pure pipeline. Waiting for each answer cost 7 clocks per `READ` |
+| Where results wait | A return buffer of 8 on the cluster clock, with a slot reserved when a `READ` or `RUN` is issued | An answer cannot be stopped once its `READ` is out, so its place must exist before. The result FIFO's `full` is registered and its read pointer arrives 2 clocks late, and it says nothing about room for answers already in flight. A level signal from the dual-clock FIFO would mean changing it and would still be late and pessimistic. The buffer counts exactly, on one clock, and leaves both FIFOs as they are |
+| `RUN` | N cycles from `data[31:0]`, one result for the whole `RUN` | A host runs many simulated cycles with one command: 50 cluster clocks per cycle, 48 of them running (`make perf`) |
+| Early stop | After each `done`, a `RUN` stops if `error` is high | Cycles after an error are wasted, and the result's `cycles` says where it rose |
+| `RUN` as a barrier | Issued only with no `READ` in flight; nothing issued during a `RUN` | The cluster does not promise a row read across a run. Results stay in order |
+| `LOAD` as a barrier | Issued only with no `READ` in flight and no `WRITE` in the last `ROW_LAT` clocks | `LOAD_FF_BASE` changes the row address translation. The tile takes the value in the clock of the access (`tile_state`), so the cluster does not need the wait today. The link does not rely on that. `LOAD` comes once per design, so the wait costs nothing per simulated cycle |
+| `head` and `spare` registers | Between the command FIFO and the decision | `cluster_clk` stays above the tile's 165 MHz. Without them: 160 MHz |
 | Loading the design | A fourth command, `LOAD` | The host needs no port on the cluster clock |
 | Naming a tile | A tile field in every command | A command stands alone. The link keeps no state between commands |
 | Reset | One input for both sides | A FIFO with one side reset and the other not is in no defined state |
 | The cluster in the testbench | A small model first, then the real cluster | The link is verified on its own first |
 | A read of a tile at or above `TILES` | The cluster answers it with 0 and sets `error` | The hostlink needs no timeout. See the [cluster's errors](../cluster/README.md#errors) |
-
-## Open decisions
-
-| Decision | Options |
-|---|---|
-| Reads in flight | One at a time, as built: 65 cluster clocks of I/O per simulated cycle. Or several `READ`s in flight, one per clock, results queued in order: about 23 (an estimate, not built) |
 
 ## Stages
 

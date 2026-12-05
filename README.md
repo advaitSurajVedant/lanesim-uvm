@@ -50,6 +50,7 @@ Each part's page says exactly what goes into it and what comes out.
 | Longest path in the tile | 6 gates between registers | Yosys netlist |
 | Clock speed of the tile | 164 to 165 MHz on a Lattice ECP5-85, placed and routed, an estimate | nextpnr |
 | Clock speed of a cluster of 2 tiles | 157 to 160 MHz, same method | nextpnr |
+| Clocks per simulated cycle of the test design, host through the hostlink | 65: 48 running, 17 for host I/O. With the host on the tile's ports: 74, of them 26 for host I/O. The hostlink against a model of the cluster | UVM simulation |
 
 Not known yet: how fast it runs on a board. The clock speeds are place-and-route estimates, so
 there is no speed comparison with a software simulator.

@@ -9,6 +9,17 @@
 //   hostlink_exec_sva, in the executor (cluster clock)
 //     a_idle_cluster_only      the cluster is loaded, written, read or started only while busy is low
 //     a_one_action             at most one of load_we, row_we, row_re, start per clock
+//     a_no_start_reading       no start while a READ is in flight
+//     a_slots                  reserved slots never above RB_DEPTH
+//     a_load_quiet             no load_we within ROW_LAT clocks after a row_we or row_re
+//     a_boot                   nothing driven in the first ROW_LAT + 1 clocks after reset
+//     a_run_starts             a RUN of N causes at most N starts
+//     a_read_rate              a READ in the head register with busy low, no RUN in progress,
+//                              a free slot and the boot window over: row_re on the next clock
+//   hostlink_rbuf_sva, in the return buffer (cluster clock)
+//     a_rb_no_write_full       written only while it holds fewer than RB_DEPTH results
+//     a_rb_no_read_empty       a result leaves only while one is held
+//     a_rb_room                a result leaves only into a result FIFO with room
 //
 // The FIFO's word count is worked out from both binary pointers directly. That is fine in a
 // simulation and is not how the FIFO itself knows it.
@@ -80,18 +91,51 @@ module hostlink_exec_sva
 `ifdef LANESIM_UVM
   import uvm_pkg::*;
 `endif
-(
-  input logic clk,
-  input logic rst_n,
-  input logic load_we,
-  input logic row_we,
-  input logic row_re,
-  input logic start,
-  input logic busy
+  import hostlink_pkg::*;
+#(
+  parameter int ROW_LAT = 5
+) (
+  input logic       clk,
+  input logic       rst_n,
+  input logic       load_we,
+  input logic       row_we,
+  input logic       row_re,
+  input logic       start,
+  input logic       busy,
+  input logic [1:0] state,       // 0 = IDLE
+  input logic [3:0] rd_cnt,
+  input logic [3:0] used,
+  input logic [2:0] boot,
+  input logic       head_v,
+  input cmd_t       head,
+  input logic       take_run
 );
 `ifdef LANESIM_UVM
   `include "uvm_macros.svh"
 `endif
+
+  logic [ROW_LAT-1:0] row_hist;    // row_hist[i]: row_we or row_re i + 1 clocks ago
+  int unsigned        since_rst;   // clocks since the reset was released, up to ROW_LAT + 2
+  logic [31:0]        run_n;       // N of the RUN in progress
+  logic [32:0]        run_starts;  // starts it has caused
+
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      row_hist   <= '0;
+      since_rst  <= 0;
+      run_n      <= '0;
+      run_starts <= '0;
+    end else begin
+      row_hist  <= {row_hist[ROW_LAT-2:0], row_we || row_re};
+      if (since_rst <= ROW_LAT + 1) since_rst <= since_rst + 1;
+      if (take_run) begin
+        run_n      <= head.data[31:0];
+        run_starts <= '0;
+      end else if (start) begin
+        run_starts <= run_starts + 1;
+      end
+    end
+  end
 
   a_idle_cluster_only: assert property (@(posedge clk) disable iff (!rst_n)
                                         load_we || row_we || row_re || start |-> !busy)
@@ -99,7 +143,63 @@ module hostlink_exec_sva
   a_one_action: assert property (@(posedge clk) disable iff (!rst_n)
                                  $onehot0({load_we, row_we, row_re, start}))
     else `HOSTLINK_SVA_ERR("more than one of load_we, row_we, row_re, start in one clock")
+  a_no_start_reading: assert property (@(posedge clk) disable iff (!rst_n)
+                                       start |-> rd_cnt == '0)
+    else `HOSTLINK_SVA_ERR($sformatf("start while %0d READ(s) were in flight", rd_cnt))
+  a_slots: assert property (@(posedge clk) disable iff (!rst_n) used <= 4'(RB_DEPTH))
+    else `HOSTLINK_SVA_ERR($sformatf("%0d slots of the return buffer reserved", used))
+  a_load_quiet: assert property (@(posedge clk) disable iff (!rst_n)
+                                 load_we |-> row_hist == '0)
+    else `HOSTLINK_SVA_ERR($sformatf("a LOAD within %0d clocks of a row access", ROW_LAT))
+  a_boot: assert property (@(posedge clk) disable iff (!rst_n)
+                           since_rst <= ROW_LAT + 1 |-> !(load_we || row_we || row_re || start))
+    else `HOSTLINK_SVA_ERR($sformatf("the executor drove the cluster %0d clocks after reset", since_rst))
+  a_run_starts: assert property (@(posedge clk) disable iff (!rst_n)
+                                 start |-> run_starts < 33'(run_n))
+    else `HOSTLINK_SVA_ERR($sformatf("start number %0d of a RUN of %0d", run_starts + 1, run_n))
+  a_read_rate: assert property (@(posedge clk) disable iff (!rst_n)
+                                head_v && head.op == CMD_READ && state == 2'd0 && boot == '0 && !busy &&
+                                used < 4'(RB_DEPTH) |=> row_re)
+    else `HOSTLINK_SVA_ERR("a READ that could go was not issued on the next clock")
+endmodule
+
+module hostlink_rbuf_sva
+`ifdef LANESIM_UVM
+  import uvm_pkg::*;
+`endif
+  import hostlink_pkg::*;
+(
+  input logic       clk,
+  input logic       rst_n,
+  input logic       exec_rb_valid,
+  input logic       rbuf_pop,
+  input logic       rspq_ready,
+  input logic [3:0] wptr,
+  input logic [3:0] rptr
+);
+`ifdef LANESIM_UVM
+  `include "uvm_macros.svh"
+`endif
+
+  logic [3:0] words;
+  assign words = wptr - rptr;
+
+  a_rb_no_write_full: assert property (@(posedge clk) disable iff (!rst_n)
+                                       exec_rb_valid |-> words < 4'(RB_DEPTH))
+    else `HOSTLINK_SVA_ERR($sformatf("a result was written into the return buffer while it held %0d", words))
+  a_rb_no_read_empty: assert property (@(posedge clk) disable iff (!rst_n)
+                                       rbuf_pop |-> words != '0)
+    else `HOSTLINK_SVA_ERR("a result left the return buffer while it was empty")
+  a_rb_room: assert property (@(posedge clk) disable iff (!rst_n)
+                              rbuf_pop |-> rspq_ready)
+    else `HOSTLINK_SVA_ERR("a result left the return buffer for a full result FIFO")
 endmodule
 
 bind hostlink_fifo hostlink_fifo_sva #(.WIDTH(WIDTH), .DEPTH(DEPTH)) u_sva (.*);
-bind hostlink_exec hostlink_exec_sva u_sva (.*);
+bind hostlink_exec hostlink_exec_sva #(.ROW_LAT(ROW_LAT)) u_sva (
+  .clk, .rst_n, .load_we, .row_we, .row_re, .start, .busy, .state, .rd_cnt, .used, .boot,
+  .head_v, .head, .take_run
+);
+bind hostlink_rbuf hostlink_rbuf_sva u_sva (
+  .clk, .rst_n, .exec_rb_valid, .rbuf_pop, .rspq_ready, .wptr, .rptr
+);

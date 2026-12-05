@@ -13,6 +13,11 @@ class hostlink_cfg extends uvm_object;
   int unsigned run_min   = 1;      // clocks busy is high after start
   int unsigned run_max   = 20;
   int unsigned tiles     = 16;     // TILES of the cluster: a higher tile number is an error
+  // error goes high during the run whose cycles count (since the cluster's reset) is in this list
+  int unsigned err_cycles[$];
+  // 1: rst_n resets the cluster too. 0: the cluster has its own reset and keeps running, busy,
+  // error, cycles and the reads in flight over the hostlink's reset
+  bit          cluster_reset = 1'b1;
 
   function new(string name = "hostlink_cfg");
     super.new(name);

@@ -6,10 +6,10 @@
 // clock: +HOST_NS=10 +CLUSTER_NS=13.7 +PHASE_NS=2.9 (ns). A sequence may change the periods
 // between phases. rst_n is low for the first 5 periods of the slower clock.
 //
-// Build with +define+HOSTLINK_BUG=5'b00010 (any mask of hostlink_pkg's BUG_* bits) to plant bugs
-// (`make mutants`): the tests must then fail.
+// Build with +define+HOSTLINK_BUG=9'b000000010 (any mask of hostlink_pkg's BUG_* bits) to plant
+// bugs (`make mutants`): the tests must then fail.
 `ifndef HOSTLINK_BUG
-  `define HOSTLINK_BUG 5'b00000
+  `define HOSTLINK_BUG 9'b000000000
 `endif
 
 module tb_hostlink_top;
@@ -54,9 +54,19 @@ module tb_hostlink_top;
     .start(hif.start), .busy(hif.busy), .done(hif.done), .error(hif.error), .cycles(hif.cycles)
   );
 
-  // probes for coverage: words in each FIFO, from its two binary pointers
+  // probes for coverage: words in each FIFO, from its two binary pointers; results in the return
+  // buffer; a RUN or a LOAD in the executor's head register held back by a barrier
   assign hif.cmdq_words = (int'(dut.u_cmdq.wbin) - int'(dut.u_cmdq.rbin)) & (2 * DEPTH - 1);
   assign hif.rspq_words = (int'(dut.u_rspq.wbin) - int'(dut.u_rspq.rbin)) & (2 * DEPTH - 1);
+  assign hif.rb_words   = (int'(dut.u_rbuf.wptr) - int'(dut.u_rbuf.rptr)) & (2 * RB_DEPTH - 1);
+  wire exec_head_ready  = dut.u_exec.head_v && dut.u_exec.state == 2'd0 && dut.u_exec.boot == '0 &&
+                          !hif.busy;
+  assign hif.run_wait_read   = exec_head_ready && dut.u_exec.head.op == CMD_RUN &&
+                               dut.u_exec.rd_cnt != '0;
+  assign hif.load_wait_read  = exec_head_ready && dut.u_exec.head.op == CMD_LOAD &&
+                               dut.u_exec.rd_cnt != '0;
+  assign hif.load_wait_write = exec_head_ready && dut.u_exec.head.op == CMD_LOAD &&
+                               dut.u_exec.rd_cnt == '0 && dut.u_exec.wr_quiet != '0;
 
   initial begin
     hostlink_cfg             cfg      = new("cfg");

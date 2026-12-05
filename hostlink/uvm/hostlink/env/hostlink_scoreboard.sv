@@ -2,13 +2,21 @@
 // and every result, in order, and compares them with what the monitors saw.
 //
 //   command taken    -> the port action it must cause: LOAD on the load port, WRITE or READ on
-//                       the row port, RUN as start. Queued in exp_port.
+//                       the row port, RUN of N as up to N starts. Queued in exp_port.
 //   port action seen -> must be the head of exp_port, field by field. It is then applied to a
 //                       reference of the cluster written from cluster/README.md (rows, load
-//                       words, error, cycles); a READ or a RUN queues the result it must give.
+//                       words, error, cycles). A READ queues its row as the result it must give.
+//                       A start counts a cycle; the RUN stays at the head until its N-th start,
+//                       or until the reference's error is high after a start, and then queues
+//                       {31'b0, error, cycles}. A RUN of N = 0 queues that result as soon as it
+//                       reaches the head: it has no port action.
 //   result taken     -> must be the head of exp_rsp.
 //   reset            -> both queues are flushed (queued commands and results are gone, as the
-//                       specification says); error and cycles of the reference restart at 0.
+//                       specification says). error and cycles of the reference restart at 0 if
+//                       the reset reaches the cluster (cfg.cluster_reset).
+//
+// The reference's error also goes high at a start whose cycles count is in cfg.err_cycles, the
+// knob that makes the cluster model's error go high in that run.
 //
 // So no word may be lost, repeated or reordered on either path. At the end, anything still
 // expected counts as lost, and the reference's rows and load words must equal the cluster
@@ -22,6 +30,8 @@ class hostlink_scoreboard extends uvm_component;
   typedef struct {
     hostlink_obs want;                      // the port action
     realtime     t;                         // when its command was taken
+    bit          run;                       // a RUN: want is a start, left of them still to come
+    int unsigned left;
   } exp_port_t;
   typedef struct {
     logic [63:0] value;
@@ -42,6 +52,10 @@ class hostlink_scoreboard extends uvm_component;
   int unsigned cmds = 0, actions = 0, results = 0, runs = 0, resets = 0;
   int unsigned flushed_port = 0, flushed_rsp = 0;
   int unsigned bad_port = 0, bad_rsp = 0, lost_port = 0, lost_rsp = 0, bad_state = 0;
+  // READs the cluster has not answered yet; at a reset that does not reach the cluster they
+  // become stale, and their answers, which the link must ignore, are counted when they come
+  // after the release
+  int unsigned rd_out = 0, stale = 0, late_answers = 0;
   longint unsigned progress = 0;           // commands, port actions, results, resets; the watchdog reads it
   int unsigned messages = 0, max_messages = 20;
 
@@ -100,9 +114,20 @@ class hostlink_scoreboard extends uvm_component;
         cmds++;
         e.want = port_action(o.c);
         e.t    = o.t;
+        e.run  = o.c.op == CMD_RUN;
+        e.left = e.run ? o.c.data[31:0] : 0;
         exp_port.push_back(e);
+        settle();
       end
-      OBS_LOAD, OBS_WRITE, OBS_READ, OBS_START: on_action(o);
+      OBS_LOAD, OBS_WRITE, OBS_READ, OBS_START: begin
+        if (o.kind == OBS_READ) rd_out++;
+        on_action(o);
+      end
+      OBS_RDATA:
+        if (stale > 0) begin
+          stale--;
+          late_answers += o.len;
+        end else if (rd_out > 0) rd_out--;
       OBS_RSP:   on_result(o);
       OBS_RESET: begin
         resets++;
@@ -110,33 +135,65 @@ class hostlink_scoreboard extends uvm_component;
         flushed_rsp  += exp_rsp.size();
         exp_port.delete();
         exp_rsp.delete();
-        ref_error  = 1'b0;
-        ref_cycles = '0;
+        if (cfg.cluster_reset) begin
+          ref_error  = 1'b0;
+          ref_cycles = '0;
+        end else begin
+          stale += rd_out;
+        end
+        rd_out = 0;
       end
       default: ;
     endcase
   endfunction
 
+  // A RUN ends: its result is the reference's error and cycles now.
+  function void run_result(realtime t);
+    exp_rsp_t r;
+    r.t     = t;
+    r.op    = CMD_RUN;
+    r.value = {31'b0, ref_error, ref_cycles};
+    exp_rsp.push_back(r);
+  endfunction
+
+  // A RUN of N = 0 at the head has no port action: it gives its result now.
+  function void settle();
+    while (exp_port.size() > 0 && exp_port[0].run && exp_port[0].left == 0) begin
+      run_result(exp_port[0].t);
+      void'(exp_port.pop_front());
+    end
+  endfunction
+
   function void on_action(hostlink_obs o);
-    realtime t = o.t;
     actions++;
     if (exp_port.size() == 0) begin
       bad_port++;
       err("MISMATCH", $sformatf("the cluster saw %s with no command left to cause it", o.port_str()));
+      apply(o, o.t, 1'b0);
+    end else if (!same_action(o, exp_port[0].want)) begin
+      exp_port_t e = exp_port.pop_front();
+      bad_port++;
+      err("MISMATCH", $sformatf("the cluster saw %s; the next command asks for %s",
+                                o.port_str(), e.run ? $sformatf("START (RUN, %0d left)", e.left)
+                                                    : e.want.port_str()));
+      apply(o, e.t, 1'b0);
+    end else if (exp_port[0].run) begin
+      apply(o, exp_port[0].t, 1'b1);
+      exp_port[0].left--;
+      if (exp_port[0].left == 0 || ref_error) begin
+        run_result(exp_port[0].t);
+        void'(exp_port.pop_front());
+      end
     end else begin
       exp_port_t e = exp_port.pop_front();
-      t = e.t;
-      if (!same_action(o, e.want)) begin
-        bad_port++;
-        err("MISMATCH", $sformatf("the cluster saw %s; the next command asks for %s",
-                                  o.port_str(), e.want.port_str()));
-      end
+      apply(o, e.t, 1'b1);
     end
-    apply(o, t);
+    settle();
   endfunction
 
-  // The reference cluster follows what the cluster really saw (cluster/README.md, Errors).
-  function void apply(hostlink_obs o, realtime t);
+  // The reference cluster follows what the cluster really saw (cluster/README.md, Errors). A READ
+  // that belongs to its command queues its row as the result.
+  function void apply(hostlink_obs o, realtime t, bit expected);
     exp_rsp_t r;
     r.t = t;
     case (o.kind)
@@ -151,13 +208,11 @@ class hostlink_scoreboard extends uvm_component;
         r.value = '0;
         if (o.tile >= cfg.tiles) ref_error = 1'b1;
         else if (ref_rows.exists({o.tile, o.addr[10:0]})) r.value = ref_rows[{o.tile, o.addr[10:0]}];
-        exp_rsp.push_back(r);
+        if (expected) exp_rsp.push_back(r);
       end
       default: begin                        // start
         ref_cycles++;
-        r.op    = CMD_RUN;
-        r.value = {31'b0, ref_error, ref_cycles};
-        exp_rsp.push_back(r);
+        if (ref_cycles inside {cfg.err_cycles}) ref_error = 1'b1;
       end
     endcase
   endfunction
@@ -230,6 +285,7 @@ class hostlink_scoreboard extends uvm_component;
       "  results            %0d   wrong or extra %0d, never seen %0d\n",
       "  cluster state      %0d rows and load words, %0d differ from the reference\n",
       "  resets             %0d   flushed %0d commands and %0d results\n",
+      "  late answers       %0d   <- answers to READs from before a reset, after its release (ignored)\n",
       "  latency READ       %s host clocks (min / mean / max), %0d results\n",
       "  latency RUN        %s host clocks (min / mean / max), %0d results\n",
       "  simulated cycles   %0d   <- RUN results checked\n",
@@ -237,7 +293,7 @@ class hostlink_scoreboard extends uvm_component;
       "  check failures     %0d   <- protocol breaks the cluster model saw\n",
       "  lanes passed       %0d / 2   <- paths with no mismatch: commands to the cluster, results to the host"},
       cmds, actions, bad_port, lost_port, results, bad_rsp, lost_rsp, ref_rows.size() + ref_loads.size(),
-      bad_state, resets, flushed_port, flushed_rsp, lat_str(0), lat_n[0], lat_str(1), lat_n[1],
+      bad_state, resets, flushed_port, flushed_rsp, late_answers, lat_str(0), lat_n[0], lat_str(1), lat_n[1],
       runs, mism, model == null ? 0 : model.check_failures, paths), UVM_NONE)
     if (runs == 0) `uvm_error("SCOREBOARD", "no RUN result was checked")
   endfunction

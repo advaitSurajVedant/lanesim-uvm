@@ -39,13 +39,30 @@ class hostlink_vseq_base extends uvm_sequence;
     return c;
   endfunction
 
-  // A random command. Rows come mostly from a small set, so reads find rows that were written.
+  // A RUN of n simulated cycles.
+  function cmd_t make_run(int unsigned n);
+    return make(CMD_RUN, 0, 0, 75'(n));
+  endfunction
+
+  // A random N for a RUN: 0 (1 in 10), 1 (6 in 10), 2 to 9 (2 in 10), 10 to 20 (1 in 10).
+  static function int unsigned rand_n();
+    int unsigned k = $urandom_range(9);
+    return k == 0 ? 0 : k < 7 ? 1 : k < 9 ? $urandom_range(9, 2) : $urandom_range(20, 10);
+  endfunction
+
+  // A random command of kind op. Rows come mostly from a small set, so reads find rows that were
+  // written. A RUN gets a random N.
+  function cmd_t rand_cmd_of(cmd_op_e op);
+    int unsigned addr = ($urandom_range(9) < 8) ? $urandom_range(15) : $urandom_range(4095);
+    if (op == CMD_RUN) return make_run(rand_n());
+    return make(op, $urandom_range(15), addr, rand_word());
+  endfunction
+
+  // A random command, from the weights.
   function cmd_t rand_cmd();
     int unsigned k = $urandom_range(w_write + w_run + w_read + w_load - 1);
-    int unsigned addr = ($urandom_range(9) < 8) ? $urandom_range(15) : $urandom_range(4095);
-    cmd_op_e op = k < w_write ? CMD_WRITE : k < w_write + w_run ? CMD_RUN :
-                  k < w_write + w_run + w_read ? CMD_READ : CMD_LOAD;
-    return make(op, $urandom_range(15), addr, rand_word());
+    return rand_cmd_of(k < w_write ? CMD_WRITE : k < w_write + w_run ? CMD_RUN :
+                       k < w_write + w_run + w_read ? CMD_READ : CMD_LOAD);
   endfunction
 
   function int unsigned rand_gap();
@@ -71,16 +88,21 @@ class hostlink_vseq_base extends uvm_sequence;
     `uvm_info("CLOCKS", $sformatf("host clock %0.2f ns, cluster clock %0.2f ns", host_ns, cluster_ns), UVM_LOW)
   endtask
 
-  // rst_n low for 3 periods of the slower clock, between host clock edges, then both sides out.
-  task pulse_reset();
+  // rst_n low for `periods` periods of the slower clock (3 by default), between host clock edges,
+  // then both sides out.
+  task pulse_reset(real periods = 3.0);
     real slow = p_sequencer.cfg.vif.host_ns > p_sequencer.cfg.vif.cluster_ns ?
                 p_sequencer.cfg.vif.host_ns : p_sequencer.cfg.vif.cluster_ns;
     @(posedge p_sequencer.cfg.vif.host_clk);
     #(0.3 * p_sequencer.cfg.vif.host_ns);
     p_sequencer.cfg.vif.rst_n = 1'b0;
-    #(3.0 * slow);
+    #(periods * slow);
     p_sequencer.cfg.vif.rst_n = 1'b1;
     #(4.0 * slow);
+  endtask
+
+  task cluster_clocks(int unsigned n);
+    repeat (n) @(posedge p_sequencer.cfg.vif.cluster_clk);
   endtask
 
   task body();
