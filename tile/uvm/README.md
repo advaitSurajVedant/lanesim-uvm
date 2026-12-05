@@ -9,7 +9,7 @@ The tile is checked at two levels. Each catches different bugs.
 
 | Level | What runs | The tile's answer is compared with | Why that is trusted |
 |---|---|---|---|
-| Instruction (`isa/`) | Random and directed programs | A model of the instruction set | The model is about 40 lines and has no pipeline |
+| Instruction (`isa/`) | Random and directed programs | A model of the instruction set | The model is about 60 lines and has no pipeline. It takes the tile's `MIN_DIST` |
 | Design (`design/`) | A compiled design, 64 lane tests per run | The same design's Verilog in Verilator, one copy per lane | Verilator never sees the tile or the compiler |
 
 Assertions (`sva/tile_sva.sv`) are bound into the tile and run in every test at both levels.
@@ -27,12 +27,13 @@ Assertions (`sva/tile_sva.sv`) are bound into the tile and run in every test at 
 | # | The tile must | Test | Coverage | Checked by |
 |---|---|---|---|---|
 | T1 | Execute `LUT`, `NOP`, `EDGE` | `isa_smoke_test`, `isa_random_test` | Opcode, source kind, destination kind, table kind | Model |
-| T2 | Give a reader the newest value of a row written 1 to 5 slots earlier (forwarding), and the stored value from 6 slots on | `isa_bypass_test`, `isa_hazard_test` | Distance x source slot (28 bins); two writes in flight to one row | Model, `a_no_hazard` |
+| T2 | Give a reader the newest value of a row written `MIN_DIST` to 5 slots earlier (forwarding), and the stored value from 6 slots on | `isa_bypass_test`, `isa_hazard_test` | Distance x source slot (28 bins); two writes in flight to one row | Model, `a_fwd_used`, `a_no_fwd` |
+| T2a | Set `error` for a LUT that reads a row 1 to `MIN_DIST` - 1 slots after its write, and never for a legal read, a `NOP` or an empty slot. The run still ends with `done` | `isa_dist_test`, `isa_bypass_test` | Distance x error | Model, `a_close_read_flagged`, `a_close_has_a_cause` |
 | T3 | Run programs shorter than the pipeline | `isa_short_test` | Run length 1, 2-5, 6-40, 41+ | Model, `a_run_length` |
 | T4 | Swap every flip-flop at `EDGE`, over many cycles | `isa_ff_test` | `bank` at start x run length | Model, `a_edge_flips_bank` |
 | T5 | Let the host write and read every row, with either value of `bank` | `isa_host_test` | Directed: all 1,024 rows | Model, `a_read_latency` |
 | T6 | Set `error` for an unknown opcode, a source outside its memory bank, and a program with no `EDGE` | `isa_error_test` | Unknown opcode; ran off the end; error flag; `c_bad_bank` | Model, `a_bad_bank_flagged` |
-| T7 | Reach 100% of the coverage model | `isa_closure_test` | All four covergroups | The test fails below 100% |
+| T7 | Reach 100% of the coverage model, for the `MIN_DIST` it is built with | `isa_closure_test` | All four covergroups | The test fails below 100% |
 | T8 | Run a compiled design exactly as its RTL does, in 64 lanes | `acc_smoke_test`, `acc_random_test`, `acc_mixed_test`, `acc_corner_test`, `acc_reset_test` | Accumulator events | Verilator reference, design assertions |
 | T9 | Keep the host protocol and the run length (N + 9 clocks) | Every test | | Assertions |
 | T10 | Use the right `bank` for a row access in the clock before `start` and in the first clock after `busy` falls, and return a row written in the clock before its read | `isa_port_test` | `cg_port`: write and read before start, write and read after done, read after write | Model, `a_row_port_no_clash` |
@@ -43,25 +44,27 @@ A passing testbench is only worth something if it fails on a broken design.
 
 | Planted problem | Run | Expected |
 |---|---|---|
-| The tile with one forwarding path off (5 cases), then all off | `make mutants` | Mismatches in `isa_bypass_test` and `isa_hazard_test` on all 6 |
+| No forwarding of a result 4 slots old (`BUGS` bit 1) | `make mutants` | Mismatches in `isa_bypass_test` and `isa_hazard_test`; `a_fwd_used` fires |
+| No forwarding of a result 5 slots old (`BUGS` bit 2) | `make mutants` | Mismatches in `isa_bypass_test` and `isa_hazard_test`; `a_fwd_used` fires |
+| A read closer than `MIN_DIST` does not set `error` (`BUGS` bit 3) | `make mutants` | `error` differs from the model in `isa_dist_test` and `isa_bypass_test`; `a_close_read_flagged` fires |
 | The row port answers a read one clock early (`BUGS` bit 0) | `make mutants` | Mismatches in `isa_host_test` and `isa_port_test` |
 | A wrong design: reset only works when enabled | `make bug-demo` | The design's checks fire. The tile still matches the RTL |
 | One flipped bit in the program | `make fault-demo` | Scoreboard mismatches |
 
-`FWD` is a 5-bit parameter of the tile, one bit per forwarding path, so each path can be removed
-on its own. `BUGS` plants bugs in the row port, one bit each (`tile_pkg`).
+`BUGS` is a parameter of the tile with one bit per planted bug (`tile_pkg`). The mutants are built
+with the default `MIN_DIST` = 4, where the paths for 4 and 5 are the only ones.
 
 ## Instruction-level environment (`isa/`)
 
 | Component | File | Job |
 |---|---|---|
-| `host_item` | `isa/agent/host_item.sv` | One host operation: load a program, write rows, run, read rows. `no_gap` starts it in the clock after the previous one; `no_wait` ends a read without waiting for the answers |
+| `host_item` | `isa/agent/host_item.sv` | One host operation: load a program, write rows, run, read rows, reset. `no_gap` starts it in the clock after the previous one; `no_wait` ends a read without waiting for the answers |
 | `tile_driver` | `isa/agent/tile_driver.sv` | Drives the host port. Reads are pipelined, one `row_re` per clock |
-| `tile_monitor` | `isa/agent/tile_monitor.sv` | Passive. Reports every program write, row write, run and row read, and row accesses at the edges of a run. A run is reported at the top of its `done` clock |
-| `isa_model` | `isa/env/isa_model.sv` | The instruction set: rows, the `bank` bit, the memory bank rule, `LUT`, `EDGE`, errors |
-| `isa_scoreboard` | `isa/env/isa_scoreboard.sv` | Replays what the monitor saw on the model. Checks every row read, `error` and `cycles` |
+| `tile_monitor` | `isa/agent/tile_monitor.sv` | Passive. Reports every program write, row write, run, row read and reset, and row accesses at the edges of a run. A run is reported at the top of its `done` clock |
+| `isa_model` | `isa/env/isa_model.sv` | The instruction set: rows, the `bank` bit, the memory bank rule, the read-after-write rule (`MIN_DIST`), `LUT`, `EDGE`, errors. A row it has no value for is marked undefined |
+| `isa_scoreboard` | `isa/env/isa_scoreboard.sv` | Replays what the monitor saw on the model. Checks every row read the model has a value for, `error` and `cycles` |
 | `isa_coverage` | `isa/env/isa_coverage.sv` | Covergroups on what the tile really ran |
-| `isa_vseq_base` | `isa/seq/isa_vseq_base.sv` | `run_prog()`: load a program, run it, read every row back |
+| `isa_vseq_base` | `isa/seq/isa_vseq_base.sv` | `run_prog()`: load a program, run it, read every row back. `run_prog_flagged()`: the same between two resets, for a program with a read too soon |
 | `isa_prog` | `isa/isa_gen_pkg.sv` | A program and its row map. `randomize()` picks the knobs, `build()` the instructions |
 
 ### Random programs
@@ -69,27 +72,34 @@ on its own. `BUGS` plants bugs in the row port, one bit each (`tile_pkg`).
 | Knob | Range | Effect |
 |---|---|---|
 | `n_slots` | 1-120, weighted to 9-60 | Program length before `EDGE` |
-| `p_hazard` | 0-90% | Share of sources that read a result 1 to 7 slots old |
+| `p_hazard` | 0-90% | Share of sources that read a result `MIN_DIST` to 7 slots old |
+| `p_close` | 0% unless a test sets it | Share of sources that read a result 1 to `MIN_DIST` - 1 slots old: reads the tile must flag |
 | `p_nop` | 0-30% | NOPs between instructions, which shift the distances |
 | `p_ff_dst` | 0-50% | LUTs that write a flip-flop's next row |
 | `ff_base` | 48, 200, 1000 | Where flip-flop pairs start, including near the top of the address space |
 | `n_ff`, `n_in` | 1-8, 1-6 | Flip-flop pairs, input rows |
 
-Every generated program keeps the memory bank rule. Tests tighten the knobs with inline
-constraints (`isa_hazard_test`: `p_hazard >= 70`, `p_nop <= 5`).
+Every generated program keeps the memory bank rule. With `p_close` = 0 it also keeps every read
+at least `MIN_DIST` slots after its write: a source that would be closer reads a constant instead.
+Tests tighten the knobs with inline constraints (`isa_hazard_test`: `p_hazard >= 70`,
+`p_nop <= 5`; `isa_dist_test`: `p_close` = 25%, `p_hazard >= 30`, `p_nop <= 10`).
+
+`MIN_DIST` comes from the build: `make isa-regress MIN_DIST=n` builds the tile, the model, the
+programs and the coverage for n, in `build/isa_md<n>/`. Without it, the tile's default, 4.
 
 ### Tests
 
 | Test | Programs | For |
 |---|---|---|
 | `isa_smoke_test` | 1 hand-written | The environment works |
-| `isa_bypass_test` | 56 single-hazard programs (distance 1-7 x source slot 0-3 x NOP or LUT filler), all four sources in flight, youngest write wins, chains of 2, 5 and 30, a flip-flop's next row in flight while its current row is read, `EDGE` right behind a write | Each forwarding path by itself, and the cases around it |
+| `isa_bypass_test` | 56 single-hazard programs (distance 1-7 x source slot 0-3 x NOP or LUT filler): below `MIN_DIST` `error` is expected, `MIN_DIST` to 5 the forwarded value, 6 and 7 the stored one. All four sources reading results `MIN_DIST` to `MIN_DIST` + 3 slots old. Youngest write wins, with writes at `MIN_DIST` to 7 slots only. Chains of 2, 5 and 30 that read `MIN_DIST` and `MIN_DIST` + 1 back. A flip-flop's next row written and its current row read 1 slot later (no error, no forwarding). `EDGE` right behind a write | The check below `MIN_DIST`, each forwarding path by itself, and the cases around them |
 | `isa_short_test` | `EDGE` alone, `NOP` + `EDGE`, 1 to 6 LUTs | Programs shorter than the pipeline |
 | `isa_random_test` | 60 random x 4 runs | General |
-| `isa_hazard_test` | 60 random with dense hazards | Forwarding under load |
+| `isa_hazard_test` | 60 random with dense hazards, legal distances only | Forwarding under load |
 | `isa_ff_test` | 31 random with many flip-flop writes, 12 runs each | `bank` across many `EDGE`s |
 | `isa_host_test` | Every row written and read, across 2 `EDGE`s | Host port and the `bank` bit |
 | `isa_port_test` | 4 flip-flop pairs, 6 rounds: current rows written in the clock before `start` and read in the first clock after `busy` falls; reads in the clock before `start`; a write after `done` and its read in the next clock | The row port at both edges of a run |
+| `isa_dist_test` | 60 random programs with reads 1 to `MIN_DIST` - 1 slots after their write planted in random source slots (at least one per program), 2 runs, a reset before and after each | `error` for a read too soon, predicted by the model; the run still ends with `done` |
 | `isa_error_test` | A source outside its memory bank; an unknown opcode; 1,024 LUTs and no `EDGE` | `error`; stopping at the end of program memory |
 | `isa_closure_test` | All of the above in one simulation | Coverage closure |
 
@@ -99,7 +109,7 @@ constraints (`isa_hazard_test`: `p_hazard >= 70`, `p_nop <= 5`).
 
 | Covergroup | Coverpoints | Crosses |
 |---|---|---|
-| `cg_raw`, per source of every LUT | Distance back to the latest write of that row: none, 1, 2, 3, 4, 5, 6+. Source slot 0-3. Whether a second write to the same row is in flight and has to lose | Distance x slot (28 bins). Priority x slot |
+| `cg_raw`, per source of every LUT | Distance back to the latest write of that row: none, 1, 2, 3, 4, 5, 6+. Below `MIN_DIST` the bins are error bins, `MIN_DIST` to 5 forwarded, 6+ stored. Source slot 0-3. Whether a second write to the same row is in flight at a legal distance and has to lose. `error` after the run | Distance x slot (28 bins). Distance x error, with (below `MIN_DIST`, no error) ignored. Priority x slot (weight 0 when `MIN_DIST` >= 5, where it cannot happen) |
 | `cg_instr` | Opcode (`NOP`, `LUT`, `EDGE`, unknown). Source kind. Destination (row, flip-flop next). Table (all 0, all 1, copy, other) | |
 | `cg_run` | `bank` at start. Length (1, 2-5, 6-40, 41+, all 1,024). Ended by `EDGE` or ran off the end. `error` | `bank` x length |
 | `cg_port` | Row write before start, row read before start, write after done, read after done, read after write | |
@@ -123,8 +133,11 @@ Single tests stay below 100% by design: only `isa_error_test` can run off the en
 | `a_ff_base_even`, `a_ff_base_stable` | The rules for `cfg_ff_base` |
 | `a_bad_bank_flagged` | A source outside its memory bank raises `error` 3 clocks later |
 | `a_tt_copies_agree` | The copies of the truth-table register hold the same table |
-| `a_no_hazard`, per source | A forwarding path that is switched off is never needed |
-| `c_fwd_1` to `c_fwd_5`, per source | Cover: each forwarding path is used, from each source slot |
+| `a_close_read_flagged`, per source | A LUT that reads a row 1 to `MIN_DIST` - 1 slots after its write raises `error` 6 clocks after it is in DEC2 |
+| `a_close_has_a_cause` | The tile's check fires only for a LUT that read a row too soon: never for a legal distance, a `NOP`, `EDGE` or an empty slot |
+| `a_fwd_used`, per source and distance `MIN_DIST` to 5 | A read at that distance gets the select of its forwarding mux |
+| `a_no_fwd`, per source and distance below `MIN_DIST` | No forwarding select for that distance is ever set |
+| `c_fwd`, `c_close`, per source and distance | Cover: each forwarding path is used, and each distance below `MIN_DIST` is flagged, from each source slot |
 | `c_edge`, `c_ran_off`, `c_host_read`, `c_bad_bank` | Cover: each way a run ends, a host read, a bank error |
 | `c_access_before_start`, `c_access_after_done` | Cover: a row access in the clock before `start`, and in the `done` clock |
 
@@ -148,7 +161,7 @@ It answers two questions at once, for 64 tests per run:
 | Component | Does |
 |---|---|
 | `batch_seq` | Asks each lane's `lane_stim` for its next inputs: one `cycle_item` for 64 lanes |
-| `lanes_driver` | Drives the 64 reference copies. Writes the tile's input rows (row for bit *b*, bit *i* = lane *i*). Pulses `start`, waits for `done`. Reads the output rows. Gives the reference copies their clock edge |
+| `lanes_driver` | Drives the 64 reference copies. Writes the tile's input rows (row for bit *b*, bit *i* = lane *i*). Pulses `start`, waits for `done`, checks that `error` is low. Reads the output rows. Gives the reference copies their clock edge |
 | `tile_monitor` | Collects the tile's output rows |
 | `ref_monitor` | Samples the reference outputs before their clock edge |
 | `lanes_scoreboard` | Compares the two, lane by lane and bit by bit. Checks every `fail*` output is 0 |
@@ -206,6 +219,7 @@ prints them after each test. A zero means the stimulus never reached that case.
 
 ```bash
 make isa-regress                              # every instruction-level test
+make isa-regress MIN_DIST=6                   # the same for a tile built with MIN_DIST = 6
 make isa-sim ISA_TEST=isa_hazard_test SEED=7  # one of them
 make regress                                  # every design-level test, 64 lanes each
 make sim TEST=acc_random_test SEED=7          # one of them
@@ -248,3 +262,14 @@ Logs go to `build/isa/logs/` and `build/<design>/logs/`. The first build takes a
 | 2026-12-04 | Before the tile was split into one module per group of stages | 9 of 9 instruction-level tests passed with 100% coverage. 5 of 5 design-level tests passed. 6 of 6 mutants caught |
 | 2026-12-04 | The tile split into one module per group of stages | 9 of 9 instruction-level tests passed with 100% coverage. 5 of 5 design-level tests passed. 6 of 6 mutants caught. Also proven equivalent to the unsplit tile with Yosys (2,852 compare points) |
 | 2026-12-05 | Two register stages on the row port, `ROW_RD_LAT` = 4 | 10 of 10 instruction-level tests passed, closure at 100% on all four groups (723 runs). 5 of 5 design-level tests passed, 48 + 26 clocks per simulated cycle. 7 of 7 mutants caught |
+| 2026-12-05 | `MIN_DIST` = 4, the read-after-write check, programs compiled with latency 4 | `make isa-regress`: 11 of 11 passed, closure at 100% on all four groups (811 runs). `make isa-regress MIN_DIST=1`: 11 of 11, closure 100% (843 runs). `make isa-regress MIN_DIST=6`: 11 of 11, closure 100% (787 runs). `make regress`: 5 of 5, 48 + 26 clocks per simulated cycle, `error` low after every run. `make mutants`: 4 of 4 caught (table below) |
+
+Mutants, 2026-12-05 (`make mutants`, `SEED=1`, mismatches / SVA errors):
+
+| Planted bug | `isa_bypass_test` | `isa_hazard_test` | `isa_dist_test` | `isa_host_test` | `isa_port_test` |
+|---|---:|---:|---:|---:|---:|
+| No forwarding 4 back (bit 1) | 83 / 103 | 2,945 / 4,060 | | | |
+| No forwarding 5 back (bit 2) | 63 / 86 | 2,927 / 4,112 | | | |
+| No check (bit 3) | 48 / 48 | | 120 / 2,718 | | |
+| Row read one clock early (bit 0) | | | | 3,069 / 6 | 924 / 48 |
+
