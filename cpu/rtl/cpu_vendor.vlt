@@ -1,0 +1,5 @@
+// Lint configuration for the cpu: the vendored PicoRV32 file is upstream's code,
+// never edited, so its warnings are switched off for that file only. The part's own files are
+// linted with -Wall.
+`verilator_config
+lint_off -file "*/vendor/picorv32/picorv32.v"

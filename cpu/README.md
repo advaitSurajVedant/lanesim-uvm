@@ -8,7 +8,8 @@ copied unmodified into [`vendor/picorv32/`](vendor/picorv32/README.md) under its
 verified upstream. This repository's own work in `cpu/` is everything around the core: the wrapper
 RTL in `rtl/` (RAM, address decode, status registers), the testbench in `uvm/` and these pages.
 
-**State: specification. Nothing built yet.** What will be tested, and how, is in
+**State: RTL, linted, synthesized, and placed and routed by an open tool as an estimate. No
+testbench yet; not run on a board.** What will be tested, and how, is in
 [uvm/README.md](uvm/README.md).
 
 ## Why
@@ -113,13 +114,50 @@ bus, so the bus costs no clock of its own.
 
 ## Numbers
 
-Not measured yet. Size, clock speed and clocks per instruction come with the RTL (stage 1).
+Measured on 2026-12-05 with the defaults (`RAM_WORDS` = 4,096, the core options in
+[Decisions](#decisions), no planted bug).
+
+| | Value | From |
+|---|---|---|
+| Size, AMD 7 series | 1,238 LUTs, 469 flip-flops, 12 LUTRAM (the core's registers), 4 `RAMB36` (the RAM) | `make synth` (Yosys `synth_xilinx`) |
+| Size, Lattice ECP5 | 1,609 `LUT4`, 553 flip-flops, 32 `TRELLIS_DPR16X4` (registers), 8 `DP16KD` (the RAM) | `make fmax` (Yosys `synth_ecp5`) |
+| Clock speed, placed and routed (estimate) | 106.8 MHz (seed 1), 102.4 MHz (seed 2) | `make fmax`: nextpnr, ECP5-85, speed grade 8, no I/O pads |
+| Slowest path, seed 1 | The RAM's read data, through the read-data mux, into the core's instruction decode (`instr_jalr`): 9.36 ns | `make fmax` |
+
+The clock speed comes from nextpnr for a Lattice ECP5-85 (speed grade 8) with no I/O pads, so
+paths to and from the ports are not counted. It is the tool's estimate, not a measurement on a
+board.
+
+Clocks per instruction, from the first clock of one instruction to the first clock of the next,
+with every answer at once (RAM, status registers, an external bus with 0 waits). Measured in
+simulation on 2026-12-05 with `uvm/prog/cpu_perf.S` (32 instructions of one class per block, the
+cost of the block's marker subtracted) on a scratch bench outside the repository. The UVM
+measurement (`make perf`) comes in stage 6.
+
+| Class | Clocks |
+|---|---:|
+| ALU, register and immediate or two registers (`addi`, `add`, `sltu`, `lui`, `auipc`) | 3 |
+| Shift by 1 or by 31 | 3 |
+| Branch not taken | 3 |
+| Branch taken | 5 |
+| `jal` | 3 |
+| `jalr` | 6 |
+| Load or store, any width, RAM, status register or external bus with 0 waits | 5 |
+| External load or store with n waits | 5 + n |
 
 ## Run it
 
 ```bash
-make help
+../tools/setup_tools.sh   # once: Yosys, Verilator, UVM into ~/tools
+make lint                 # Verilator lint of the RTL
+make synth                # LUTs, flip-flops, block RAM (AMD 7 series)
+make fmax                 # clock speed on a Lattice ECP5-85 (place and route)
+make help                 # every target
 ```
+
+`make lint` runs Verilator with `-Wall` on the part's own files. The vendored `picorv32.v` is
+upstream's code and is never edited, so its warnings are switched off for that file only, by
+`rtl/cpu_vendor.vlt`.
 
 ## Limits
 
@@ -127,8 +165,8 @@ make help
   PicoRV32 has no debug port.
 - **The core is no longer developed upstream.** Its README at the vendored commit says "This
   project is no longer under active development".
-- **About 3 to 6 clocks per instruction.** PicoRV32 is built for size and clock speed, not for
-  instructions per clock. Measured values come with the RTL.
+- **3 to 6 clocks per instruction.** PicoRV32 is built for size and clock speed, not for
+  instructions per clock. See [Numbers](#numbers).
 - **RV32I only.** No multiply or divide, no compressed instructions, no counters (`RDCYCLE`).
 - **A bus that never answers stops the core.** See the bus rules.
 
@@ -141,7 +179,43 @@ make help
 | Traps | On illegal instructions and misaligned accesses | A broken program shows as `fault` instead of running on |
 | RAM | Block RAM, byte enables, synchronous read, the read started by the core's look-ahead interface | No wait clock per access |
 | External bus | The core's request passed through, no register | No clock lost per external transfer |
-| Core timing options | Measured in stage 1: clock speed, size, clocks per instruction | The aim is the most instructions per second at a reasonable size |
+| Core timing options | `BARREL_SHIFTER` = 1; `TWO_CYCLE_ALU`, `TWO_CYCLE_COMPARE` = 0; dual-port register file; `TWO_STAGE_SHIFT` = 1 (no effect with the barrel shifter) | Measured below: the most instructions per second, at 117 `LUT4` (8%) more than the core's defaults |
+| `LATCHED_MEM_RDATA` | 0 | `bus_rdata` is valid only in the clock of `bus_ready`, so the core must latch it |
+
+### The core's timing options, measured
+
+2026-12-05. Size and clock speed: `make fmax FMAX_ARGS="-G <option>=<value> ..."` (ECP5-85,
+2 seeds, an estimate). Clocks per instruction: the scratch bench of [Numbers](#numbers). MIPS is
+the lower clock speed of the two seeds divided by the mean clocks per instruction of an assumed
+mix, not a measured program: 20% ALU with an immediate, 15% ALU with two registers, 5% shifts,
+10% `lui`/`auipc`, 15% branches (half taken), 5% `jal`, 5% `jalr`, 15% loads, 10% stores.
+
+| Options (changed from the core's defaults) | `LUT4` | Flip-flops | MHz, seeds 1, 2 | ALU | Shift by 1, 31 | Branch not taken, taken | `jalr` | Load, store | Mix | MIPS |
+|---|---:|---:|---|---:|---|---|---:|---|---:|---:|
+| None (`TWO_STAGE_SHIFT` = 1) | 1,492 | 560 | 106.5, 109.5 | 3 | 5, 14 | 3, 5 | 6 | 5, 5 | 4.12 | 25.8 |
+| **`BARREL_SHIFTER` (chosen)** | **1,609** | **553** | **106.8, 102.4** | **3** | **3, 3** | **3, 5** | **6** | **5, 5** | **3.80** | **26.9** |
+| `BARREL_SHIFTER`, `TWO_STAGE_SHIFT` = 0 | 1,699 | 553 | 105.6, 104.7 | 3 | 3, 3 | 3, 5 | 6 | 5, 5 | 3.80 | 27.5 |
+| `TWO_STAGE_SHIFT` = 0 | 1,461 | 560 | 104.8, 103.3 | 3 | 5, 35 | 3, 5 | 6 | 5, 5 | 4.65 | 22.2 |
+| `BARREL_SHIFTER`, `TWO_CYCLE_ALU` | 1,695 | 653 | 101.1, 108.6 | 4 | 4, 4 | 4, 6 | 7 | 5, 5 | 4.50 | 22.5 |
+| `BARREL_SHIFTER`, `TWO_CYCLE_COMPARE` | 1,536 | 555 | 109.2, 105.4 | 3 | 3, 3 | 4, 6 | 6 | 5, 5 | 3.95 | 26.7 |
+| `BARREL_SHIFTER`, both two-cycle options | 1,646 | 655 | 103.8, 103.1 | 4 | 4, 4 | 5, 7 | 7 | 5, 5 | 4.65 | 22.2 |
+| Both two-cycle options | 1,619 | 598 | 103.4, 105.2 | 4 | 5, 14 | 5, 7 | 7 | 5, 5 | 4.92 | 21.0 |
+| `BARREL_SHIFTER`, single-port register file | 1,620 | 544 | 97.2, 100.2 | 3 (4 with two registers) | 3, 3 | 4, 6 | 6 | 5, 6 | 4.20 | 23.1 |
+| `BARREL_SHIFTER`, RAM read without the look-ahead interface (one wait per RAM read) | 1,736 | 470 | 107.4, 112.9 | 4 | 4, 4 | 4, 7 | 7 | 7, 6 | 5.03 | 21.4 |
+
+What the table shows:
+
+- **No option moves the clock speed beyond the spread between seeds** (97 to 113 MHz). In every
+  configuration the slowest path starts at the RAM's read data and ends in the core (load data
+  or instruction decode). The two-cycle options cut paths inside the core that are not the
+  slowest, so they only add clocks.
+- **The barrel shifter makes every shift 3 clocks** (5 to 14 without it) for 117 `LUT4` more.
+  With it, `TWO_STAGE_SHIFT` = 0 changes nothing in the core's behaviour; it came out 90 `LUT4`
+  larger in this run, so it stays at the core's default.
+- **The single-port register file is not smaller on the ECP5** (1,620 `LUT4`) and costs a clock
+  on instructions that read two registers.
+- **The look-ahead read saves a clock per fetch and per load.** The read without it (a variant
+  of `cpu_map` built for this measurement only) is not faster.
 
 ## Open decisions
 
@@ -154,7 +228,7 @@ make help
 ## Stages
 
 - [x] 0. Specification
-- [ ] 1. RTL first pass, measurements of the core's options
+- [x] 1. RTL first pass, measurements of the core's options
 - [ ] 2. UVM skeleton, one passing test
 - [ ] 3. Memory-map model and scoreboard
 - [ ] 4. Tests and assertions
