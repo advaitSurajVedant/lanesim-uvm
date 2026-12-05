@@ -84,8 +84,11 @@ package tile_pkg;
   localparam int DEFAULT_MIN_DIST = 4;
   localparam int FWD_REACH        = 5;    // the oldest result the tile can forward, in slots
 
-  // Planted bugs in the row port, one bit each, for testbenches only (parameter BUGS of tile).
-  localparam int TILE_BUG_RD_EARLY = 0;   // row_rvalid and row_rdata one clock early
-  localparam int TILE_N_BUGS       = 1;
+  // Planted bugs, one bit each, for testbenches only (parameter BUGS of tile).
+  localparam int TILE_BUG_RD_EARLY = 0;   // row port: row_rvalid and row_rdata one clock early
+  localparam int TILE_BUG_NO_FWD4  = 1;   // no forwarding of a result 4 slots old
+  localparam int TILE_BUG_NO_FWD5  = 2;   // no forwarding of a result 5 slots old
+  localparam int TILE_BUG_NO_CHECK = 3;   // a read closer than MIN_DIST does not set error
+  localparam int TILE_N_BUGS       = 4;
 
 endpackage

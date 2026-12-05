@@ -24,12 +24,15 @@
 // the reader (gated by the reader being a LUT) and leaves as wb_close when the reader is in WB;
 // tile_ctrl sets error. The registers that carry it through EX and WB are here, beside the
 // compares that feed them.
-
+//
+// BUGS can remove the distance-4 path, the distance-5 path or the check (tile_pkg), so a
+// testbench can check that it notices each one.
 module tile_read
   import tile_pkg::*;
 #(
-  parameter int LANES    = DEFAULT_LANES,
-  parameter int MIN_DIST = DEFAULT_MIN_DIST
+  parameter int                     LANES    = DEFAULT_LANES,
+  parameter int                     MIN_DIST = DEFAULT_MIN_DIST,
+  parameter logic [TILE_N_BUGS-1:0] BUGS     = '0
 ) (
   input  logic             clk,
   input  logic             rst_n,
@@ -80,12 +83,14 @@ module tile_read
   function automatic logic [4:0] fwd_paths();
     logic [4:0] m;
     for (int d = 1; d <= FWD_REACH; d++) m[d-1] = (d >= MIN_DIST);
+    if (BUGS[TILE_BUG_NO_FWD4]) m[3] = 1'b0;
+    if (BUGS[TILE_BUG_NO_FWD5]) m[4] = 1'b0;
     return m;
   endfunction
 
   function automatic logic [4:0] chk_paths();
     logic [4:0] m;
-    for (int d = 1; d <= FWD_REACH; d++) m[d-1] = (d < MIN_DIST);
+    for (int d = 1; d <= FWD_REACH; d++) m[d-1] = (d < MIN_DIST) && !BUGS[TILE_BUG_NO_CHECK];
     return m;
   endfunction
 

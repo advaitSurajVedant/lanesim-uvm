@@ -3,9 +3,9 @@
 //   make isa-sim ISA_TEST=isa_bypass_test         make isa-regress
 //
 // The tile's host port is a tile_if, driven and watched by one agent. Build with
-// +define+TILE_BUGS=1'b1 to plant a bug in the row port (`make mutants`): the tests must then fail.
+// +define+TILE_BUGS=4'b.... to plant bugs (tile_pkg, `make mutants`): the tests must then fail.
 `ifndef TILE_BUGS
-  `define TILE_BUGS 1'b0
+  `define TILE_BUGS '0
 `endif
 
 module tb_isa_top;
