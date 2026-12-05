@@ -59,8 +59,8 @@ UVM_FLAGS := --binary -j $(JOBS) --assert --timing --timescale 1ns/1ps $(VLT_QUI
   +incdir+hostlink +incdir+cluster
 
 # The parts' own assertions stay bound in: tile_sva and cluster_sva in every set, hostlink_sva
-# through the hostlink.
-SC_SVA := tile/uvm/sva/tile_sva.sv cluster/uvm/sva/cluster_sva.sv
+# through the hostlink. system_cluster_sva checks the wires between the cluster and its tiles.
+SC_SVA := tile/uvm/sva/tile_sva.sv cluster/uvm/sva/cluster_sva.sv uvm/sva/system_cluster_sva.sv
 
 define need_uvm
 	@test -f $(UVM_HOME)/uvm_pkg.sv || \
