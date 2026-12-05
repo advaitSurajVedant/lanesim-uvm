@@ -4,7 +4,7 @@
 
 **State: RTL and a UVM testbench against a model of the cluster. Synthesized, and placed and routed
 by an open tool as an estimate; not run on a board. The [register front-end](#register-front-end-hostlink_regs)
-for a CPU: specified, not built yet. Run with the real cluster in the
+for a CPU: RTL, synthesized, placed and routed; its tests are not built yet. Run with the real cluster in the
 [top-level tests](../uvm/README.md).** What is tested, and how, is in
 [uvm/README.md](uvm/README.md).
 
@@ -244,6 +244,26 @@ depends on the word read from the command FIFO, and that FIFO's `empty` depends 
 163.7 MHz. Both registers cost 103 LUTs and 190 flip-flops (215 LUTs and 238 flip-flops without
 them, `make synth`) and 1 cluster clock of latency. Measured on 2026-12-05.
 
+Register front-end, measured on 2026-12-05 with the same tools and no planted bug.
+`hostlink_regs_pair` (`syn/`) is `hostlink_regs` in front of `hostlink` with a register on every
+bus port, as a CPU's bus has, so the paths through `hostlink_regs` start and end at a register.
+Those 72 bus registers are counted in its flip-flops.
+
+| | `hostlink` | `hostlink_regs` | `hostlink_regs_pair` | From |
+|---|---:|---:|---:|---|
+| LUTs | 318 | 107 | 393 | `make synth` (AMD 7 series) |
+| Flip-flops | 428 | 94: `CMD0`, `CMD1`, `CMD2`, `live` | 594 | `make synth` |
+| LUTs, ECP5 (LUT4) | 381 | | 476 | `make fmax` |
+| Gates into the command FIFO's `full` | 10 | | 14 | `make depth` |
+| Gates into the result FIFO's `empty` | 10 | | 14 | `make depth` |
+| Clock speed `host_clk`, placed and routed (estimate) | 212 to 215 MHz | | 173 to 177 MHz | `make fmax`, 2 seeds |
+| Clock speed `cluster_clk`, same | 177 to 190 MHz | | 184 to 190 MHz | `make fmax`, 2 seeds |
+| Slowest path (`host_clk`), seed 1 | | | 5.66 ns: a register, a wide mux, a carry chain, a mux, a register; 2.45 ns logic, 3.21 ns routing | `make fmax` |
+
+The combinational paths of `hostlink_regs` cost about 40 MHz of `host_clk`: 4 more gates in
+front of each FIFO's flag. The tool's names after mapping do not say which register the slowest
+path ends in; the gate counts point at the FIFO flags.
+
 Performance, from `make perf` (`hostlink_perf_test`), 2026-12-05. The clock ratio is
 f_host : f_cluster: 1:4 is a host clock of 40 ns and a cluster clock of 10 ns.
 
@@ -283,7 +303,7 @@ make regress              # UVM: every test against the cluster model
 make mutants              # planted bugs, one build each: every one must be caught
 make perf                 # latency, clocks per simulated cycle and per READ at 4 clock ratios
 make synth                # LUTs, flip-flops, LUTRAM
-make fmax                 # clock speed on a Lattice ECP5-85 (place and route)
+make fmax                 # clock speed on a Lattice ECP5-85 (place and route), also with hostlink_regs
 make depth                # gates on the longest path into every register
 make help                 # every target
 ```
@@ -344,7 +364,7 @@ make help                 # every target
 - [x] 6. Measurements written into this page
 - [x] 7. The real cluster in place of the model, in the [top-level tests](../uvm/README.md)
 - [x] 8. Register front-end `hostlink_regs`: specification and test plan
-- [ ] 9. `hostlink_regs` RTL, lint, synthesis, clock speed
+- [x] 9. `hostlink_regs` RTL, lint, synthesis, clock speed
 - [ ] 10. Bus agent, second testbench top, smoke test
 - [ ] 11. Checks, tests, assertions
 - [ ] 12. Coverage closure, planted bugs caught

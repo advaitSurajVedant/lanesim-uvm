@@ -6,10 +6,10 @@
 // clock: +HOST_NS=10 +CLUSTER_NS=13.7 +PHASE_NS=2.9 (ns). A sequence may change the periods
 // between phases. rst_n is low for the first 5 periods of the slower clock.
 //
-// Build with +define+HOSTLINK_BUG=9'b000000010 (any mask of hostlink_pkg's BUG_* bits) to plant
+// Build with +define+HOSTLINK_BUG=13'b0000000000010 (any mask of hostlink_pkg's BUG_* bits) to plant
 // bugs (`make mutants`): the tests must then fail.
 `ifndef HOSTLINK_BUG
-  `define HOSTLINK_BUG 9'b000000000
+  `define HOSTLINK_BUG 13'b0000000000000
 `endif
 
 module tb_hostlink_top;

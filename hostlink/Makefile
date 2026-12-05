@@ -15,7 +15,11 @@ ifneq ($(wildcard $(TOOLS)/oss-cad-suite/bin/verilator),)
 endif
 
 # The hostlink's RTL, in compile order. rtl/hostlink.f is the one list; the tools read it too.
+# It holds hostlink and hostlink_regs, the register front-end, two tops side by side.
 RTL := $(addprefix rtl/,$(shell cat rtl/hostlink.f))
+# hostlink_regs in front of hostlink, with registers on the bus ports, for synthesis and place and
+# route only (syn/hostlink_regs_pair.sv).
+PAIR_F := syn/hostlink_regs_pair.f
 
 .PHONY: help
 help: ## list the targets
@@ -78,11 +82,12 @@ perf: $(UVM_BIN) ## READ latency, clocks per simulated cycle and per READ at 4 c
 # has no metastability, so that one must be caught by the pointer assertion with no mismatch
 # (--expect-bug); every other one by the scoreboard (--expect-mismatch).
 MUT_TESTS ?= hostlink_traffic_test hostlink_backpressure_test
-MUTANTS   ?= 000000010 000000100 000001000 000010000 000100000 001000000 010000000 100000000
+MUTANTS   ?= 0000000000010 0000000000100 0000000001000 0000000010000 0000000100000 0000001000000 \
+  0000010000000 0000100000000
 
 .PHONY: mutants mutant-one
 mutants: ## the hostlink with each planted bug in turn; the tests must catch every one
-	@$(MAKE) --no-print-directory mutant-one MUT_MASK=000000001 MUT_EXPECT=--expect-bug
+	@$(MAKE) --no-print-directory mutant-one MUT_MASK=0000000000001 MUT_EXPECT=--expect-bug
 	@for m in $(MUTANTS); do \
 	  $(MAKE) --no-print-directory mutant-one MUT_MASK=$$m MUT_EXPECT=--expect-mismatch || exit 1; \
 	done
@@ -91,24 +96,33 @@ MUT_DIR := build/mut_$(MUT_MASK)
 
 mutant-one:
 	@echo "planted bug mask $(MUT_MASK):"
-	$(call uvm_build,$(MUT_DIR)/uvm,"+define+HOSTLINK_BUG=9'b$(MUT_MASK)")
+	$(call uvm_build,$(MUT_DIR)/uvm,"+define+HOSTLINK_BUG=13'b$(MUT_MASK)")
 	@$(PYTHON) ../tools/regress.py $(MUT_EXPECT) --bin $(MUT_DIR)/uvm/Vtb_hostlink_top \
 	  --logs $(MUT_DIR)/logs --seed $(SEED) $(MUT_TESTS)
 
 # ---- Static checks: no simulation --------------------------------------------------------------
 .PHONY: lint
-lint: ## Verilator lint of the RTL
-	@$(VERILATOR) --lint-only -Wall --top-module hostlink $(RTL) && echo "lint: clean"
+# hostlink_regs and hostlink together (the pair) use every constant of hostlink_pkg. Each alone
+# leaves the other's planted-bug constants unused, so those two runs allow unused parameters.
+lint: ## Verilator lint of the RTL: hostlink_regs + hostlink, then each alone
+	@$(VERILATOR) --lint-only -Wall --top-module hostlink_regs_pair $(RTL) syn/hostlink_regs_pair.sv && \
+	 $(VERILATOR) --lint-only -Wall -Wno-UNUSEDPARAM --top-module hostlink $(RTL) && \
+	 $(VERILATOR) --lint-only -Wall -Wno-UNUSEDPARAM --top-module hostlink_regs $(RTL) && \
+	 echo "lint: clean"
 
 # ---- Synthesis: resource counts for an AMD 7-series FPGA ---------------------------------------
 .PHONY: synth depth fmax
-synth: ## synthesize the hostlink with Yosys (synth_xilinx) and print what it uses
+synth: ## synthesize hostlink, hostlink_regs and the two together (synth_xilinx); print what each uses
 	@../tools/synth.sh hostlink rtl/hostlink.f build/synth
+	@../tools/synth.sh hostlink_regs rtl/hostlink.f build/synth_regs | tail -n 1
+	@../tools/synth.sh hostlink_regs_pair $(PAIR_F) build/synth_pair | tail -n 1
 
-depth: ## gates on the longest path into every register of the hostlink (unit delay, not timing)
+depth: ## gates on the longest path into every register: hostlink, then hostlink_regs + hostlink (unit delay, not timing)
 	@$(PYTHON) ../tools/depth.py --top hostlink --flist rtl/hostlink.f --out build/depth
-fmax: ## place and route the hostlink for a Lattice ECP5-85 (nextpnr) and print its clock speed
+	@$(PYTHON) ../tools/depth.py --top hostlink_regs_pair --flist $(PAIR_F) --out build/depth_pair
+fmax: ## place and route for a Lattice ECP5-85 (nextpnr) and print the clock speeds: hostlink, then hostlink_regs + hostlink
 	@../tools/fmax.sh hostlink rtl/hostlink.f build/fmax
+	@../tools/fmax.sh hostlink_regs_pair $(PAIR_F) build/fmax_pair
 
 .PHONY: clean
 clean: ## delete build/
