@@ -20,7 +20,6 @@
 package cpu_uvm_pkg;
   import uvm_pkg::*;
   `include "uvm_macros.svh"
-  import cpu_pkg::*;
 
   localparam int RAM_WORDS = 4096;        // RAM_WORDS of the cpu under test (16 KB)
 
@@ -36,6 +35,9 @@ package cpu_uvm_pkg;
     OBS_PINS,           // every clock: the external bus and the status pins
     OBS_RESET           // rst_n went low: what the core was doing (coverage)
   } obs_kind_e;
+
+  // The regions of the memory map (cpu/README.md), as the model decodes them.
+  typedef enum {MAP_RAM, MAP_STATUS, MAP_VALUE, MAP_EXT, MAP_NONE} map_region_e;
 
   // What a run of a program must end in.
   typedef enum {
@@ -67,6 +69,8 @@ package cpu_uvm_pkg;
   `include "uvm/cpu/agent/cpu_pin_monitor.sv"
   `include "uvm/cpu/agent/cpu_bus_agent.sv"
   `include "uvm/cpu/agent/cpu_core_monitor.sv"
+  `include "uvm/cpu/env/cpu_model.sv"
+  `include "uvm/cpu/env/cpu_coverage.sv"
   `include "uvm/cpu/env/cpu_scoreboard.sv"
   `include "uvm/cpu/env/cpu_vsqr.sv"
   `include "uvm/cpu/env/cpu_env.sv"

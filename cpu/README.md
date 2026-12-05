@@ -8,8 +8,8 @@ copied unmodified into [`vendor/picorv32/`](vendor/picorv32/README.md) under its
 verified upstream. This repository's own work in `cpu/` is everything around the core: the wrapper
 RTL in `rtl/` (RAM, address decode, status registers), the testbench in `uvm/` and these pages.
 
-**State: RTL, linted, synthesized, and placed and routed by an open tool as an estimate. No
-testbench yet; not run on a board.** What will be tested, and how, is in
+**State: RTL and a UVM testbench against a model of the memory map. Synthesized, and placed and
+routed by an open tool as an estimate; not run on a board.** What will be tested, and how, is in
 [uvm/README.md](uvm/README.md).
 
 ## Why
@@ -169,6 +169,11 @@ upstream's code and is never edited, so its warnings are switched off for that f
   instructions per clock. See [Numbers](#numbers).
 - **RV32I only.** No multiply or divide, no compressed instructions, no counters (`RDCYCLE`).
 - **A bus that never answers stops the core.** See the bus rules.
+- **A misaligned store still writes before the trap.** The core asks for the store at the
+  address rounded down to a word, with the byte enables of the misaligned access, one clock
+  before it traps; the wrapper cannot tell it from an aligned store. Seen in `cpu_fault_test`:
+  `sh` to an odd address wrote bytes 0 and 1 of the word, `sw` to an address 1 mod 4 wrote the
+  whole word. A program must not rely on a misaligned store being stopped.
 
 ## Decisions
 
@@ -230,7 +235,7 @@ What the table shows:
 - [x] 0. Specification
 - [x] 1. RTL first pass, measurements of the core's options
 - [x] 2. UVM skeleton, one passing test
-- [ ] 3. Memory-map model and scoreboard
-- [ ] 4. Tests and assertions
+- [x] 3. Memory-map model and scoreboard
+- [x] 4. Tests and assertions
 - [ ] 5. Coverage closure, planted bugs caught
 - [ ] 6. Measurements written into this page

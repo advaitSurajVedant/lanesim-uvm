@@ -31,7 +31,7 @@ RV_PREFIX ?= riscv64-unknown-elf-
 RV_CC     := $(RV_PREFIX)gcc
 RV_FLAGS  := -march=rv32i -mabi=ilp32 -O2 -ffreestanding -nostdlib -nostartfiles -mno-relax \
   -Wall -Wl,--no-warn-rwx-segments -T uvm/prog/cpu_link.ld
-PROGS     := cpu_smoke
+PROGS     := cpu_smoke cpu_selfcheck cpu_ram cpu_ext cpu_status cpu_fault cpu_perf
 PROG_HEX  := $(addprefix build/prog/,$(addsuffix .hex,$(PROGS)))
 
 .PHONY: progs
@@ -55,8 +55,9 @@ UVM_FLAGS := --binary -j $(JOBS) --assert --timing --timescale 1ns/1ps $(VLT_QUI
   -Wno-ZERODLY -Wno-CONSTRAINTIGN +define+UVM_NO_DPI +define+LANESIM_UVM +incdir+$(UVM_HOME)
 
 UVM_BIN := build/uvm/Vtb_cpu_top
-TB_SRCS := uvm/cpu_if.sv uvm/cpu/cpu_uvm_pkg.sv uvm/cpu/cpu_tests_pkg.sv uvm/cpu/tb_cpu_top.sv
-TESTS   := cpu_smoke_test
+TB_SRCS := uvm/cpu_if.sv uvm/sva/cpu_sva.sv uvm/cpu/cpu_uvm_pkg.sv uvm/cpu/cpu_tests_pkg.sv uvm/cpu/tb_cpu_top.sv
+TESTS   := cpu_smoke_test cpu_selfcheck_test cpu_ram_test cpu_ext_test cpu_status_test \
+  cpu_fault_test cpu_reset_test cpu_closure_test
 TEST    ?= cpu_smoke_test
 # CORE_OPTS: -G options for the core's timing options in tb_cpu_top, for measurements only
 CORE_OPTS ?=
@@ -82,6 +83,48 @@ sim: $(UVM_BIN) progs ## run one UVM test: make sim TEST=cpu_ext_test SEED=7
 
 regress: $(UVM_BIN) progs ## run every UVM test
 	@$(PYTHON) ../tools/regress.py --bin $(UVM_BIN) --logs build/logs --seed $(SEED) $(TESTS)
+
+# Clocks per instruction, by class (cpu_perf_test). CORE_OPTS measures another set of the core's
+# options in its own build: make perf CORE_OPTS="-GBARREL_SHIFTER=0"
+PERF_BIN := $(if $(CORE_OPTS),build/perf_uvm/Vtb_cpu_top,$(UVM_BIN))
+
+.PHONY: perf
+perf: progs ## clocks per instruction class (cpu_perf_test); CORE_OPTS="-G..." for other core options
+	@if [ -n "$(CORE_OPTS)" ]; then $(MAKE) --no-print-directory perf-build; else $(MAKE) --no-print-directory uvm-build; fi
+	@mkdir -p build/perf
+	@$(PERF_BIN) +UVM_TESTNAME=cpu_perf_test +SEED=$(SEED) +verilator+seed+$(SEED) > build/perf/perf.log 2>&1; \
+	  awk '/\[PERF\]/ { on = 1; next } on && /^$$/ { exit } on' build/perf/perf.log; \
+	  grep -q 'UVM_ERROR :    0' build/perf/perf.log || { echo "errors, see build/perf/perf.log"; exit 1; }
+
+.PHONY: perf-build
+perf-build:
+	@rm -rf build/perf_uvm
+	$(call uvm_build,build/perf_uvm,)
+
+# Planted bugs (BUG_* in rtl/cpu_pkg.sv). Each mutant is the cpu built with one bug, and both of
+# its tests must catch it with a scoreboard mismatch. Each build is deleted once its result is in.
+MUT_0000001 := cpu_ram_test cpu_selfcheck_test
+MUT_0000010 := cpu_ext_test cpu_reset_test
+MUT_0000100 := cpu_ext_test cpu_reset_test
+MUT_0001000 := cpu_status_test cpu_smoke_test
+MUT_0010000 := cpu_fault_test cpu_ram_test
+MUT_0100000 := cpu_ram_test cpu_fault_test
+MUT_1000000 := cpu_fault_test cpu_reset_test
+MUTANTS     ?= 0000001 0000010 0000100 0001000 0010000 0100000 1000000
+
+.PHONY: mutants mutant-one
+mutants: progs ## the cpu with each planted bug in turn; two tests must catch each one
+	@for m in $(MUTANTS); do \
+	  $(MAKE) --no-print-directory mutant-one MUT_MASK=$$m || exit 1; \
+	done
+
+MUT_DIR := build/mut_$(MUT_MASK)
+
+mutant-one:
+	@echo "planted bug mask $(MUT_MASK):"
+	$(call uvm_build,$(MUT_DIR)/uvm,"+define+CPU_BUGS=7'b$(MUT_MASK)")
+	@$(PYTHON) ../tools/regress.py --expect-mismatch --bin $(MUT_DIR)/uvm/Vtb_cpu_top \
+	  --logs $(MUT_DIR)/logs --seed $(SEED) $(MUT_$(MUT_MASK)); r=$$?; rm -rf $(MUT_DIR)/uvm; exit $$r
 
 # ---- Static checks: no simulation --------------------------------------------------------------
 .PHONY: lint

@@ -26,15 +26,22 @@ class cpu_vseq_base extends uvm_sequence;
     repeat (n) @(posedge vif().clk);
   endtask
 
-  // rst_n low on the next falling edge.
+  // rst_n low 1 ns after the next falling edge.
   task reset_on();
     @(negedge vif().clk);
+    reset_now();
+  endtask
+
+  // rst_n low 1 ns from now: a sequence that has just seen what it waited for on a falling edge.
+  task reset_now();
+    #1;
     vif().rst_n = 1'b0;
   endtask
 
-  // rst_n high on the next falling edge.
+  // rst_n high 1 ns after the next falling edge.
   task reset_off();
     @(negedge vif().clk);
+    #1;
     vif().rst_n = 1'b1;
   endtask
 
@@ -108,6 +115,16 @@ class cpu_vseq_base extends uvm_sequence;
     else     `uvm_info("RUN", $sformatf("the run ended in %s", got.name()), UVM_LOW)
     p_sequencer.sb.run_ended(ok);
   endfunction
+
+  // Reset, preset the mailbox, run again the program that is in the RAM.
+  task rerun(end_e want, logic [31:0] mode = 0, logic [31:0] seed = 0, logic [31:0] n = 0);
+    if (vif().rst_n === 1'b1) begin
+      reset_on();
+      clocks(3);
+    end
+    mailbox(mode, seed, n);
+    run(want);
+  endtask
 
   // Load, preset the mailbox, run, check the end.
   task run_prog(string name, end_e want, logic [31:0] mode = 0, logic [31:0] seed = 0,

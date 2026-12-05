@@ -39,7 +39,7 @@ one per row copied between tiles.
 | [tile](tile/README.md) | Runs a program on 64 lanes | RTL and UVM testbench. Synthesized, placed and routed (estimate) |
 | [cluster](cluster/README.md) | Several tiles running one design, and the exchange that copies rows between them | RTL and UVM testbench. Synthesized without the tiles, placed and routed with 2 tiles (estimate) |
 | [hostlink](hostlink/README.md) | Lets a host on its own clock queue work for the cluster | RTL and UVM testbench, against a cluster model. Also tested with the real cluster at the top level. Synthesized, placed and routed (estimate) |
-| [cpu](cpu/README.md) | A small RISC-V computer (the PicoRV32 core, not this repository's work, with a RAM and status pins) that will run the controller's program | RTL. Synthesized, placed and routed (estimate). No testbench yet |
+| [cpu](cpu/README.md) | A small RISC-V computer (the PicoRV32 core, not this repository's work, with a RAM and status pins) that will run the controller's program | RTL and UVM testbench, against a model of the memory map. Synthesized, placed and routed (estimate) |
 
 Each part's page says exactly what goes into it and what comes out.
 
