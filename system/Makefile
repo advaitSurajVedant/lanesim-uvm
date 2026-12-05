@@ -1,9 +1,15 @@
 # The system's build: the hostlink and the cluster wired together. Run `make help` for the targets.
+#
+# The UVM testbench runs the tile's accumulator design, split by the compiler over SPLIT tiles
+# (2 or 3) as cluster/Makefile does, through the hostlink on the cluster. One build per split,
+# under build/acc<SPLIT>/.
 
+SEED      ?= 1
 # Parallel C++ jobs for Verilator builds. The UVM build has a few files that each need about
 # 2 GB of RAM to compile, so this stays at 4 or fewer.
 JOBS      ?= $(shell n=$$(nproc 2>/dev/null || echo 4); [ $$n -gt 4 ] && n=4; echo $$n)
 TOOLS     ?= $(HOME)/tools
+UVM_HOME  ?= $(TOOLS)/uvm-2017-1.0/src
 VERILATOR ?= verilator
 PYTHON    ?= python3
 
@@ -36,6 +42,55 @@ split: $(DBUILD)/xchg.hex ## split the accumulator over SPLIT tiles (2 or 3) int
 $(DBUILD)/xchg.hex: $(ACC_SRCS) $(COMPILER)
 	$(PYTHON) ../compiler/lsc.py --top acc_checked --out $(DBUILD) --tiles $(SPLIT) \
 	  --tile-instr $(SPLIT_INSTR_$(SPLIT)) $(ACC_SRCS)
+
+# ---- UVM: a controller runs the design through the hostlink on the cluster ---------------------
+VLT_QUIET := -Wno-fatal -Wno-lint -Wno-style
+UVM_FLAGS := --binary -j $(JOBS) --assert --timing --timescale 1ns/1ps $(VLT_QUIET) -Wno-SYMRSVDWORD \
+  -Wno-ZERODLY -Wno-CONSTRAINTIGN +define+UVM_NO_DPI +define+LANESIM_UVM +incdir+$(UVM_HOME) \
+  +incdir+../hostlink
+
+# The lower parts' own assertions stay bound in: hostlink_sva, cluster_sva, tile_sva (and acc_sva
+# in the reference copies).
+TB_SRCS := $(DBUILD)/ref_lanes.sv ../tile/uvm/tile_if.sv ../tile/uvm/design/ref_lanes_if.sv \
+  ../hostlink/uvm/hostlink_if.sv ../hostlink/uvm/sva/hostlink_sva.sv ../cluster/uvm/sva/cluster_sva.sv \
+  ../tile/uvm/sva/tile_sva.sv ../tile/uvm/sva/acc_sva.sv \
+  ../hostlink/uvm/hostlink/hostlink_uvm_pkg.sv uvm/system/system_uvm_pkg.sv \
+  uvm/system/system_tests_pkg.sv uvm/system/tb_system_top.sv
+TB_DEPS := $(shell find uvm ../hostlink/uvm ../tile/uvm/design -name "*.sv") ../cluster/uvm/sva/cluster_sva.sv \
+  ../tile/uvm/sva/tile_sva.sv
+UVM_BIN := $(DBUILD)/uvm/Vtb_system_top
+TESTS   := sys_smoke_test
+TEST    ?= sys_smoke_test
+
+define uvm_build   # $(1) = output directory, $(2) = extra defines
+	@test -f $(UVM_HOME)/uvm_pkg.sv || \
+	  (echo "UVM sources not found at $(UVM_HOME); run tools/setup_tools.sh or set UVM_HOME"; false)
+	@mkdir -p $(1)
+	@echo "verilator: building the UVM testbench for acc$(SPLIT), log in $(1)/build.log"
+	@$(VERILATOR) $(UVM_FLAGS) $(2) --top-module tb_system_top -Mdir $(1) $(UVM_HOME)/uvm_pkg.sv \
+	  $(firstword $(RTL)) $(DBUILD)/cluster_map_pkg.sv $(filter-out $(firstword $(RTL)),$(RTL)) $(ACC_SRCS) \
+	  $(TB_SRCS) > $(1)/build.log 2>&1 || (grep -m 20 -A3 '%Error' $(1)/build.log; false)
+endef
+
+.PHONY: uvm-build sim regress regress-one
+uvm-build: $(UVM_BIN) ## build the UVM testbench for SPLIT
+
+$(UVM_BIN): $(DBUILD)/xchg.hex $(RTL) $(TB_DEPS)
+	$(call uvm_build,$(DBUILD)/uvm,)
+
+sim: $(UVM_BIN) ## run one test: make sim TEST=sys_ratio_test SPLIT=3 SEED=7
+	@$(PYTHON) ../tools/regress.py --bin $(UVM_BIN) --prog $(DBUILD) --logs $(DBUILD)/logs \
+	  --seed $(SEED) $(TEST)
+
+regress: ## every test on both splits (acc2, acc3)
+	@for s in $(SPLITS); do \
+	  echo "acc split over $$s tiles:"; \
+	  $(MAKE) --no-print-directory regress-one SPLIT=$$s || exit 1; \
+	done
+
+regress-one: $(UVM_BIN)
+	@$(PYTHON) ../tools/regress.py --bin $(UVM_BIN) --prog $(DBUILD) --logs $(DBUILD)/logs \
+	  --seed $(SEED) $(TESTS)
 
 # ---- Static checks and place and route -----------------------------------------------------------
 .PHONY: lint fmax

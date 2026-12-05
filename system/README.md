@@ -2,7 +2,7 @@
 
 **The hostlink and the cluster wired together: a host on its own clock runs a compiled design on the tiles.**
 
-**State: specification. Nothing built yet.** What will be tested, and how, is in
+**State: RTL and a UVM skeleton: the smoke test passes.** What will be tested, and how, is in
 [uvm/README.md](uvm/README.md).
 
 ## Why
@@ -105,9 +105,9 @@ make help                 # every target
 ## Stages
 
 - [x] 0. Specification
-- [ ] 1. RTL first pass and a smoke test
-- [ ] 2. UVM skeleton, one passing test
-- [ ] 3. Scoreboard and reference model
+- [x] 1. RTL first pass and a smoke test
+- [x] 2. UVM skeleton, one passing test
+- [x] 3. Scoreboard and reference model
 - [ ] 4. Tests and assertions
 - [ ] 5. Coverage closure, planted bugs caught
 - [ ] 6. Measurements written into this page
