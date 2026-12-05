@@ -51,14 +51,14 @@ id    = "cov"
 at    = [0, 0]
 kind  = "check"
 title = "coverage"
-text  = ["what the monitors", "saw: 7 covergroups"]
+text  = ["what the monitors", "saw: 12 covergroups"]
 
 [[block]]
 id    = "sva"
 at    = [2.4, 0]
 kind  = "check"
 title = "hostlink_sva"
-text  = ["FIFOs and executor"]
+text  = ["FIFOs, executor,", "return buffer"]
 
 [[arrow]]
 from  = "vseq"
