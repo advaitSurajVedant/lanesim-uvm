@@ -4,6 +4,11 @@
 //   test                         what it runs                                        requirement
 //   ---------------------------  --------------------------------------------------  -----------
 //   hostlink_regs_smoke_test     each command by hand, each result read back         R1, R2
+//   hostlink_regs_traffic_test   random at 4 clock ratios, slow cluster, pushes wait  R3
+//   hostlink_regs_wait_test      result reads wait for a READ, for RUNs; pushes wait  R4
+//   hostlink_regs_poll_test      a program that only polls STATUS: nothing waits      R5
+//   hostlink_regs_reset_test     reset idle, in a waiting push, in a waiting read     R6
+//   hostlink_regs_access_test    other offsets, partial byte enables, read-only       R7
 //
 //   Every test checks R1 to R4 through the scoreboard and sva/hostlink_regs_sva.sv.
 package hostlink_regs_tests_pkg;
@@ -17,5 +22,15 @@ package hostlink_regs_tests_pkg;
   `include "uvm/regs/tests/hostlink_regs_base_test.sv"
   `include "uvm/regs/seq/hostlink_regs_smoke_vseq.sv"
   `include "uvm/regs/tests/hostlink_regs_smoke_test.sv"
+  `include "uvm/regs/seq/hostlink_regs_traffic_vseq.sv"
+  `include "uvm/regs/tests/hostlink_regs_traffic_test.sv"
+  `include "uvm/regs/seq/hostlink_regs_wait_vseq.sv"
+  `include "uvm/regs/tests/hostlink_regs_wait_test.sv"
+  `include "uvm/regs/seq/hostlink_regs_poll_vseq.sv"
+  `include "uvm/regs/tests/hostlink_regs_poll_test.sv"
+  `include "uvm/regs/seq/hostlink_regs_reset_vseq.sv"
+  `include "uvm/regs/tests/hostlink_regs_reset_test.sv"
+  `include "uvm/regs/seq/hostlink_regs_access_vseq.sv"
+  `include "uvm/regs/tests/hostlink_regs_access_test.sv"
 
 endpackage

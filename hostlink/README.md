@@ -366,6 +366,6 @@ make help                 # every target
 - [x] 8. Register front-end `hostlink_regs`: specification and test plan
 - [x] 9. `hostlink_regs` RTL, lint, synthesis, clock speed
 - [x] 10. Bus agent, second testbench top, smoke test
-- [ ] 11. Checks, tests, assertions
+- [x] 11. Checks, tests, assertions
 - [ ] 12. Coverage closure, planted bugs caught
 - [ ] 13. Measurements written into this page

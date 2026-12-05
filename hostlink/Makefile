@@ -42,9 +42,10 @@ TEST    ?= hostlink_smoke_test
 # The register front-end level: hostlink_regs in front of hostlink, a bus agent for the CPU.
 REGS_BIN   := build/uvm_regs/Vtb_hostlink_regs_top
 REGS_SRCS  := ../tile/rtl/tile_pkg.sv ../cluster/rtl/cluster_pkg.sv uvm/hostlink_if.sv uvm/hostlink_regs_if.sv \
-  uvm/sva/hostlink_sva.sv uvm/hostlink/hostlink_uvm_pkg.sv uvm/hostlink/hostlink_tests_pkg.sv \
+  uvm/sva/hostlink_sva.sv uvm/sva/hostlink_regs_sva.sv uvm/hostlink/hostlink_uvm_pkg.sv uvm/hostlink/hostlink_tests_pkg.sv \
   uvm/regs/hostlink_regs_uvm_pkg.sv uvm/regs/hostlink_regs_tests_pkg.sv uvm/regs/tb_hostlink_regs_top.sv
-REGS_TESTS := hostlink_regs_smoke_test
+REGS_TESTS := hostlink_regs_smoke_test hostlink_regs_traffic_test hostlink_regs_wait_test hostlink_regs_poll_test \
+  hostlink_regs_reset_test hostlink_regs_access_test
 
 define uvm_build   # $(1) = output directory, $(2) = extra defines, $(3) = top (default tb_hostlink_top), $(4) = sources
 	@test -f $(UVM_HOME)/uvm_pkg.sv || \

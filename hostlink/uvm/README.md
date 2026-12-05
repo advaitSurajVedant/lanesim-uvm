@@ -169,6 +169,7 @@ mismatch: commands to the cluster, results to the host.
 |---|---|---|
 | 2026-12-05 | Specification and test plan | Not built, not run |
 | 2026-12-05 | Bus agent, second top, the link level's scoreboard on the wires, bus checks 1 to 4, smoke test | `hostlink_regs_smoke_test` passed (seed 1): 45 bus transfers, 12 pushes, 6 results, 0 mismatches. The link level's smoke, traffic and reset tests still pass on the changed agents. Other tests not built yet |
+| 2026-12-05 | Traffic, wait, poll, reset and access tests; `hostlink_regs_sva` | 6 of 6 tests passed (`make regress-regs`, seeds 1 and 2), 0 mismatches, 0 assertion errors. Poll test: 16,812 transfers, none waited. Closure test and planted bugs not run yet |
 
 ## Status
 
