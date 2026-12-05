@@ -105,32 +105,28 @@ isa-sim: $(ISA_BIN) ## run one instruction-level test: make isa-sim ISA_TEST=isa
 isa-regress: $(ISA_BIN) ## run every instruction-level test (MIN_DIST=n: a tile built with n)
 	@$(PYTHON) ../tools/regress.py --bin $(ISA_BIN) --logs $(ISA_DIR)/logs --seed $(SEED) $(ISA_TESTS)
 
-# Planted bugs. Each mutant is the tile built with one forwarding path switched off (bit d-1
-# forwards results d slots old, d = 1..5), then all of them off. The bypass and hazard tests must
-# report mismatches on every one. Then the row port's planted bug (BUGS bit 0, tile_pkg): row
-# reads answered one clock early. The host and port tests must report mismatches.
-MUTANTS ?= 11110 11101 11011 10111 01111 00000
+# Planted bugs (tile_pkg, parameter BUGS of tile), one build each, the tile's default MIN_DIST.
+# Bit 1: no forwarding 4 slots back. Bit 2: none 5 slots back. Bit 3: a read closer than MIN_DIST
+# does not set error. Bit 0: the row port answers a read one clock early. The tests named for
+# each must report mismatches.
+MUT_TESTS_0010 := isa_bypass_test isa_hazard_test
+MUT_TESTS_0100 := isa_bypass_test isa_hazard_test
+MUT_TESTS_1000 := isa_bypass_test isa_dist_test
+MUT_TESTS_0001 := isa_host_test isa_port_test
+MUTANTS ?= 0010 0100 1000 0001
 
-mutants: ## each forwarding path switched off in turn, then the row port bug; the tests must catch every one
+mutants: ## each planted bug in turn (forwarding 4 and 5 back, the check, the row port); the tests must catch every one
 	@for m in $(MUTANTS); do \
-	  $(MAKE) --no-print-directory mutant-one MUT_MASK=$$m || exit 1; \
+	  $(MAKE) --no-print-directory mutant-one MUT_BUGS=$$m || exit 1; \
 	done
-	@$(MAKE) --no-print-directory mutant-row
 
-MUT_DIR := build/isa_mut_$(MUT_MASK)
+MUT_DIR := build/isa_mut_$(MUT_BUGS)
 
 mutant-one:
-	@echo "forwarding mask $(MUT_MASK):"
-	$(call isa_build,$(MUT_DIR)/uvm,"+define+TILE_FWD=5'b$(MUT_MASK)")
+	@echo "planted bugs $(MUT_BUGS):"
+	$(call isa_build,$(MUT_DIR)/uvm,"+define+TILE_BUGS=4'b$(MUT_BUGS)")
 	@$(PYTHON) ../tools/regress.py --expect-mismatch --bin $(MUT_DIR)/uvm/Vtb_isa_top \
-	  --logs $(MUT_DIR)/logs --seed $(SEED) isa_bypass_test isa_hazard_test
-
-.PHONY: mutant-row
-mutant-row:
-	@echo "row port bug, read answered one clock early:"
-	$(call isa_build,build/isa_mut_rd_early/uvm,"+define+TILE_BUGS=1'b1")
-	@$(PYTHON) ../tools/regress.py --expect-mismatch --bin build/isa_mut_rd_early/uvm/Vtb_isa_top \
-	  --logs build/isa_mut_rd_early/logs --seed $(SEED) isa_host_test isa_port_test
+	  --logs $(MUT_DIR)/logs --seed $(SEED) $(MUT_TESTS_$(MUT_BUGS))
 
 # ---- Planted bug in a design: its checks must catch it, and the tile must still match the RTL --
 .PHONY: bug-demo
