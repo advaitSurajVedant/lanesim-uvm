@@ -16,8 +16,9 @@
 //                  e + N + 9; tile_done is high in clock e + N + 10 only. The bank flips with
 //                  the run
 //   tile_error     in a run the model ends with error set (and it was not set before), rises at
-//                  a random clock from e + 1 to e + N + 10, both included, and stays high until
-//                  reset, as the tile's. A real tile raises it in the clock of the faulty
+//                  clock e + cfg.tile_error_offset, or with -1 (the default) at a random clock
+//                  from e + 1 to e + N + 10, both included, and stays high until reset, as the
+//                  tile's. A real tile raises it in the clock of the faulty
 //                  instruction. The model's run takes place at edge e + 3, too late for clocks
 //                  e + 1 to e + 3, so at edge e a second isa_model per tile (probe) runs the same
 //                  program to learn N and the error: both depend only on the program, the first
@@ -200,7 +201,13 @@ class cluster_tile_responder extends uvm_component;
       probe_n[k]     = probe[k].run(ff);
       probe_err[k]   = probe[k].error;
       if (probe_err[k] && !m[k].error) begin
-        err_at[k] = clocks + 1 + $urandom_range(0, probe_n[k] + 9);
+        if (cfg.tile_error_offset < 0)
+          err_at[k] = clocks + 1 + $urandom_range(0, probe_n[k] + 9);
+        else if (cfg.tile_error_offset >= 1 && cfg.tile_error_offset <= probe_n[k] + 10)
+          err_at[k] = clocks + cfg.tile_error_offset;
+        else
+          `uvm_fatal("TILE_RESPONDER", $sformatf("tile_error_offset %0d is outside 1 to N + 10 = %0d",
+                                                 cfg.tile_error_offset, probe_n[k] + 10))
         n_errors++;
         if (err_at[k] < clocks + probe_n[k] + 10) n_errors_before_done++;
         if (err_at[k] == clocks + 1) v.tile_error[k] <= 1'b1;

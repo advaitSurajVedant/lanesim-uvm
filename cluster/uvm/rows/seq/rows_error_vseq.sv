@@ -17,6 +17,7 @@ class rows_error_vseq extends rows_vseq_base;
     rows_set     s;
     cluster_item it;
     isa_prog     p;
+    cluster_agent_cfg cfg;
 
     // A load that names a tile at or above TILES: a program word, then a first flip-flop row.
     do_reset();
@@ -63,10 +64,14 @@ class rows_error_vseq extends rows_vseq_base;
 
     // A tile error, 3 times, each on the next tile: the tile runs a LUT that reads source 1 from
     // memory bank 2. Its result is undefined, so its row is read by nothing, not copied and not
-    // compared. Everything else must still hold. The responder raises tile_error at a random
-    // clock of the first run, 1 in 13 in its last clock: 3 errors make a hit before the last
-    // clock (c_tile_error_in_run) all but certain.
+    // compared. Everything else must still hold. The program has N = 3 instructions. Where the
+    // responder plays the tiles, it raises tile_error in the first run 2 clocks after
+    // tile_start (c_tile_error_in_run), at a random clock, then in the clock of tile_done,
+    // N + 10 = 13 (c_tile_error_at_done). Real tiles choose the clock themselves.
+    if (!uvm_config_db #(cluster_agent_cfg)::get(p_sequencer, "", "cfg", cfg))
+      `uvm_fatal("NOCFG", "cluster_agent_cfg not set")
     for (int r = 0; r < 3; r++) begin
+      cfg.tile_error_offset = r == 0 ? 2 : (r == 1 ? -1 : 3 + 10);
       do_reset();
       s = fresh($sformatf("tile_error%0d", r));
       p = s.progs[(r + 1) % TILES];
@@ -82,6 +87,7 @@ class rows_error_vseq extends rows_vseq_base;
       s.random_table(10);
       run_set(s, 2);
     end
+    cfg.tile_error_offset = -1;
     do_reset();
   endtask
 endclass

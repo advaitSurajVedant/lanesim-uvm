@@ -129,19 +129,22 @@ module cluster_sva
 
     c_tile_access_before_start: cover property ((tile_row_we[k] || tile_row_re[k]) ##1 tile_start);
     c_tile_error_in_run:        cover property ($rose(tile_error[k]) && t_busy[k]);
+    c_tile_error_at_done:       cover property ($rose(tile_error[k]) && tile_done[k]);
   end
 
   // ---- Counts of the cover points the test plan lists ---------------------------------------
   // Not cleared by reset: they count over the whole test.
   logic        acc_q [TILES], err_q [TILES];
-  int unsigned hit_before_start, hit_error_in_run;
-  int unsigned n_tile_access_before_start = 0, n_tile_error_in_run = 0;
+  int unsigned hit_before_start, hit_error_in_run, hit_error_at_done;
+  int unsigned n_tile_access_before_start = 0, n_tile_error_in_run = 0, n_tile_error_at_done = 0;
   always_comb begin
     hit_before_start = 0;
     hit_error_in_run = 0;
+    hit_error_at_done = 0;
     for (int k = 0; k < TILES; k++) begin
       if (acc_q[k] && tile_start)                   hit_before_start++;
       if (tile_error[k] && !err_q[k] && t_busy[k])  hit_error_in_run++;
+      if (tile_error[k] && !err_q[k] && tile_done[k]) hit_error_at_done++;
     end
   end
   always_ff @(posedge clk or negedge rst_n) begin
@@ -157,11 +160,14 @@ module cluster_sva
       end
       n_tile_access_before_start <= n_tile_access_before_start + hit_before_start;
       n_tile_error_in_run        <= n_tile_error_in_run + hit_error_in_run;
+      n_tile_error_at_done       <= n_tile_error_at_done + hit_error_at_done;
     end
   end
 `ifdef LANESIM_UVM
   always @(n_tile_access_before_start)
     uvm_config_db #(int unsigned)::set(null, "cluster_sva", "c_tile_access_before_start", n_tile_access_before_start);
+  always @(n_tile_error_at_done)
+    uvm_config_db #(int unsigned)::set(null, "cluster_sva", "c_tile_error_at_done", n_tile_error_at_done);
   always @(n_tile_error_in_run)
     uvm_config_db #(int unsigned)::set(null, "cluster_sva", "c_tile_error_in_run", n_tile_error_in_run);
 `endif

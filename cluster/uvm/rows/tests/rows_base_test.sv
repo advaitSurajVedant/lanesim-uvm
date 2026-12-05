@@ -40,7 +40,8 @@ class rows_base_test extends uvm_test;
   endfunction
 
   function void report_phase(uvm_phase phase);
-    `uvm_info("SVA_COVERS", $sformatf("cluster_sva cover hits: c_tile_access_before_start %0d, c_tile_error_in_run %0d",
-                                      sva_count("c_tile_access_before_start"), sva_count("c_tile_error_in_run")), UVM_LOW)
+    `uvm_info("SVA_COVERS", $sformatf("cluster_sva cover hits: c_tile_access_before_start %0d, c_tile_error_in_run %0d, c_tile_error_at_done %0d",
+                                      sva_count("c_tile_access_before_start"), sva_count("c_tile_error_in_run"),
+                                      sva_count("c_tile_error_at_done")), UVM_LOW)
   endfunction
 endclass
