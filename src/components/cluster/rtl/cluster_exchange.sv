@@ -1,7 +1,7 @@
 // cluster_exchange: the exchange table, the copy pipeline, and the row port of every tile.
 //
 // The row port of each tile is driven by the host while the cluster is idle and by the exchange
-// while it runs. One exchange entry copies one row (cluster/README.md):
+// while it runs. One exchange entry copies one row (src/components/cluster/README.md):
 //
 //   XR        read slot: the holding register (xr_entry) names src_tile and src_row; that
 //             tile's row_re goes high. The table output already holds the next entry, and the

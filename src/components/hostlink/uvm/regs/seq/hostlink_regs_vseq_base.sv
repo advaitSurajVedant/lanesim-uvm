@@ -2,7 +2,7 @@
 // the link level's base sequence, so random traffic, clocks and resets are the same, but a command
 // goes through the bus: stores to CMD0, CMD1 where needed, then CMD2. The program counts the
 // results it is owed (one per READ and per RUN) and reads one, RSP0 then RSP1, before it sends a
-// READ or RUN while `unread_max` are unread. At most 24 (the deadlock limit in hostlink/README.md).
+// READ or RUN while `unread_max` are unread. At most 24 (the deadlock limit in src/components/hostlink/README.md).
 // A reset flushes what it was owed.
 class hostlink_regs_vseq_base extends hostlink_vseq_base;
   `uvm_object_utils(hostlink_regs_vseq_base)

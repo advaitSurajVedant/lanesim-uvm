@@ -1,5 +1,5 @@
 // hostlink_if: every port of the hostlink, as the UVM drivers, monitors and the cluster model see
-// it. hostlink/README.md defines the host side; cluster/README.md defines the cluster side.
+// it. src/components/hostlink/README.md defines the host side; src/components/cluster/README.md defines the cluster side.
 //
 // The host side is driven on the falling edge of host_clk and sampled on the rising edge. The
 // cluster model drives its outputs right after the rising edge of cluster_clk, as a register

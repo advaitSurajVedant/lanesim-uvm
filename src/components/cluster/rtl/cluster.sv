@@ -2,7 +2,7 @@
 // are outside the cluster: it drives their ports from its tile side, starts them together, waits
 // for all of them and then copies rows between them.
 //
-// cluster/README.md is the specification: the ports, the load kinds, the exchange table, the
+// src/components/cluster/README.md is the specification: the ports, the load kinds, the exchange table, the
 // errors and the timing. This file only connects the modules; each module's header says what it
 // does.
 //
@@ -14,7 +14,7 @@
 //                     the host while idle and for the exchange while busy
 //
 // The tile side has one port for each tile port the cluster drives or reads, named tile_<port>
-// (tile/README.md has the tile's ports):
+// (src/components/tile/README.md has the tile's ports):
 //
 //   port              dir  per tile  from / to
 //   ----------------  ---  --------  ----------------------------------------------------------

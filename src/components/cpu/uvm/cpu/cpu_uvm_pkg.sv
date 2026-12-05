@@ -15,7 +15,7 @@
 //                 |                                   cpu_coverage                    |
 //                 +-------------------------------------------------------------------+
 //
-// The model is written from cpu/README.md (memory map, transfers, reset, faults) and knows
+// The model is written from src/components/cpu/README.md (memory map, transfers, reset, faults) and knows
 // nothing about the wrapper's RTL. The core itself is not modelled.
 package cpu_uvm_pkg;
   import uvm_pkg::*;
@@ -36,7 +36,7 @@ package cpu_uvm_pkg;
     OBS_RESET           // rst_n went low: what the core was doing (coverage)
   } obs_kind_e;
 
-  // The regions of the memory map (cpu/README.md), as the model decodes them.
+  // The regions of the memory map (src/components/cpu/README.md), as the model decodes them.
   typedef enum {MAP_RAM, MAP_STATUS, MAP_VALUE, MAP_EXT, MAP_NONE} map_region_e;
 
   // What a run of a program must end in.

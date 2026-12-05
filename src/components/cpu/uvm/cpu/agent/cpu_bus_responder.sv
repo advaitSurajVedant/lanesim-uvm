@@ -1,4 +1,4 @@
-// Bus responder: plays the external bus (cpu/README.md, Transfers). Reactive, with a memory of
+// Bus responder: plays the external bus (src/components/cpu/README.md, Transfers). Reactive, with a memory of
 // its own. On the falling edge of clk it sees bus_valid; a new transfer waits wait_min to
 // wait_max clocks (cfg; 0 clocks with chance 100 - p_wait %), then gets bus_ready for one clock
 // with bus_rdata from the memory, and a write goes into the memory with its byte enables.

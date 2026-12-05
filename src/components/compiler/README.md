@@ -175,7 +175,7 @@ tile's design-level testbench classes compile unchanged against a split design.
 
 ```bash
 ../tools/setup_tools.sh        # once: Yosys into ~/tools
-cd ../tile && make compile     # the tile's test design, into tile/build/acc/
+cd ../tile && make compile     # the tile's test design, into src/components/tile/build/acc/
 cd ../compiler && python3 -m pytest
 ```
 

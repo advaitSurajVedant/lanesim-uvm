@@ -1,10 +1,10 @@
 // tb_system_cluster_rows_top: system_cluster (the cluster and its real tiles) under the cluster's
-// row-level UVM environment (cluster/uvm/rows/), compiled in unchanged.
+// row-level UVM environment (src/components/cluster/uvm/rows/), compiled in unchanged.
 //
 //   make rows-sim ROWS_TEST=rows_stall_test    make rows-regress
 //
 // The cluster's host side is a cluster_if, driven and watched by the environment's agent, as in
-// the cluster's own testbench (cluster/uvm/rows/tb_rows_top.sv). The tile side is wired to real
+// the cluster's own testbench (src/components/cluster/uvm/rows/tb_rows_top.sv). The tile side is wired to real
 // tiles inside system_cluster, so the environment's tile responder is switched off
 // (cluster_agent_cfg.tile_responder = 0). CLUSTER_TILES sets the number of tiles (default 3).
 // SYSTEM_BUGS plants wiring bugs between the cluster and the tiles (system_pkg, `make mutants`):

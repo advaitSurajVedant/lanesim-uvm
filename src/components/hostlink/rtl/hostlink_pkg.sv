@@ -1,5 +1,5 @@
 // hostlink_pkg: the command format of the hostlink, shared by its modules and its testbench.
-// hostlink/README.md is the specification.
+// src/components/hostlink/README.md is the specification.
 //
 // One command = 93 bits:
 //

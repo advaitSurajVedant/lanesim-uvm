@@ -1,4 +1,4 @@
-// cpu_sva: assertions bound into the cpu (cpu/README.md, Transfers, Reset, Faults).
+// cpu_sva: assertions bound into the cpu (src/components/cpu/README.md, Transfers, Reset, Faults).
 //
 //   a_bus_hold         a waiting external transfer keeps bus_valid, address, data and byte
 //                      enables until bus_ready

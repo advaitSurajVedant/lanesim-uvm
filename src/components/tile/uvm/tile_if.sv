@@ -4,7 +4,7 @@
 // always stable when the tile or the monitor looks at them.
 //
 // Row reads are synchronous: raise row_re with row_addr, and row_rdata holds the row when
-// row_rvalid is 1, ROW_RD_LAT clocks later (tile_pkg). tile/README.md defines the port.
+// row_rvalid is 1, ROW_RD_LAT clocks later (tile_pkg). src/components/tile/README.md defines the port.
 interface tile_if (input logic clk);
   import tile_pkg::*;
 

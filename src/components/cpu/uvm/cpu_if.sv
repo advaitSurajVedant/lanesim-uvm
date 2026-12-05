@@ -1,5 +1,5 @@
 // cpu_if: the cpu's ports and the probes on the core's memory interface, as the UVM responder,
-// monitors and sequences see them. cpu/README.md defines the ports and the memory map.
+// monitors and sequences see them. src/components/cpu/README.md defines the ports and the memory map.
 //
 // The bus responder drives bus_ready and bus_rdata on the falling edge of clk; the monitors
 // sample on the rising edge. The sequences change rst_n on a falling edge.

@@ -1,5 +1,5 @@
 // tile_pkg: the tile's instruction format and row addressing, shared by the tile's modules and
-// its testbench. tile/README.md is the specification; compiler/lanesim/isa.py must match it.
+// its testbench. src/components/tile/README.md is the specification; src/components/compiler/lanesim/isa.py must match it.
 //
 // One instruction = 75 bits:
 //

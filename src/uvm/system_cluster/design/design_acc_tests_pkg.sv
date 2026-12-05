@@ -1,4 +1,4 @@
-// design_acc_tests_pkg: the accumulator's lane tests, coverage and UVM tests (tile/uvm/design/),
+// design_acc_tests_pkg: the accumulator's lane tests, coverage and UVM tests (src/components/tile/uvm/design/),
 // compiled unchanged against the design-level environment of system_cluster.
 package design_acc_tests_pkg;
   import uvm_pkg::*;

@@ -4,10 +4,10 @@
 // L + 9 + X + S + C and the row read latency. L and X are worked out here from the tile side
 // (tile_start to each tile_done) and the load port, not from the exchange's own registers.
 //
-// The tile side: every rule tile/README.md puts on a tile's inputs, which the cluster must keep.
+// The tile side: every rule src/components/tile/README.md puts on a tile's inputs, which the cluster must keep.
 // No tile_sva runs where the cluster is tested alone, so they are checked here, on the cluster's
 // own ports. A tile is taken to be busy, as its busy output would be, from the clock after
-// tile_start to the clock before its tile_done (tile/README.md, Timing):
+// tile_start to the clock before its tile_done (src/components/tile/README.md, Timing):
 //
 //   a_tile_one_access      one row access per clock: no tile_row_we and tile_row_re together
 //   a_tile_quiet_while_busy  no row access and no program write while the tile is busy; the
@@ -191,7 +191,7 @@ module cluster_sva
 
   // ---- Run length: L + 9 + X + S + C clocks of busy -------------------------------------------
   // L + 9 is the longest tile's busy time: a tile is busy from the clock after tile_start to the
-  // clock before its tile_done (tile/README.md, Timing). X is the table length the host loaded. S
+  // clock before its tile_done (src/components/tile/README.md, Timing). X is the table length the host loaded. S
   // is the number of clocks the exchange's read slot waited.
   int unsigned tile_clocks [TILES];
   int unsigned busy_clocks, stalls, x_len;

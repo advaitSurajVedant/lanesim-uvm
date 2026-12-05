@@ -12,12 +12,12 @@ core's own results, as a smoke test of the core as configured, not as verificati
 
 | Level | What runs | The cpu's behaviour is compared with | Why that is trusted |
 |---|---|---|---|
-| Wrapper (`cpu/`) | Test programs on the core; the external bus answered by a responder with waits; resets | A model of the memory map. It sees every request the core makes on its memory interface (a probe inside `cpu`) and predicts, clock by clock, what the wrapper must do with it | The model is written from the specification's memory map and transfer rules, and knows nothing of the wrapper's RTL. Its RAM starts from the same hex file as the cpu's RAM |
+| Wrapper (`src/components/cpu/`) | Test programs on the core; the external bus answered by a responder with waits; resets | A model of the memory map. It sees every request the core makes on its memory interface (a probe inside `cpu`) and predicts, clock by clock, what the wrapper must do with it | The model is written from the specification's memory map and transfer rules, and knows nothing of the wrapper's RTL. Its RAM starts from the same hex file as the cpu's RAM |
 | Core | `cpu_selfcheck_test`: a program that computes known results and ends in `pass` or `fail` | The program's own expected values | A smoke test of the core as configured. The core is verified upstream with riscv-formal |
 
 ![The UVM environment](../docs/img/tb.svg)
 
-| Component | Job |
+| Class | Job |
 |---|---|
 | Program | C or assembly in `prog/`, built with `riscv64-unknown-elf-gcc` into a hex file under `build/`. The testbench loads it into the cpu's RAM through the hierarchy, in reset |
 | Bus responder | Plays the external bus. A memory of its own; answers each transfer after 0 to N clocks (knobs). A sequence may preset its words: the programs read their knobs from it |
@@ -151,4 +151,4 @@ checked with `rst_n` high. `lanes ok` counts the runs of a program that ended as
 | 2026-12-05 | UVM skeleton: bus responder, both monitors, a scoreboard that counts | `cpu_smoke_test` passed (`make sim`, seed 1): 180 clocks, the run ended in `pass`. No model yet |
 | 2026-12-05 | Memory-map model, scoreboard, 8 tests, assertions | 8 of 8 tests passed (`make regress`, seed 1), 0 mismatches, 0 assertion errors, 110 of 110 runs ended as they must. `cpu_closure_test` reached 100% of 5 covergroups. Planted bugs not run yet |
 | 2026-12-05 | Planted bugs | 7 of 7 caught by both of their tests (`make mutants`, seed 1), each with scoreboard mismatches. Mismatch counts in the table above. A bug that stops a run's end (`0000010`, `1000000`) runs to `MAX_CLOCKS`: up to 184 s per test |
-| 2026-12-05 | Final, from a clean tree | `make regress` seeds 1 and 2: 8 of 8 tests passed each, 0 mismatches, 0 assertion errors, 110 of 110 runs ended as they must, `cpu_closure_test` 100%. `make mutants`: 7 of 7 caught by both tests, the same counts. `make perf` gives the clocks per instruction in `cpu/README.md` |
+| 2026-12-05 | Final, from a clean tree | `make regress` seeds 1 and 2: 8 of 8 tests passed each, 0 mismatches, 0 assertion errors, 110 of 110 runs ended as they must, `cpu_closure_test` 100%. `make mutants`: 7 of 7 caught by both tests, the same counts. `make perf` gives the clocks per instruction in `src/components/cpu/README.md` |

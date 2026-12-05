@@ -15,7 +15,7 @@
 // Reused, compiled unchanged: from the hostlink, the command and result agents, the cluster
 // monitor and the interface (hostlink_uvm_pkg, hostlink_if); from the tile, the lane stimulus,
 // the transactions, the reference monitor, the design-level scoreboard and the base test
-// (tile/uvm/design/); from the compiler, the map of the split design (cluster_map_pkg). New here:
+// (src/components/tile/uvm/design/); from the compiler, the map of the split design (cluster_map_pkg). New here:
 // the controller, the boundary monitor, the link checks, the coverage and the sequences.
 package system_uvm_pkg;
   import uvm_pkg::*;

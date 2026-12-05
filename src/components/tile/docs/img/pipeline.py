@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Draw pipeline.svg (beside this file): the tile's pipeline, stage by stage.
 
-    python3 tile/docs/img/pipeline.py        (tools/draw.py --all runs it too)
+    python3 src/components/tile/docs/img/pipeline.py        (tools/draw.py --all runs it too)
 
 Ten stage columns separated by register bars; RAMs straddle the bar in front of the stage that
 holds their output. Orange: forwarding from WB and the two results behind it, for the distances
 MIN_DIST to 5 (the default keeps 4 and 5; MIN_DIST = 1 has every path drawn). Green: the write of
-WB's result into its memory bank. The structure follows tile/rtl/; the colors are the ones every
+WB's result into its memory bank. The structure follows src/components/tile/rtl/; the colors are the ones every
 diagram uses (tools/draw.py). tools/draw.py cannot draw stage columns, so this figure has its own
 script.
 """

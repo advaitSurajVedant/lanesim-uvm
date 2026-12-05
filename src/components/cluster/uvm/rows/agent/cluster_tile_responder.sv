@@ -1,7 +1,7 @@
-// Tile responder: plays TILES tiles on the cluster's tile side, as tile/README.md specifies a
+// Tile responder: plays TILES tiles on the cluster's tile side, as src/components/tile/README.md specifies a
 // tile's ports, timing and errors. It is written from that page alone and knows nothing about
 // the cluster's RTL. Each tile's program and rows are an isa_model (the model the tile itself is
-// checked against, compiled in from tile/uvm/isa/env/isa_model.sv), one per tile, separate from
+// checked against, compiled in from src/components/tile/uvm/isa/env/isa_model.sv), one per tile, separate from
 // the scoreboard's. Clock edge e is the edge that samples the inputs of clock e.
 //
 //   tile_prog_we   stores tile_prog_wdata at tile_prog_addr in that tile's program

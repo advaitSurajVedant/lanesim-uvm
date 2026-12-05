@@ -1,4 +1,4 @@
-"""C11: the bank rule (tests/README.md). tile/README.md defines the rule."""
+"""C11: the bank rule (tests/README.md). src/components/tile/README.md defines the rule."""
 import random
 
 import pytest

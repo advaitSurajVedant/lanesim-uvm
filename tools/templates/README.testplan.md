@@ -1,6 +1,6 @@
-# PART test plan
+# COMPONENT test plan
 
-**What PART must do, which test shows it, and what decides pass or fail.** All testing is UVM.
+**What COMPONENT must do, which test shows it, and what decides pass or fail.** All testing is UVM.
 The specification is [../README.md](../README.md).
 
 ## How correctness is decided
@@ -16,7 +16,7 @@ The specification is [../README.md](../README.md).
 
 <!-- One row per thing the spec promises. Every row names a test and what checks it. -->
 
-| # | PART must | Test | Coverage | Checked by |
+| # | COMPONENT must | Test | Coverage | Checked by |
 |---|---|---|---|---|
 | X1 | | | | |
 

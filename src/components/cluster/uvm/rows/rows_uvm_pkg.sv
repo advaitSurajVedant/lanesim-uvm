@@ -23,7 +23,7 @@
 //                         +--------------------------------------------------------------+
 //
 // The tile's program generator (isa_gen_pkg) and model (isa_model) are compiled in from
-// tile/uvm/isa/, unchanged. The number of tiles is the define CLUSTER_TILES (default 3).
+// src/components/tile/uvm/isa/, unchanged. The number of tiles is the define CLUSTER_TILES (default 3).
 `ifndef CLUSTER_TILES
   `define CLUSTER_TILES 3
 `endif
@@ -42,7 +42,7 @@ package rows_uvm_pkg;
 
   typedef enum {C_LOAD, C_WRITE, C_READ, C_RUN, C_RESET} item_kind_e;
   typedef enum {O_LOAD, O_ROW_WRITE, O_ROW_READ, O_RUN, O_RESET} obs_kind_e;
-  // Why the cluster raised error (cluster/README.md, Errors)
+  // Why the cluster raised error (src/components/cluster/README.md, Errors)
   typedef enum {E_TILE, E_LOAD_TILE, E_ROW_TILE, E_XCHG_TILE, E_LEN} error_cause_e;
   localparam int N_CAUSES = 5;
 

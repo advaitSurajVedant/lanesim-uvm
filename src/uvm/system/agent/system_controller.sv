@@ -95,7 +95,7 @@ class system_controller extends uvm_driver #(cycle_item);
     scratch.delete();         // a reset in the middle of an access may leave a row changed
   endfunction
 
-  // The physical row a row field names on tile t now (tile/README.md, the bank bit).
+  // The physical row a row field names on tile t now (src/components/tile/README.md, the bank bit).
   function int phys(int t, logic [10:0] f);
     logic [9:0] a    = f[9:0];
     logic       flip = (a >= ff_base[t]) && ((runs[0] ^ f[10]) == 1'b1);

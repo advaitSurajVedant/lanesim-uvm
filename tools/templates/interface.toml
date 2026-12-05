@@ -1,4 +1,4 @@
-# What goes into PART and what comes out. Drawn by tools/draw.py.
+# What goes into COMPONENT and what comes out. Drawn by tools/draw.py.
 grid = [186, 100]
 pad  = [16, 16]
 
@@ -9,10 +9,10 @@ kind  = "external"
 title = "source"
 
 [[block]]
-id    = "part"
+id    = "component"
 at    = [1.6, 0]
 kind  = "logic"
-title = "PART"
+title = "COMPONENT"
 state = "planned"
 
 [[block]]
@@ -23,10 +23,10 @@ title = "destination"
 
 [[arrow]]
 from  = "from"
-to    = "part"
+to    = "component"
 label = "input"
 
 [[arrow]]
-from  = "part"
+from  = "component"
 to    = "to"
 label = "output"

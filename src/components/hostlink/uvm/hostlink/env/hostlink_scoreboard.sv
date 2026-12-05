@@ -4,7 +4,7 @@
 //   command taken    -> the port action it must cause: LOAD on the load port, WRITE or READ on
 //                       the row port, RUN of N as up to N starts. Queued in exp_port.
 //   port action seen -> must be the head of exp_port, field by field. It is then applied to a
-//                       reference of the cluster written from cluster/README.md (rows, load
+//                       reference of the cluster written from src/components/cluster/README.md (rows, load
 //                       words, error, cycles). A READ queues its row as the result it must give.
 //                       A start counts a cycle; the RUN stays at the head until its N-th start,
 //                       or until the reference's error is high after a start, and then queues
@@ -86,7 +86,7 @@ class hostlink_scoreboard extends uvm_component;
     return exp_port.size() + exp_rsp.size();
   endfunction
 
-  // The port action a command must cause (cluster/README.md, Interface and Loading).
+  // The port action a command must cause (src/components/cluster/README.md, Interface and Loading).
   function hostlink_obs port_action(cmd_t c);
     hostlink_obs o = hostlink_obs::type_id::create("want");
     o.sel = '0; o.tile = '0; o.addr = '0; o.data = '0;
@@ -191,7 +191,7 @@ class hostlink_scoreboard extends uvm_component;
     settle();
   endfunction
 
-  // The reference cluster follows what the cluster really saw (cluster/README.md, Errors). A READ
+  // The reference cluster follows what the cluster really saw (src/components/cluster/README.md, Errors). A READ
   // that belongs to its command queues its row as the result.
   function void apply(hostlink_obs o, realtime t, bit expected);
     exp_rsp_t r;

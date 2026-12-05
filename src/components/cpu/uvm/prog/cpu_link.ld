@@ -1,4 +1,4 @@
-/* cpu_link.ld: linker script for the test programs of the cpu (cpu/README.md, memory map).
+/* cpu_link.ld: linker script for the test programs of the cpu (src/components/cpu/README.md, memory map).
  * Everything sits in the RAM from address 0, where the core starts. The core sets the stack
  * pointer to the top of the RAM at reset. Sized for the default RAM_WORDS = 4,096 (16 KB). */
 OUTPUT_ARCH(riscv)

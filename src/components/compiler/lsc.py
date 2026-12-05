@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """lsc: the LaneSim compiler.
 
-    python3 compiler/lsc.py --top acc_checked --out tile/build/acc tile/uvm/designs/acc/acc.v tile/uvm/designs/acc/acc_checked.v
+    python3 src/components/compiler/lsc.py --top acc_checked --out src/components/tile/build/acc src/components/tile/uvm/designs/acc/acc.v src/components/tile/uvm/designs/acc/acc_checked.v
 
 Runs Yosys, builds the tile program, writes <out>/{prog.hex, prog.lst, map.json, program.json,
 design_map_pkg.sv, ref_lanes.sv}, then checks the program against the netlist on random inputs.
 With --tiles N above 1 it splits the design over N tiles instead: <out>/tile<k>/ holds each tile's
 files, and <out>/{xchg.hex, map.json, cluster_map_pkg.sv, ref_lanes.sv} the cluster's.
-compiler/README.md describes each step and each file.
+src/components/compiler/README.md describes each step and each file.
 """
 import argparse
 import sys

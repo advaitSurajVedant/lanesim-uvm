@@ -5,7 +5,7 @@ address decode and pass/fail pins.**
 
 **The CPU core is not this repository's work.** It is PicoRV32 by Claire Xenia Wolf (YosysHQ),
 copied unmodified into [`vendor/picorv32/`](vendor/picorv32/README.md) under its ISC license and
-verified upstream. This repository's own work in `cpu/` is everything around the core: the wrapper
+verified upstream. This repository's own work in `src/components/cpu/` is everything around the core: the wrapper
 RTL in `rtl/` (RAM, address decode, status registers), the testbench in `uvm/` and these pages.
 
 **State: RTL and a UVM testbench against a model of the memory map. Synthesized, and placed and
@@ -17,7 +17,7 @@ routed by an open tool as an estimate; not run on a board.** What will be tested
 The system needs a controller that loads a compiled design through the
 [hostlink](../hostlink/README.md), runs it, checks the outputs and says pass or fail. A program on
 a CPU does that more flexibly than a fixed state machine. A small core that is verified upstream
-keeps this part's own work to the wrapper and its tests.
+keeps this component's own work to the wrapper and its tests.
 
 ## Interface
 
@@ -25,7 +25,7 @@ keeps this part's own work to the wrapper and its tests.
 
 | Port | Dir | Bits | Meaning |
 |---|---|---:|---|
-| `clk` | in | 1 | The host clock. The whole part runs on it |
+| `clk` | in | 1 | The host clock. The whole component runs on it |
 | `rst_n` | in | 1 | Reset, active low. Released in step with `clk`; the top level provides that |
 | `bus_valid` | out | 1 | An external transfer is asked for. Held with `bus_addr`, `bus_wdata`, `bus_wstrb` until `bus_ready` |
 | `bus_ready` | in | 1 | The transfer ends in this clock |
@@ -158,7 +158,7 @@ make perf                 # clocks per instruction class, in simulation
 make help                 # every target
 ```
 
-`make lint` runs Verilator with `-Wall` on the part's own files. The vendored `picorv32.v` is
+`make lint` runs Verilator with `-Wall` on the component's own files. The vendored `picorv32.v` is
 upstream's code and is never edited, so its warnings are switched off for that file only, by
 `rtl/cpu_vendor.vlt`.
 

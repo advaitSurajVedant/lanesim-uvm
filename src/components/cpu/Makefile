@@ -14,7 +14,7 @@ ifneq ($(wildcard $(TOOLS)/oss-cad-suite/bin/verilator),)
   export PATH := $(TOOLS)/oss-cad-suite/bin:$(PATH)
 endif
 
-# The cpu's RTL, in compile order: the vendored core first, then the part's own files.
+# The cpu's RTL, in compile order: the vendored core first, then the component's own files.
 # rtl/cpu.f is the one list; the tools read it too.
 RTL := $(addprefix rtl/,$(shell cat rtl/cpu.f))
 # Lint configuration: the vendored core's warnings are off for that file only.
@@ -128,7 +128,7 @@ mutant-one:
 
 # ---- Static checks: no simulation --------------------------------------------------------------
 .PHONY: lint
-lint: ## Verilator lint of the RTL (-Wall for the part's own files)
+lint: ## Verilator lint of the RTL (-Wall for the component's own files)
 	@$(VERILATOR) --lint-only -Wall --top-module cpu $(VLT) $(RTL) && echo "lint: clean"
 
 # ---- Synthesis ---------------------------------------------------------------------------------

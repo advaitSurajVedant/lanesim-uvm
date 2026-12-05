@@ -10,7 +10,7 @@ python3 -m pytest -k banks   # one file or one test by name
 
 Status, 2026-12-05: 505 of 505 tests passed (`python3 -m pytest -q`, Yosys 0.71). `--tiles 1`
 writes the same 10 files, byte for byte, as the compiler without the split: the accumulator
-built by both into `tile/build/cmp`, then `diff -r build/cmp_before build/cmp` printed nothing.
+built by both into `src/components/tile/build/cmp`, then `diff -r build/cmp_before build/cmp` printed nothing.
 
 ## Why pytest and not UVM
 
@@ -25,7 +25,7 @@ programs on the tile ([`../../tile/uvm/README.md`](../../tile/uvm/README.md)).
 | ID | The compiler must | Test | Needs Yosys |
 |---|---|---|---|
 | C1 | Put every instruction field at the bit position the tile defines, and read it back the same way | `test_isa.py`: `test_each_field_is_where_the_spec_puts_it`, `test_decode_undoes_encode` | no |
-| C2 | Use the same row address width, opcodes and field order as `tile/rtl/tile_pkg.sv` | `test_isa.py`: `test_format_matches_the_tile_package` | no |
+| C2 | Use the same row address width, opcodes and field order as `src/components/tile/rtl/tile_pkg.sv` | `test_isa.py`: `test_format_matches_the_tile_package` | no |
 | C3 | Model the instruction set correctly in software (the self-check depends on it): a LUT is a table lookup in every lane, `EDGE` swaps the two rows of a flip-flop, `NOP` does nothing, an unknown opcode or a missing `EDGE` is an error | `test_isa.py`: `test_lut_eval_is_a_table_lookup_in_every_lane`; `test_model.py` | no |
 | C4 | Make a LUT that feeds a flip-flop write the flip-flop's next row directly | `test_compile.py`: `test_a_lut_that_feeds_a_flip_flop_writes_its_next_row` | no |
 | C5 | Add one copy instruction for a flip-flop fed by an input or by another flip-flop | `test_compile.py`: `test_a_flip_flop_fed_by_an_input_or_another_flip_flop_gets_a_copy` | no |
@@ -35,7 +35,7 @@ programs on the tile ([`../../tile/uvm/README.md`](../../tile/uvm/README.md)).
 | C9 | With `--latency N`, keep every read at least N slots after the write it needs; default 4 | `test_compile.py`: `test_latency_keeps_reads_away_from_writes`. Every other test compiles with the default | no |
 | C10 | Refuse what it cannot compile, with a message: a combinational loop, a net with no driver, more instructions than program memory, more rows than the state memory, more than one clock | `test_compile.py`: the four `..._is_an_error` tests; `test_designs.py`: `test_two_clocks_are_refused` | one of five |
 | C11 | Keep the tile's bank rule in every program, adding copies where a LUT would read two rows of one memory bank | `test_banks.py`: 300 random netlists, each also compared with its netlist for 20 cycles; one directed case | no |
-| C12 | Compile the example designs so that the program matches the netlist for 200 random cycles on 64 lanes | `test_designs.py`: `test_design_compiles_and_matches_its_netlist` (4 designs: the 3 in `tile/uvm/designs/` and `designs/mac/mac12.v`, a 12-bit multiply-accumulate of 464 LUTs) | yes |
+| C12 | Compile the example designs so that the program matches the netlist for 200 random cycles on 64 lanes | `test_designs.py`: `test_design_compiles_and_matches_its_netlist` (4 designs: the 3 in `src/components/tile/uvm/designs/` and `designs/mac/mac12.v`, a 12-bit multiply-accumulate of 464 LUTs) | yes |
 | C13 | Write the output files in the documented format, with the latency used in `map.json` and `design_map_pkg.sv` | `test_designs.py`: `test_output_files` | yes |
 | C14 | Work from the command line and report both self-checks | `test_designs.py`: `test_command_line` | yes |
 | C15 | Split by sink: each flip-flop and output bit goes into the current tile with its whole cone, tiles fill in netlist order, unused tiles get a program of one `EDGE` | `test_split.py`: `test_each_sink_goes_to_a_tile_with_its_cone_and_tiles_fill_in_order`, `test_unused_tiles_get_a_program_that_only_ends_the_run` | no |
@@ -56,7 +56,7 @@ programs on the tile ([`../../tile/uvm/README.md`](../../tile/uvm/README.md)).
 | `test_isa.py`, `test_model.py` | The instruction format and the software model, with no netlist at all |
 | `test_compile.py`, `test_banks.py` | Hand-built and random netlists through `compile_netlist()`. No Yosys |
 | `test_split.py` | Hand-built and random netlists through `split.split()`. No Yosys |
-| `test_designs.py` | Verilog from `tile/uvm/designs/` through Yosys and the whole compiler, split and not. Skipped if Yosys is missing |
+| `test_designs.py` | Verilog from `src/components/tile/uvm/designs/` through Yosys and the whole compiler, split and not. Skipped if Yosys is missing |
 
 Every compiled program in these tests gets the same two checks the command line runs:
 `bank_violations()` must be empty, and `model.check()` (program model against netlist model, on
@@ -70,5 +70,5 @@ random inputs) must find no mismatch. Every split gets the three the command lin
 | `design_map_pkg.sv` and `ref_lanes.sv` are correct SystemVerilog | The tile's design-level UVM testbench compiles and uses them |
 | The program runs correctly on the real tile | The tile's design-level UVM tests |
 | `docgen.py` (figures for design reviews) | Not checked |
-| `cluster_map_pkg.sv`, `xchg.hex` and the split programs run correctly on the cluster and its tiles | The design-level UVM tests of tiles + cluster at the top level ([`../../uvm/README.md`](../../uvm/README.md)) |
+| `cluster_map_pkg.sv`, `xchg.hex` and the split programs run correctly on the cluster and its tiles | The design-level UVM tests of tiles + cluster at the top level ([`../../uvm/README.md`](../../../uvm/README.md)) |
 | With `--tiles 1` every output file is byte-identical to the compiler without the split | A diff of two builds, recorded under Status |

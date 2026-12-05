@@ -56,7 +56,7 @@ with the default `MIN_DIST` = 4, where the paths for 4 and 5 are the only ones.
 
 ## Instruction-level environment (`isa/`)
 
-| Component | File | Job |
+| Class | File | Job |
 |---|---|---|
 | `host_item` | `isa/agent/host_item.sv` | One host operation: load a program, write rows, run, read rows, reset. `no_gap` starts it in the clock after the previous one; `no_wait` ends a read without waiting for the answers |
 | `tile_driver` | `isa/agent/tile_driver.sv` | Drives the host port. Reads are pipelined, one `row_re` per clock |
@@ -158,7 +158,7 @@ It answers two questions at once, for 64 tests per run:
 
 ### One simulated cycle
 
-| Component | Does |
+| Class | Does |
 |---|---|
 | `batch_seq` | Asks each lane's `lane_stim` for its next inputs: one `cycle_item` for 64 lanes |
 | `lanes_driver` | Drives the 64 reference copies. Writes the tile's input rows (row for bit *b*, bit *i* = lane *i*). Pulses `start`, waits for `done`, checks that `error` is low. Reads the output rows. Gives the reference copies their clock edge |

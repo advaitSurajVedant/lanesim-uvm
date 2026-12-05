@@ -2,10 +2,10 @@
 # synth.sh: synthesize one module for an AMD 7-series FPGA with Yosys and print what it uses.
 #
 #   tools/synth.sh <top module> <file list> [output folder] [-- <read_slang arguments>]
-#   tools/synth.sh tile tile/rtl/tile.f tile/build/synth
-#   tools/synth.sh tile tile/rtl/tile.f tile/build/synth_md6 -- -G MIN_DIST=6
+#   tools/synth.sh tile src/components/tile/rtl/tile.f src/components/tile/build/synth
+#   tools/synth.sh tile src/components/tile/rtl/tile.f src/components/tile/build/synth_md6 -- -G MIN_DIST=6
 #
-# <file list> is the part's .f file: its SystemVerilog sources, one per line, in compile order,
+# <file list> is the component's .f file: its SystemVerilog sources, one per line, in compile order,
 # relative to the list's own folder. Arguments after "--" go to read_slang (parameters). Output: <output folder>/<top>_stat.txt (the Yosys cell
 # report), <top>.log, and one summary line on stdout.
 #
@@ -14,7 +14,7 @@
 # result: there is no timing here.
 #
 # SYNTH_PREP, if set, is a list of Yosys commands run right after reading the sources, for example
-# to drop the parameters of a black box. No part's Makefile uses it today.
+# to drop the parameters of a black box. No component's Makefile uses it today.
 set -euo pipefail
 [ $# -ge 2 ] || { sed -n '2,6p' "$0"; exit 2; }
 top="$1"; flist="$2"; shift 2

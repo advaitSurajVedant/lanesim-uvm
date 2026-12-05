@@ -1,7 +1,7 @@
-# tools: scripts every part uses
+# tools: scripts every component uses
 
-A script lives here only if it works for any part (it takes the module, the file list or the
-binary as an argument). A script that knows one part's details stays in that part.
+A script lives here only if it works for any component (it takes the module, the file list or the
+binary as an argument). A script that knows one component's details stays in that component.
 
 | Tool | What it does | Input | Output |
 |---|---|---|---|
@@ -10,12 +10,12 @@ binary as an argument). A script that knows one part's details stays in that par
 | `synth.sh` | Synthesizes one module for an AMD 7-series FPGA with Yosys and counts LUTs, flip-flops and block RAMs. No timing. | top module, `.f` file list | one line on stdout, `<top>_stat.txt` |
 | `fmax.sh` | Places and routes one module for a Lattice ECP5-85 FPGA with nextpnr and prints its clock speed per clock and seed, its slowest path and its cell counts. No I/O pads, so paths to and from ports are not timed. An estimate. | top module, `.f` file list, optional `read_slang` arguments | a few lines on stdout, `<top>_stat.txt`, one `pnr_s<seed>.log` per seed |
 | `draw.py` | Draws a block diagram from a short text description, always in the same colors. `--all` redraws every figure in the repository. | `docs/img/<name>.toml` | `docs/img/<name>.svg` |
-| `new_part.py` | Creates the folder of a new part from `templates/`: specification, test plan, interface diagram, RTL file list. | part name | `<part>/` |
-| `check_repo.py` | Checks the layout rules: every part has a specification and a test plan, file lists match the files (also `rtl/system.f` of the top level), every figure has its source, links resolve, no old names. Reads files only. | nothing | list of problems |
+| `new_component.py` | Creates the folder of a new component from `templates/`: specification, test plan, interface diagram, RTL file list. | component name | `src/components/<component>/` |
+| `check_repo.py` | Checks the layout rules: every component has a specification and a test plan, file lists match the files (also `src/rtl/system.f` of the top level), every figure has its source, links resolve, no old names. Reads files only. | nothing | list of problems |
 | `depth.py` | Counts gates on the longest path into every register (unit delay). Shows where the critical paths of a pipeline are. Not timing. | top module, `.f` file list, optional RAM stub | table on stdout, `depth.json` |
 
-Each part's `Makefile` calls these, so the usual way to run them is `make regress`, `make synth`,
-`make depth` and `make fmax` inside the part's folder. The header of each script has the full usage.
+Each component's `Makefile` calls these, so the usual way to run them is `make regress`, `make synth`,
+`make depth` and `make fmax` inside the component's folder. The header of each script has the full usage.
 
 ## Diagram colors
 
@@ -32,15 +32,15 @@ Each part's `Makefile` calls these, so the usual way to run them is `make regres
 | `testbench` | teal | stimulus, drivers, monitors |
 | `software` | purple | programs that run on a computer |
 | `file` | yellow | files |
-| `external` | light gray | outside the part the diagram is about |
+| `external` | light gray | outside the component the diagram is about |
 
 A dashed outline means planned, not built yet.
 
-## What stays in a part
+## What stays in a component
 
 | Script | Where | Why it is not here |
 |---|---|---|
-| `flip_bit.py` | `tile/uvm/` | Flips one truth-table bit of a tile program. Knows the tile's instruction format. |
-| `tile_sdp_ram_stub.sv` | `tile/syn/` | The timing stand-in for the tile's RAM that `depth.py` swaps in. |
-| `docgen.py` | `compiler/` | Draws a compiled program as figures. Knows the compiler's output files. |
-| `pipeline.py` | `tile/docs/img/` | The tile's stage-by-stage figure, which `draw.py` cannot draw. It takes its colors from `draw.py`. |
+| `flip_bit.py` | `src/components/tile/uvm/` | Flips one truth-table bit of a tile program. Knows the tile's instruction format. |
+| `tile_sdp_ram_stub.sv` | `src/components/tile/syn/` | The timing stand-in for the tile's RAM that `depth.py` swaps in. |
+| `docgen.py` | `src/components/compiler/` | Draws a compiled program as figures. Knows the compiler's output files. |
+| `pipeline.py` | `src/components/tile/docs/img/` | The tile's stage-by-stage figure, which `draw.py` cannot draw. It takes its colors from `draw.py`. |

@@ -7,13 +7,13 @@ UVM. The specification is [../README.md](../README.md).
 
 | Level | What runs | The hostlink's answer is compared with | Why that is trusted |
 |---|---|---|---|
-| Link (`hostlink/`) | Directed and random commands, two clocks at any ratio, host stalls, resets | A prediction from the commands alone: every action on the cluster's ports and every result, in order | The prediction and the cluster model are written from the two specifications and know nothing about the FIFOs or the executor |
-| Register front-end (`hostlink/`, [below](#register-front-end-level)) | `hostlink_regs` in front of `hostlink`, the cluster model behind. A bus agent plays the CPU | Everything above, on the `cmd` and `rsp` wires between the two modules; plus the bus transfers, word by word, against those wires | The bus checks are written from the register table alone and know nothing about how `hostlink_regs` decodes |
-| Real cluster | A compiled design run through the hostlink on the cluster's RTL, in the [top-level tests](../../uvm/README.md) | The design's own RTL, 64 lanes, and a prediction of every result | Done at the top level, 2026-12-05 |
+| Link (`src/components/hostlink/`) | Directed and random commands, two clocks at any ratio, host stalls, resets | A prediction from the commands alone: every action on the cluster's ports and every result, in order | The prediction and the cluster model are written from the two specifications and know nothing about the FIFOs or the executor |
+| Register front-end (`src/components/hostlink/`, [below](#register-front-end-level)) | `hostlink_regs` in front of `hostlink`, the cluster model behind. A bus agent plays the CPU | Everything above, on the `cmd` and `rsp` wires between the two modules; plus the bus transfers, word by word, against those wires | The bus checks are written from the register table alone and know nothing about how `hostlink_regs` decodes |
+| Real cluster | A compiled design run through the hostlink on the cluster's RTL, in the [top-level tests](../../../uvm/README.md) | The design's own RTL, 64 lanes, and a prediction of every result | Done at the top level, 2026-12-05 |
 
 ![The UVM environment](../docs/img/tb.svg)
 
-| Component | Clock | Job |
+| Class | Clock | Job |
 |---|---|---|
 | Command agent | Host | Drives `cmd_valid` and `cmd`, holds them until `cmd_ready`. Reports every command taken |
 | Result agent | Host | Drives `rsp_ready`, with stalls by knob. Reports every result taken |
@@ -173,7 +173,7 @@ mismatch: commands to the cluster, results to the host.
 | 2026-12-05 | Cluster model with the cluster's 5-clock row read | 8 of 8 tests passed (`make regress`, seed 1), 0 mismatches, 0 assertion errors, `hostlink_closure_test` at 100%. 5 of 5 planted bugs caught by both tests (`make mutants`). `make lint` clean. Measurements: the Before column above |
 | 2026-12-05 | `READ`s in flight, return buffer, `RUN` with a count, `LOAD` and `RUN` as barriers, `head` and `spare` registers | 11 of 11 tests passed (`make regress`, seed 1, clean build; also seeds 2 and 3), 0 mismatches, 0 assertion errors, `hostlink_closure_test` at 100% of 12 covergroups. 9 of 9 planted bugs caught by both tests (`make mutants`). `make lint` clean. Measurements: the After column above |
 
-The real cluster in place of the model runs in the [top-level tests](../../uvm/README.md). It
+The real cluster in place of the model runs in the [top-level tests](../../../uvm/README.md). It
 found one gap in this testbench: `hostlink_cluster_monitor` kept its `READ`s in flight over a
 reset pulse shorter than a cluster clock. It now clears them after any fall of `rst_n` when the
 cluster is reset with the hostlink (`cluster_reset` = 1).
@@ -212,7 +212,7 @@ wires is a mismatch, and the link-level checks still cover the wires to the clus
 
 ![The UVM environment of the register front-end](../docs/img/tb_regs.svg)
 
-| Component | Clock | Job |
+| Class | Clock | Job |
 |---|---|---|
 | Bus agent | Host | Plays the CPU. Its driver takes the link level's command items and turns each into stores: `CMD0` and `CMD1` only when the command needs a new value there (a `WRITE` or `LOAD`: both; a `RUN`: `CMD0`; a `READ`: none), then `CMD2`. It reads a result as `RSP0` then `RSP1`. It also does single transfers (any offset, byte enables, data). It holds every transfer until `bus_ready`. Gaps between transfers by knob: 0 is back to back, 4 is the CPU's pace of 5 clocks per access. On a reset it drops `bus_valid`, as the CPU would |
 | Bus monitor | Host | Reports every transfer that ends, with its waits and what the wires showed in its clock, every transfer cut by a reset, and every clock in which `bus_ready` was not what the wires allow |

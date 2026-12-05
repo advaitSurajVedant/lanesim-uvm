@@ -45,13 +45,13 @@
 <path d="M599.2,236.4 L649.8,236.4" fill="none" stroke="#343a40" stroke-width="1.6" marker-start="url(#head-data)" marker-end="url(#head-data)"/>
 <path d="M720.1,246.0 L835.8,246.0" fill="none" stroke="#343a40" stroke-width="1.6" marker-end="url(#head-data)"/>
 <rect x="26" y="317.0" width="14" height="12" rx="2" fill="#f8f9fa" stroke="#868e96"/>
-<text x="46.0" y="327.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">outside this part</text>
-<rect x="160.9" y="317.0" width="14" height="12" rx="2" fill="#e9ecef" stroke="#495057"/>
-<text x="180.9" y="327.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">control and status</text>
-<rect x="301.5" y="317.0" width="14" height="12" rx="2" fill="#d0ebff" stroke="#1864ab"/>
-<text x="321.5" y="327.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">memory</text>
-<path d="M373.7,323.0 L395.7,323.0" stroke="#343a40" stroke-width="1.6" marker-end="url(#head-data)"/>
-<text x="401.7" y="327.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">data</text>
-<path d="M442.5,323.0 L464.5,323.0" stroke="#1864ab" stroke-width="1.6" marker-end="url(#head-host)"/>
-<text x="470.5" y="327.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">host port</text>
+<text x="46.0" y="327.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">outside this component</text>
+<rect x="189.4" y="317.0" width="14" height="12" rx="2" fill="#e9ecef" stroke="#495057"/>
+<text x="209.4" y="327.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">control and status</text>
+<rect x="330.0" y="317.0" width="14" height="12" rx="2" fill="#d0ebff" stroke="#1864ab"/>
+<text x="350.0" y="327.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">memory</text>
+<path d="M402.2,323.0 L424.2,323.0" stroke="#343a40" stroke-width="1.6" marker-end="url(#head-data)"/>
+<text x="430.2" y="327.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">data</text>
+<path d="M471.0,323.0 L493.0,323.0" stroke="#1864ab" stroke-width="1.6" marker-end="url(#head-host)"/>
+<text x="499.0" y="327.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">host port</text>
 </svg>

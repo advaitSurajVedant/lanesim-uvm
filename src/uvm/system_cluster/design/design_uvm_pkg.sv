@@ -1,7 +1,7 @@
 // design_uvm_pkg: a UVM environment that runs a design split over the tiles of system_cluster
 // (the cluster and its tiles), 64 tests at once, against 64 copies of the design's own RTL.
 //
-// It is the tile's design-level environment (tile/uvm/design/) with system_cluster in the tile's
+// It is the tile's design-level environment (src/components/tile/uvm/design/) with system_cluster in the tile's
 // place. The lane stimulus, the transactions, the reference monitor, the scoreboard and the base
 // test are the tile's classes, compiled in unchanged. Only the driver (which loads the cluster
 // and writes every input row of every tile) and the monitor (on cluster_if, the cluster's host

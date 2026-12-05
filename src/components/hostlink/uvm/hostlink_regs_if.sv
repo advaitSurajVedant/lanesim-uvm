@@ -1,4 +1,4 @@
-// hostlink_regs_if: the bus side of hostlink_regs, as the bus agent sees it. hostlink/README.md
+// hostlink_regs_if: the bus side of hostlink_regs, as the bus agent sees it. src/components/hostlink/README.md
 // (Register front-end) defines it. The host side of hostlink_regs is the host side of hostlink,
 // in hostlink_if.
 //

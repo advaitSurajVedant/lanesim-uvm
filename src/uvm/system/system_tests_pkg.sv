@@ -1,4 +1,4 @@
-// system_tests_pkg: the accumulator's lane tests and coverage (tile/uvm/design/), compiled
+// system_tests_pkg: the accumulator's lane tests and coverage (src/components/tile/uvm/design/), compiled
 // unchanged, and the system's sequences and tests.
 package system_tests_pkg;
   import uvm_pkg::*;

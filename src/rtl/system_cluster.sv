@@ -1,13 +1,13 @@
 // system_cluster: TILES tiles and the cluster wired together. The host drives the cluster's host
 // side; the cluster drives every tile and collects their rows and status.
 //
-// rtl/README.md is the specification. This file only connects the blocks; each part's README
+// rtl/README.md is the specification. This file only connects the blocks; each component's README
 // says what its block does.
 //
 //   block              module   does
 //   -----------------  -------  --------------------------------------------------------------
-//   u_cluster          cluster  start, wait, exchange, status; the load decode (cluster/README.md)
-//   g_tile[k].u_tile   tile     runs tile k's program on LANES lanes (tile/README.md)
+//   u_cluster          cluster  start, wait, exchange, status; the load decode (src/components/cluster/README.md)
+//   g_tile[k].u_tile   tile     runs tile k's program on LANES lanes (src/components/tile/README.md)
 //
 // The ports are the cluster's host side. The signals between the cluster and the tiles carry the
 // cluster's tile-side port names (tile_<port>). A tile's busy, row_rvalid and cycles go nowhere;

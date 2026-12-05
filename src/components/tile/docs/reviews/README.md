@@ -36,7 +36,7 @@ says what changed.
 |---|---|---|
 | Markdown | The reviews | Lives next to the code, diffs line by line, and GitHub renders it with no build step |
 | `tools/draw.py` | Block diagrams | One set of colors in every diagram; the description is text, so it diffs like code |
-| `compiler/docgen.py` (`make docs`) | Figures of the compiled design | Drawn from `build/<design>/program.json`, so they cannot drift from the compiler |
+| `src/components/compiler/docgen.py` (`make docs`) | Figures of the compiled design | Drawn from `build/<design>/program.json`, so they cannot drift from the compiler |
 | Text diagrams in code blocks | Bit fields, memory layouts, lane strips, truth tables | Exact, and readable as plain text |
 
 A review is frozen at its date. File names and paths inside a review are the ones of that time.

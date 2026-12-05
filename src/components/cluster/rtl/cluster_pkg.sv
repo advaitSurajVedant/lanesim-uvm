@@ -1,5 +1,5 @@
 // cluster_pkg: the cluster's load kinds, exchange entry and tile number, shared by the cluster's
-// modules and its testbench. cluster/README.md is the specification; compiler/lanesim/split.py
+// modules and its testbench. src/components/cluster/README.md is the specification; src/components/compiler/lanesim/split.py
 // must match it.
 //
 // One exchange entry = 30 bits:

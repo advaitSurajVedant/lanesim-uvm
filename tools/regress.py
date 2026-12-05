@@ -2,7 +2,7 @@
 """regress.py: run UVM tests on a built testbench and print one line per test.
 
     tools/regress.py --bin <simulator binary> [--prog <program file>] [--logs <folder>] <test> ...
-    tools/regress.py --bin tile/build/isa/uvm/Vtb_isa_top isa_bypass_test isa_random_test
+    tools/regress.py --bin src/components/tile/build/isa/uvm/Vtb_isa_top isa_bypass_test isa_random_test
 
 Each test runs as `<binary> +UVM_TESTNAME=<test> +SEED=<seed>` and its full log goes to --logs.
 The table is read from the log, so a testbench that wants a column filled prints the line for it:

@@ -1,6 +1,6 @@
-// rows_model: what the cluster must do, from cluster/README.md. One instruction-set model per
+// rows_model: what the cluster must do, from src/components/cluster/README.md. One instruction-set model per
 // tile (isa_model, the model the tile itself is checked against, compiled in from
-// tile/uvm/isa/env/isa_model.sv), the exchange table, and the copy of every entry.
+// src/components/tile/uvm/isa/env/isa_model.sv), the exchange table, and the copy of every entry.
 //
 // A run: every tile runs its program; then entries 0 to len - 1 are copied in order. The run
 // takes L + 9 + X + S + RUN_C clocks of busy. S is worked out by count_stalls() from the rule

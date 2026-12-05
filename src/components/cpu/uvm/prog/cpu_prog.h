@@ -1,5 +1,5 @@
 /* cpu_prog.h: what the test programs of the cpu share: the status registers, the external bus
- * and the mailbox (cpu/README.md, memory map; uvm/cpu/cpu_uvm_pkg.sv, the mailbox). */
+ * and the mailbox (src/components/cpu/README.md, memory map; uvm/cpu/cpu_uvm_pkg.sv, the mailbox). */
 #ifndef CPU_PROG_H
 #define CPU_PROG_H
 

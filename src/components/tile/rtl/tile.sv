@@ -1,6 +1,6 @@
 // tile: the LaneSim tile. Runs a program of LUT instructions on LANES tests at once.
 //
-// tile/README.md is the specification: the host port, the instruction set, the bank rules and
+// src/components/tile/README.md is the specification: the host port, the instruction set, the bank rules and
 // the timing. This file only connects the stages; each module's header says what it does.
 //
 //   stage  module         does

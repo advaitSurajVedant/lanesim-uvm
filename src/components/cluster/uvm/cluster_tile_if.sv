@@ -2,7 +2,7 @@
 //
 // The cluster drives the tile_* outputs; the responder drives tile_row_rdata, tile_done and
 // tile_error on the rising edge of clk, as a tile's registers do. rst_n is the cluster's reset.
-// cluster/README.md defines the ports; tile/README.md the tile ports they connect to.
+// src/components/cluster/README.md defines the ports; src/components/tile/README.md the tile ports they connect to.
 interface cluster_tile_if #(parameter int TILES = 2) (input logic clk);
   import tile_pkg::*;
 

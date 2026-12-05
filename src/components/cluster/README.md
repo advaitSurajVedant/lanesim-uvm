@@ -3,7 +3,7 @@
 **The control and the exchange that let several [tiles](../tile/README.md) run one design together.**
 
 **State: RTL and a UVM testbench of the cluster alone, with a tile responder in place of the
-tiles. The tiles are outside the cluster and are wired to it at the [top level](../rtl/README.md)
+tiles. The tiles are outside the cluster and are wired to it at the [top level](../../rtl/README.md)
 (`system_cluster`), where the cluster is also tested with real tiles. Synthesized; placed and
 routed alone and with 2 tiles (estimate).** The test plan and results are in
 [uvm/README.md](uvm/README.md).
@@ -93,7 +93,7 @@ A word shorter than 75 bits sits in the low bits of `load_wdata`. After reset th
 table is empty and every tile's first flip-flop row is 0. A load while `busy` is high is
 ignored. Reset clears the table length and the first flip-flop rows, not the memories. A load
 takes effect on the next clock: a `LOAD_FF_BASE` changes the translation of a row access or a
-`start` in the clock right after it (`sys_neighbour_test` in the [top-level tests](../uvm/README.md)).
+`start` in the clock right after it (`sys_neighbour_test` in the [top-level tests](../../uvm/README.md)).
 
 ## The exchange
 
@@ -196,7 +196,7 @@ The cluster alone, without tiles, `TILES` = 2. Measured on 2026-12-05 in this fo
 | Clock speed, placed and routed (estimate) | 179.3 to 180.5 MHz | `make fmax`, 2 seeds (nextpnr, Lattice ECP5-85) |
 | Slowest path, seed 1 | 5.54 ns: the exchange table's block RAM output to the holding register (`xr_entry`) | `make fmax` |
 | Cells | 393 LUT4, 447 flip-flops, 2 block RAMs (DP16KD) | `make fmax` (Yosys `synth_ecp5`) |
-| With tiles: clocks per simulated cycle, clock speed, longest path | See `system_cluster` in [rtl/README.md](../rtl/README.md#numbers) | `make perf`, `make fmax`, `make depth` in the main directory |
+| With tiles: clocks per simulated cycle, clock speed, longest path | See `system_cluster` in [rtl/README.md](../../rtl/README.md#numbers) | `make perf`, `make fmax`, `make depth` in the main directory |
 
 The clock speed has no I/O pads, so paths that start or end at a port are not timed. Alone, every
 path to and from the tile side ends at a port. With tiles the slowest path is inside a tile.
@@ -213,7 +213,7 @@ make fmax                 # clock speed on a Lattice ECP5-85 (place and route)
 make help                 # every target
 ```
 
-Tests with real tiles, and the split designs, run in the main directory ([uvm/README.md](../uvm/README.md)).
+Tests with real tiles, and the split designs, run in the main directory ([uvm/README.md](../../uvm/README.md)).
 
 ## Limits
 
@@ -236,7 +236,7 @@ Tests with real tiles, and the split designs, run in the main directory ([uvm/RE
 | Start and end | One `start` and one `done` for the whole cluster | The host sees one machine |
 | Registers between the exchange table and the tiles | A holding register on the table output; the tile's row port in two stages. `XCHG_LAG` = 5, C = 7 | Cost: 2 clocks per run and 2 of host I/O, 88 → 92 clocks per simulated cycle on `acc2`, 96 → 100 on `acc3`. Benefit: 83 → 148 to 157 MHz with 2 tiles (`make fmax` with the tiles inside the cluster, 2026-12-05; 154 to 162 MHz for `system_cluster` with 2 tiles) |
 | A row read of a tile at or above `TILES` | Answered with 0, and `error` is set | A host that waits for every `row_rvalid` never hangs |
-| Where the tiles are | Outside the cluster. The cluster has a tile side; `system_cluster` at the [top level](../rtl/README.md) wires `TILES` tiles to it | Each part compiles and is tested alone. Every connection between parts lives at the top level |
+| Where the tiles are | Outside the cluster. The cluster has a tile side; `system_cluster` at the [top level](../../rtl/README.md) wires `TILES` tiles to it | Each component compiles and is tested alone. Every connection between components lives at the top level |
 
 ## Stages
 

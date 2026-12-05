@@ -14,7 +14,7 @@
 //                 |     monitors ---> hostlink_scoreboard, hostlink_coverage           |
 //                 +--------------------------------------------------------------------+
 //
-// The scoreboard's reference of the cluster is written from cluster/README.md and knows nothing
+// The scoreboard's reference of the cluster is written from src/components/cluster/README.md and knows nothing
 // about the hostlink's FIFOs or executor.
 package hostlink_uvm_pkg;
   import uvm_pkg::*;
@@ -23,7 +23,7 @@ package hostlink_uvm_pkg;
 
   localparam int DEPTH = 16;              // words in each FIFO of the hostlink under test
 
-  // Clocks from row_re to row_rvalid on the cluster's row port (cluster/README.md), for the
+  // Clocks from row_re to row_rvalid on the cluster's row port (src/components/cluster/README.md), for the
   // cluster model.
   localparam int CLUSTER_RD_LAT = cluster_pkg::HOST_RD_LAT;
 

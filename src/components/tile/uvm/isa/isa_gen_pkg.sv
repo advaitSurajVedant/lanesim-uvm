@@ -16,7 +16,7 @@
 //   ff_base + 2k, k < n_ff    flip-flop pairs: LUTs write (addr, nb = 1), read either bank
 //
 // Every program keeps the tile's bank rule: source k of every LUT is a row in bank k
-// (addr[2:1] == k). tile/README.md defines the rule.
+// (addr[2:1] == k). src/components/tile/README.md defines the rule.
 //
 // Everything is plain SystemVerilog (no UVM), so any testbench can use it; the UVM sequences do.
 `ifndef TILE_MIN_DIST

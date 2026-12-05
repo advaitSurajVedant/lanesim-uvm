@@ -39,13 +39,13 @@
 <path d="M534.1,241.5 L574.7,241.5" fill="none" stroke="#868e96" stroke-width="1.6" stroke-dasharray="2 3" marker-end="url(#head-control)"/>
 <text x="554.4" y="234.5" font-size="11" text-anchor="middle" font-weight="normal" fill="#868e96" paint-order="stroke" stroke="#fff" stroke-width="4">rst_n</text>
 <rect x="26" y="307.0" width="14" height="12" rx="2" fill="#f8f9fa" stroke="#868e96"/>
-<text x="46.0" y="317.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">outside this part</text>
-<rect x="160.9" y="307.0" width="14" height="12" rx="2" fill="#ffffff" stroke="#343a40"/>
-<text x="180.9" y="317.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">logic (RTL)</text>
-<rect x="261.6" y="307.0" width="14" height="12" rx="2" fill="#e9ecef" stroke="#495057"/>
-<text x="281.6" y="317.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">control and status</text>
-<path d="M402.20000000000005,313.0 L424.20000000000005,313.0" stroke="#1864ab" stroke-width="1.6" marker-end="url(#head-host)"/>
-<text x="430.2" y="317.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">host port</text>
-<path d="M499.50000000000006,313.0 L521.5,313.0" stroke="#868e96" stroke-width="1.6" stroke-dasharray="2 3" marker-end="url(#head-control)"/>
-<text x="527.5" y="317.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">control</text>
+<text x="46.0" y="317.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">outside this component</text>
+<rect x="189.4" y="307.0" width="14" height="12" rx="2" fill="#ffffff" stroke="#343a40"/>
+<text x="209.4" y="317.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">logic (RTL)</text>
+<rect x="290.1" y="307.0" width="14" height="12" rx="2" fill="#e9ecef" stroke="#495057"/>
+<text x="310.1" y="317.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">control and status</text>
+<path d="M430.70000000000005,313.0 L452.70000000000005,313.0" stroke="#1864ab" stroke-width="1.6" marker-end="url(#head-host)"/>
+<text x="458.7" y="317.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">host port</text>
+<path d="M528.0,313.0 L550.0,313.0" stroke="#868e96" stroke-width="1.6" stroke-dasharray="2 3" marker-end="url(#head-control)"/>
+<text x="556.0" y="317.0" font-size="11" text-anchor="start" font-weight="normal" fill="#495057">control</text>
 </svg>

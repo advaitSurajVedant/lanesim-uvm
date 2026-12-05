@@ -1,4 +1,4 @@
-// Cluster model: stands in for the cluster on the cluster clock, as cluster/README.md specifies
+// Cluster model: stands in for the cluster on the cluster clock, as src/components/cluster/README.md specifies
 // its ports. It is written from that page alone and knows nothing about the hostlink.
 //
 //   load_we    stores the word, by kind: LOAD_PROG by tile and address, LOAD_FF_BASE by tile,

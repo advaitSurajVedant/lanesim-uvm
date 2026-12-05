@@ -1,14 +1,14 @@
 # system
 
-**The parts wired together: `system_cluster` (the cluster and its tiles) and `system` (the hostlink and `system_cluster`). A host on its own clock runs a compiled design on the tiles.**
+**The components wired together: `system_cluster` (the cluster and its tiles) and `system` (the hostlink and `system_cluster`). A host on its own clock runs a compiled design on the tiles.**
 
-This is the top-level RTL, not a part. Each part is tested on its own in its folder; the parts
-are tested together in the top-level `uvm/`.
+This is the top-level RTL, not a component. Each component is tested on its own in its folder; the components
+are tested together in the top-level `src/uvm/`.
 
 | Module | What it wires | Ports |
 |---|---|---|
-| `system_cluster` | The [cluster](../cluster/README.md) and `TILES` [tiles](../tile/README.md) | The cluster's host side |
-| `system` | The [hostlink](../hostlink/README.md) and `system_cluster` | The host's command and result ports, two clocks |
+| `system_cluster` | The [cluster](../components/cluster/README.md) and `TILES` [tiles](../components/tile/README.md) | The cluster's host side |
+| `system` | The [hostlink](../components/hostlink/README.md) and `system_cluster` | The host's command and result ports, two clocks |
 
 **State: RTL and a UVM testbench at two levels: `system_cluster` driven directly on the
 cluster's ports, and `system` with a controller that runs the accumulator design through the
@@ -18,8 +18,8 @@ estimate; not run on a board.** What is tested, and how, is in
 
 ## Why
 
-The [hostlink](../hostlink/README.md) was verified against a model of the cluster, and the
-[cluster](../cluster/README.md) with a host on its own ports. Neither showed that the two work
+The [hostlink](../components/hostlink/README.md) was verified against a model of the cluster, and the
+[cluster](../components/cluster/README.md) with a host on its own ports. Neither showed that the two work
 together on a real design, or what the host I/O costs then. And the cluster is tested alone,
 with a responder in place of its tiles, so the cluster wired to real tiles needs its own tests.
 Driven directly, `system_cluster` spends 39 clocks per simulated cycle on host I/O for the
@@ -27,7 +27,7 @@ accumulator split over 2 tiles. Through the hostlink it spends 22 ([Numbers](#nu
 
 ## system: interface
 
-![The system: a host, the hostlink, the cluster](../docs/img/system_blocks.svg)
+![The system: a host, the hostlink, the cluster](../../docs/img/system_blocks.svg)
 
 | Signal | Direction | Bits | Meaning |
 |---|---|---:|---|
@@ -35,7 +35,7 @@ accumulator split over 2 tiles. Through the hostlink it spends 22 ([Numbers](#nu
 | `cluster_clk` | in | 1 | The cluster's clock |
 | `rst_n` | in | 1 | Reset of both, active low, asynchronous. See [Reset](#reset) |
 | `cmd_valid`, `cmd_ready` | in, out | 1, 1 | A command is taken on a `host_clk` edge where both are high |
-| `cmd` | in | 93 | The command: `WRITE`, `RUN`, `READ`, `LOAD`, as the [hostlink](../hostlink/README.md#commands) defines them |
+| `cmd` | in | 93 | The command: `WRITE`, `RUN`, `READ`, `LOAD`, as the [hostlink](../components/hostlink/README.md#commands) defines them |
 | `rsp_valid`, `rsp_ready` | out, in | 1, 1 | A result is taken on a `host_clk` edge where both are high |
 | `rsp` | out | 64 | The result: a row for a `READ`, `{31'b0, error, cycles}` for a `RUN` |
 
@@ -64,11 +64,11 @@ cannot disagree. The cluster's `LANES` is set from `hostlink_pkg::ROW_W` (64), f
 
 ## system_cluster
 
-![system_cluster: the cluster and its tiles](../docs/img/system_cluster.svg)
+![system_cluster: the cluster and its tiles](../../docs/img/system_cluster.svg)
 
-Its ports are the cluster's [host side](../cluster/README.md#interface), one clock. Everything
-inside is wiring: each port of the cluster's [tile side](../cluster/README.md#interface) goes to
-the [tile port](../tile/README.md#interface) of the same name without `tile_`.
+Its ports are the cluster's [host side](../components/cluster/README.md#interface), one clock. Everything
+inside is wiring: each port of the cluster's [tile side](../components/cluster/README.md#interface) goes to
+the [tile port](../components/tile/README.md#interface) of the same name without `tile_`.
 
 | Parameter | Default | Meaning |
 |---|---:|---|
@@ -217,13 +217,13 @@ make help                 # every target
 
 | Decision | Choice | Why |
 |---|---|---|
-| What the top level adds | Wires only, plus one `hostlink_reset` | The parts are verified. Any logic here would need its own tests |
-| Where the tiles are wired to the cluster | Here, in `system_cluster`, not inside the cluster | Each part compiles and is tested alone. Every connection between parts lives at the top level |
+| What the top level adds | Wires only, plus one `hostlink_reset` | The components are verified. Any logic here would need its own tests |
+| Where the tiles are wired to the cluster | Here, in `system_cluster`, not inside the cluster | Each component compiles and is tested alone. Every connection between components lives at the top level |
 | The cluster's reset | A third `hostlink_reset`, on `cluster_clk` | The cluster's reset is asynchronous. Released between two edges, its flip-flops could leave reset in different clocks |
 | `ROW_LAT` | From `cluster_pkg::HOST_RD_LAT` | One number in one place |
 | What decides pass or fail | The design's own RTL, 64 lanes, as on the tile and the cluster; plus a prediction of every link result | The system is right when the design runs right. The link checks catch what the design rows do not show, such as `cycles` |
 | The controller | A UVM driver that runs the hostlink's command sequences | The design-level sequences of the tile run unchanged. See [uvm/README.md](../uvm/README.md) |
-| Planted bugs | Wiring only: a tile number, a load kind, `done` between the hostlink and the cluster; a row's read data and a first flip-flop row between the cluster and the tiles | The parts' own bugs are planted in their own testbenches. Here only the connections are new |
+| Planted bugs | Wiring only: a tile number, a load kind, `done` between the hostlink and the cluster; a row's read data and a first flip-flop row between the cluster and the tiles | The components' own bugs are planted in their own testbenches. Here only the connections are new |
 
 ## Stages
 

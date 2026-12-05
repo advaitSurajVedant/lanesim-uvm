@@ -1,7 +1,7 @@
 // cpu: the soft CPU that runs the controller's program. The PicoRV32 core (vendor/picorv32,
 // unmodified, not this repository's work) with a RAM, the address decode and the status pins.
 //
-// cpu/README.md is the specification: the ports, the memory map and the core's configuration.
+// src/components/cpu/README.md is the specification: the ports, the memory map and the core's configuration.
 // This file only connects the blocks; each module's header says what it does.
 //
 //   block    module     does
@@ -16,7 +16,7 @@ module cpu
   parameter int                RAM_WORDS = 4096,   // RAM size in 32-bit words, a power of two
   parameter string             RAM_INIT  = "",     // $readmemh file for the RAM, "" for none
   parameter logic [N_BUGS-1:0] BUGS      = '0,     // planted bugs, one bit each (cpu_pkg); 0 = none
-  // core timing options (cpu/README.md, Decisions); only the measurements change them
+  // core timing options (src/components/cpu/README.md, Decisions); only the measurements change them
   parameter bit                TWO_STAGE_SHIFT   = 1'b1,
   parameter bit                BARREL_SHIFTER    = 1'b1,
   parameter bit                TWO_CYCLE_COMPARE = 1'b0,
@@ -67,7 +67,7 @@ module cpu
   logic [31:0] regs_status;
   logic [31:0] regs_value;
 
-  // core outputs this part does not use
+  // core outputs this component does not use
   // verilator lint_off UNUSEDSIGNAL
   logic        core_instr;          // the testbench's monitor reads it
   logic        core_la_write;

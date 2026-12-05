@@ -1,6 +1,6 @@
 // cluster_ctrl: run control, the status the host sees, and the loads into the tiles.
 //
-// A run has three steps (cluster/README.md):
+// A run has three steps (src/components/cluster/README.md):
 //
 //   run       `start` starts every tile on the same clock
 //   wait      until every tile has pulsed its done; then xchg_run goes high

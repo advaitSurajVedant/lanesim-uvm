@@ -1,4 +1,4 @@
-# The row-level UVM environment (cluster/uvm/rows). Drawn by tools/draw.py.
+# The row-level UVM environment (src/components/cluster/uvm/rows). Drawn by tools/draw.py.
 grid = [186, 100]
 pad  = [16, 16]
 

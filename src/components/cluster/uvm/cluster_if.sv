@@ -2,7 +2,7 @@
 //
 // Everything is driven on the falling edge of clk and sampled on the rising edge, so values are
 // always stable when the cluster or a monitor looks at them. A row read is answered with
-// row_rvalid HOST_RD_LAT clocks after row_re (cluster_pkg). cluster/README.md defines the ports.
+// row_rvalid HOST_RD_LAT clocks after row_re (cluster_pkg). src/components/cluster/README.md defines the ports.
 interface cluster_if (input logic clk);
   import tile_pkg::*;
   import cluster_pkg::*;

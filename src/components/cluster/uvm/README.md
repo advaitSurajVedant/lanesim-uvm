@@ -5,7 +5,7 @@ UVM. The specification is [../README.md](../README.md).
 
 These tests run the cluster alone: control and exchange, no tiles. A tile responder plays every
 tile on the cluster's tile side. The cluster with real tiles is tested at the
-[top level](../../uvm/README.md), with this same environment.
+[top level](../../../uvm/README.md), with this same environment.
 
 ## How correctness is decided
 
@@ -39,7 +39,7 @@ the host side and every rule a tile puts on its inputs.
 | C12 | Keep every rule of a tile's inputs on the tile side | Every test. `rows_random_test` starts every other set's runs in the clock after the last input write | `c_tile_access_before_start` (counted): a row access in the clock before `tile_start` | `a_tile_*` (below); the responder reports each break as an error |
 
 C9, running a design split by the compiler, needs real tiles. It is tested at the
-[top level](../../uvm/README.md) (`make design-regress`).
+[top level](../../../uvm/README.md) (`make design-regress`).
 
 **Counted cover points.** The regress table shows no SVA cover counts, so `cluster_sva` counts
 the hits of each cover point this plan lists and puts the count in `uvm_config_db`. Every test
@@ -57,7 +57,7 @@ all 9 tests, 3 tiles, seed 1. Only a cluster with the planted bug `5'b00100` cou
 
 ## Environment (`rows/`)
 
-| Component | File | Job |
+| Class | File | Job |
 |---|---|---|
 | `cluster_item` | `rows/agent/cluster_item.sv` | One host operation: loads, row writes, row reads, a run or a reset |
 | `cluster_driver` | `rows/agent/cluster_driver.sv` | Drives `cluster_if`. Reads are pipelined, one `row_re` per clock. A row write item with `then_run` pulses `start` in the clock after its last write |
@@ -210,7 +210,7 @@ A changed exchange entry of a split design is shown at the top level (`make faul
 | LUTs, flip-flops, block RAM, `TILES` = 2 | 292 (+ 23 SRL), 269, 1 RAMB36 | `make synth` | Yosys `synth_xilinx`. Not available from simulation |
 | Gates on the longest path | 10 | `make depth` | Yosys netlist. Not available from simulation |
 
-Clocks per simulated cycle need real tiles: [rtl/README.md](../../rtl/README.md#numbers).
+Clocks per simulated cycle need real tiles: [rtl/README.md](../../../rtl/README.md#numbers).
 
 ## Run it
 

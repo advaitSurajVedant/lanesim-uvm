@@ -6,7 +6,7 @@
 by an open tool as an estimate; not run on a board. The [register front-end](#register-front-end-hostlink_regs)
 for a CPU: RTL and a UVM testbench with a bus agent in place of the CPU; synthesized, placed and
 routed. Run with the real cluster in the
-[top-level tests](../uvm/README.md).** What is tested, and how, is in
+[top-level tests](../../uvm/README.md).** What is tested, and how, is in
 [uvm/README.md](uvm/README.md).
 
 ## Why
@@ -354,14 +354,14 @@ make help                 # every target
   buffer and 16 in the result FIFO. Then `READ` and `RUN` wait, and the command FIFO fills.
 - **This page's tests run against a model of the cluster.** The model follows the
   [cluster side](#cluster-side-cluster-clock) facts: one access per clock, every answer 5 clocks
-  later in order, and the row as it is on the clock of `row_re`. The [top-level tests](../uvm/README.md)
+  later in order, and the row as it is on the clock of `row_re`. The [top-level tests](../../uvm/README.md)
   run the hostlink on the real cluster, with a compiled design compared with its own RTL: 9 of 9
   tests pass on 2 and 3 tiles (2026-12-05).
 - **A CPU that blocks on a push can deadlock if it does not read results.** A push waits while the
   command FIFO is full. The FIFO drains only while results find room: `RB_DEPTH` + `DEPTH` = 24
   results can wait unread. A program that has sent 24 `READ`s and `RUN`s whose results it has
   not read must read a result before it sends another, or check `STATUS` bit 1 before each push.
-- **`hostlink_regs` is tested with a bus agent in place of the CPU.** The CPU is another part. The
+- **`hostlink_regs` is tested with a bus agent in place of the CPU.** The CPU is another component. The
   two together are for the top level.
 - **Clock speed is an estimate.** Placed and routed by an open tool, not run on a board. The timing
   constraints for the synchronizers are still not written, so the paths between the two clocks are not checked.
@@ -383,9 +383,9 @@ make help                 # every target
 | Loading the design | A fourth command, `LOAD` | The host needs no port on the cluster clock |
 | Naming a tile | A tile field in every command | A command stands alone. The link keeps no state between commands |
 | Reset | One input for both sides | A FIFO with one side reset and the other not is in no defined state |
-| The cluster in the testbench | A small model here; the real cluster in the [top-level tests](../uvm/README.md) on [`system`](../rtl/README.md) | The link is verified on its own first |
+| The cluster in the testbench | A small model here; the real cluster in the [top-level tests](../../uvm/README.md) on [`system`](../../rtl/README.md) | The link is verified on its own first |
 | A read of a tile at or above `TILES` | The cluster answers it with 0 and sets `error` | The hostlink needs no timeout. See the [cluster's errors](../cluster/README.md#errors) |
-| Where the CPU's registers live | In `hostlink/`, as `hostlink_regs` beside `hostlink` | The hostlink owns its command format. The CPU stays a core with a generic bus. The top level only wires the bus to this block |
+| Where the CPU's registers live | In `src/components/hostlink/`, as `hostlink_regs` beside `hostlink` | The hostlink owns its command format. The CPU stays a core with a generic bus. The top level only wires the bus to this block |
 | Command in three registers, pushed by the store to `CMD2` | `CMD0` and `CMD1` keep their value; the store to `CMD2` carries the top 29 bits and pushes | A `READ`, or a `RUN` with the same N, needs one store; a `WRITE` three. `CMD2` holds `op`, so the store that names the command is the one that sends it |
 | A full command FIFO or a missing result | The transfer waits (`bus_ready` low) | Waiting costs the CPU no instructions; a poll loop costs several per turn. `STATUS` is there for a program that must not block |
 | `RSP0` does not take, `RSP1` takes | The take is on the high word | A program reads the low word first, then the high word; a `RUN` result needs only `RSP1`. A result is taken exactly once |
@@ -400,7 +400,7 @@ make help                 # every target
 - [x] 4. Tests and assertions
 - [x] 5. Coverage closure, planted bugs caught
 - [x] 6. Measurements written into this page
-- [x] 7. The real cluster in place of the model, in the [top-level tests](../uvm/README.md)
+- [x] 7. The real cluster in place of the model, in the [top-level tests](../../uvm/README.md)
 - [x] 8. Register front-end `hostlink_regs`: specification and test plan
 - [x] 9. `hostlink_regs` RTL, lint, synthesis, clock speed
 - [x] 10. Bus agent, second testbench top, smoke test

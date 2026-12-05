@@ -1,0 +1,16 @@
+# src
+
+All the design and test code. The root holds only `README.md`, `Makefile`, `docs/`, `tools/` and `src/`.
+
+| Folder | What it holds | Page |
+|---|---|---|
+| `components/tile/` | Runs a program on 64 lanes | [tile](components/tile/README.md) |
+| `components/cluster/` | Starts several tiles together and copies rows between them | [cluster](components/cluster/README.md) |
+| `components/hostlink/` | Lets a host on its own clock queue work for the cluster | [hostlink](components/hostlink/README.md) |
+| `components/cpu/` | A small RISC-V computer (PicoRV32 core, vendored) | [cpu](components/cpu/README.md) |
+| `components/compiler/` | Turns a Verilog design into a program per tile | [compiler](components/compiler/README.md) |
+| `rtl/` | The components wired together: `system_cluster` and `system` | [rtl](rtl/README.md) |
+| `uvm/` | UVM tests of the components together | [uvm](uvm/README.md) |
+
+Each component has its own `README.md` (specification), `rtl/`, `uvm/` or `tests/` (test plan),
+`docs/` and `Makefile`. Build and run from the root `Makefile` (`make help`) or inside a component.

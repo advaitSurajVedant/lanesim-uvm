@@ -17,7 +17,7 @@
 //                         |   isa_scoreboard (isa_model)             isa_coverage     |
 //                         +-----------------------------------------------------------+
 //
-// The model is written from the instruction set alone (tile/README.md) and knows nothing about
+// The model is written from the instruction set alone (src/components/tile/README.md) and knows nothing about
 // the pipeline: no stages, no forwarding, no banks of memory. It takes the tile's MIN_DIST
 // (isa_gen_pkg) for the read-after-write rule. A row that differs from the model
 // is a tile bug or a wrong reading of the spec, and the log says which program and run.

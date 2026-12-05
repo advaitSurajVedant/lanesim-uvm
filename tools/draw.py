@@ -23,7 +23,7 @@ and takes its colors from this file). --all draws both kinds.
     kind  = "logic"                      # see COLORS
     title = "tile_fetch"
     text  = ["PC, IF1, IF2"]             # optional lines under the title
-    state = "planned"                    # optional: dashed outline, for parts not built yet
+    state = "planned"                    # optional: dashed outline, for components not built yet
 
     [[arrow]]
     from  = "fetch"                      # "id", "id.e" (side n, e, s, w) or "id.e@0.3" (place
@@ -68,7 +68,7 @@ COLORS = {
     'software': ('#e5dbff', '#5f3dc4', 'software'),
     'testbench': ('#e6fcf5', '#087f5b', 'testbench'),
     'file':     ('#fff9db', '#e67700', 'file'),
-    'external': ('#f8f9fa', '#868e96', 'outside this part'),
+    'external': ('#f8f9fa', '#868e96', 'outside this component'),
 }
 # kind: (color, dashed, name in the legend)
 ARROWS = {

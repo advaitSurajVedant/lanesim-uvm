@@ -2,12 +2,12 @@
 """tile_fwd_sweep.py: for MIN_DIST 1 to 6, the tile's size and clock speed and the program lengths.
 
     python3 syn/tile_fwd_sweep.py [--out build/fwd_sweep] [--jobs 3] [--min-dist 1 2 3 4 5 6]
-    make fwd-sweep                                   (from tile/)
+    make fwd-sweep                                   (from src/components/tile/)
 
 One row per MIN_DIST: the forwarding the tile keeps, LUTs and flip-flops (tools/synth.sh, AMD 7
 series), clock speed for 2 seeds (tools/fmax.sh, ECP5-85, an estimate), and for every design the
 compiler tests carry the program length at --latency MIN_DIST, with the NOPs the compiler added.
-Reads tile/rtl/tile.f, tile/uvm/designs/ and compiler/tests/designs/. Writes the tools' output
+Reads src/components/tile/rtl/tile.f, src/components/tile/uvm/designs/ and src/components/compiler/tests/designs/. Writes the tools' output
 under --out, one folder per MIN_DIST, and the table on stdout.
 """
 import argparse
@@ -24,7 +24,7 @@ REPO = TILE.parents[2]                   # the repository root (tools/)
 sys.path.insert(0, str(ROOT / 'compiler'))
 from lanesim import compile as comp, netlist  # noqa: E402
 
-# name: (top, files), as compiler/tests/test_designs.py carries them
+# name: (top, files), as src/components/compiler/tests/test_designs.py carries them
 DESIGNS = {
     'acc':         ('acc',         ['tile/uvm/designs/acc/acc.v']),
     'acc_checked': ('acc_checked', ['tile/uvm/designs/acc/acc.v', 'tile/uvm/designs/acc/acc_checked.v']),

@@ -1,7 +1,7 @@
 // rows_set: what one stretch of runs uses: a program per tile and an exchange table.
 //
 // The programs come from the tile's generator (isa_prog). The table keeps the two table rules
-// of cluster/README.md: no entry reads a row that another entry writes, and no two entries write
+// of src/components/cluster/README.md: no entry reads a row that another entry writes, and no two entries write
 // the same row. Rows are taken from the rows every program reads back after a run (check_fields),
 // never a constant row, so every copied row is checked.
 class rows_set;

@@ -1,4 +1,4 @@
-// The memory-map model, written from cpu/README.md (Memory map, Transfers, Reset, Faults). It
+// The memory-map model, written from src/components/cpu/README.md (Memory map, Transfers, Reset, Faults). It
 // holds what the cpu must hold: the RAM's words, the status bits, value and fault. It knows
 // nothing about the wrapper's RTL and nothing about the core's instructions.
 class cpu_model extends uvm_object;

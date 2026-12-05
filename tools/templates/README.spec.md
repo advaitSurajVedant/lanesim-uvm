@@ -1,11 +1,11 @@
-# PART
+# COMPONENT
 
-**ONE LINE: what PART does, in plain words.**
+**ONE LINE: what COMPONENT does, in plain words.**
 
 **State: specification. Nothing built yet.** What will be tested, and how, is in [TESTPLAN](TESTPLAN).
 
-<!-- This page is the specification of PART: what goes in, what comes out, how it is built.
-     Define here only what PART owns. For anything another part owns, link to that part's page.
+<!-- This page is the specification of COMPONENT: what goes in, what comes out, how it is built.
+     Define here only what COMPONENT owns. For anything another component owns, link to that component's page.
      Delete these comments when done. -->
 
 ## Why
@@ -14,7 +14,7 @@
 
 ## Interface
 
-![What goes into PART and what comes out](docs/img/interface.svg)
+![What goes into COMPONENT and what comes out](docs/img/interface.svg)
 
 | Signal | Direction | Bits | Meaning |
 |---|---|---:|---|
@@ -26,7 +26,7 @@
 
 | Module | Job |
 |---|---|
-| `PART_...` | |
+| `COMPONENT_...` | |
 
 ## Numbers
 

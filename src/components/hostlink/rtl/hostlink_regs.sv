@@ -1,5 +1,5 @@
 // hostlink_regs: the register front-end of the hostlink, for a CPU. A bus slave on one side, the
-// hostlink's host side on the other, all on host_clk. hostlink/README.md (Register front-end) is
+// hostlink's host side on the other, all on host_clk. src/components/hostlink/README.md (Register front-end) is
 // the specification.
 //
 //   offset  name    read                               write

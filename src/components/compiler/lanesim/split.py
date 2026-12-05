@@ -1,4 +1,4 @@
-"""Splitting a design over the tiles of a cluster (compiler/README.md, "Splitting over tiles").
+"""Splitting a design over the tiles of a cluster (src/components/compiler/README.md, "Splitting over tiles").
 
 1. Sinks. Every flip-flop and every output bit is a sink, in netlist order: the flip-flops, then
    the output bits port by port. A sink's cone is every LUT between it and the flip-flops and
@@ -17,7 +17,7 @@
    flip-flop row and every destination a mailbox, so the two table rules hold by construction;
    table_violations() checks them anyway.
 
-cluster/README.md defines the exchange, the mailbox rows, the entry format and the stall rule.
+src/components/cluster/README.md defines the exchange, the mailbox rows, the entry format and the stall rule.
 """
 import json
 import os
@@ -276,7 +276,7 @@ def _entries(nl, cp, owner):
 # ---- 5. The table ------------------------------------------------------------------------------
 def count_stalls(entries, lag=XCHG_LAG):
     """Clocks the exchange waits: a read waits while a write to its tile lands in the same clock,
-    and a row is written `lag` clocks after it is read (cluster/README.md, Timing)."""
+    and a row is written `lag` clocks after it is read (src/components/cluster/README.md, Timing)."""
     writes, s = [], 0
     for e in entries:
         while len(writes) >= lag and writes[-lag] == e.src_tile:
@@ -347,7 +347,7 @@ def table_violations(cp):
 
 # ---- Self-check --------------------------------------------------------------------------------
 class ClusterModel:
-    """Every tile's program, then the exchange: the cluster as cluster/README.md defines it."""
+    """Every tile's program, then the exchange: the cluster as src/components/cluster/README.md defines it."""
 
     def __init__(self, cp, lanes):
         self.cp = cp

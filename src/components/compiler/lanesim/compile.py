@@ -12,7 +12,7 @@
 3. Emit one LUT instruction per node, then EDGE.
 
 The tile's state memory is 4 memory banks, and source k of a LUT must be a row of bank k
-(bank = addr[2:1]; tile/README.md defines the rule). So step 1 also gives every row a bank, see
+(bank = addr[2:1]; src/components/tile/README.md defines the rule). So step 1 also gives every row a bank, see
 assign_banks(); step 3 then puts each LUT input in the source slot of its bank and permutes the
 truth table to match. (banks = 1 lays the rows out with no such rule. The tile cannot run that
 program; it is the plain layout the banked one was built on.)
@@ -76,7 +76,7 @@ def bank_row(b, j):
     return 8 + 8 * (j // 2) + 2 * b + (j % 2)
 
 
-DEFAULT_LATENCY = 4        # the tile's MIN_DIST (tile/rtl/tile_pkg.sv)
+DEFAULT_LATENCY = 4        # the tile's MIN_DIST (src/components/tile/rtl/tile_pkg.sv)
 
 
 def compile_netlist(nl, prog_depth=1024, latency=DEFAULT_LATENCY, banks=4):

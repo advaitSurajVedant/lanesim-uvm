@@ -1,5 +1,5 @@
-// cpu_pkg: the memory map of the cpu part and its planted bugs, shared by its modules and its
-// testbench. cpu/README.md is the specification.
+// cpu_pkg: the memory map of the cpu component and its planted bugs, shared by its modules and its
+// testbench. src/components/cpu/README.md is the specification.
 //
 //   0x0000_0000 up           RAM, RAM_WORDS words of 32 bits (the RAM_WORDS parameter of cpu)
 //   0x4000_0000              status register: bit 0 done, bit 1 pass, bit 2 fail

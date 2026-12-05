@@ -11,7 +11,7 @@
 //   a_take_now       an RSP0 or RSP1 read with rsp_valid high (out of reset) ends in that clock
 //   a_cmd_stable     a command offered and not taken stays offered and unchanged
 //
-// The register table is hostlink/README.md (Register front-end). The assertions read the ports
+// The register table is src/components/hostlink/README.md (Register front-end). The assertions read the ports
 // only.
 `ifndef HOSTLINK_SVA_ERR
 `ifdef LANESIM_UVM

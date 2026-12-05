@@ -1,13 +1,13 @@
-# The top level's build: rtl/system_cluster.sv (the cluster and its tiles), rtl/system.sv (the
-# hostlink and system_cluster) and the tests of the parts together in uvm/. Each part's own build
+# The top level's build: src/rtl/system_cluster.sv (the cluster and its tiles), src/rtl/system.sv (the
+# hostlink and system_cluster) and the tests of the components together in src/uvm/. Each component's own build
 # is in its folder. Run `make help` for the targets.
 #
 # Three sets of UVM tests, each with its own target, all in `make regress`:
 #   rows-regress    tiles + cluster, row level: the cluster's row-level environment
-#                   (cluster/uvm/rows/) on system_cluster with TILES real tiles (default 3)
-#   design-regress  tiles + cluster, design level (uvm/system_cluster/design/): the tile's
+#                   (src/components/cluster/uvm/rows/) on system_cluster with TILES real tiles (default 3)
+#   design-regress  tiles + cluster, design level (src/uvm/system_cluster/design/): the tile's
 #                   accumulator split over SPLIT tiles (2 and 3), driven on the cluster's ports
-#   sys-regress     through the hostlink (uvm/system/): the same split design, run by a
+#   sys-regress     through the hostlink (src/uvm/system/): the same split design, run by a
 #                   controller through the hostlink on system
 # One build per set and split, under build/rows<TILES>/ and build/acc<SPLIT>/.
 
@@ -26,8 +26,8 @@ ifneq ($(wildcard $(TOOLS)/oss-cad-suite/bin/verilator),)
   export PATH := $(TOOLS)/oss-cad-suite/bin:$(PATH)
 endif
 
-# The RTL in compile order. rtl/system.f (the hostlink, the cluster, the tiles) and
-# rtl/system_cluster.f (the cluster and the tiles) are the lists; the tools read them too.
+# The RTL in compile order. src/rtl/system.f (the hostlink, the cluster, the tiles) and
+# src/rtl/system_cluster.f (the cluster and the tiles) are the lists; the tools read them too.
 RTL    := $(addprefix src/rtl/,$(shell cat src/rtl/system.f))
 SC_RTL := $(addprefix src/rtl/,$(shell cat src/rtl/system_cluster.f))
 
@@ -54,11 +54,14 @@ $(DBUILD)/xchg.hex: $(ACC_SRCS) $(COMPILER)
 
 # ---- UVM, common to every set -------------------------------------------------------------------
 VLT_QUIET := -Wno-fatal -Wno-lint -Wno-style
+# The +incdir paths stand for the root the SystemVerilog `include lines were written against:
+# src/ for "uvm/system/...", src/components/ for "tile/uvm/...", and the hostlink and cluster
+# folders for the includes of their own packages.
 UVM_FLAGS := --binary -j $(JOBS) --assert --timing --timescale 1ns/1ps $(VLT_QUIET) -Wno-SYMRSVDWORD \
   -Wno-ZERODLY -Wno-CONSTRAINTIGN +define+UVM_NO_DPI +define+LANESIM_UVM +incdir+$(UVM_HOME) \
   +incdir+src +incdir+src/components +incdir+src/components/hostlink +incdir+src/components/cluster
 
-# The parts' own assertions stay bound in: tile_sva and cluster_sva in every set, hostlink_sva
+# The components' own assertions stay bound in: tile_sva and cluster_sva in every set, hostlink_sva
 # through the hostlink. system_cluster_sva checks the wires between the cluster and its tiles.
 SC_SVA := src/components/tile/uvm/sva/tile_sva.sv src/components/cluster/uvm/sva/cluster_sva.sv src/uvm/sva/system_cluster_sva.sv
 
@@ -67,7 +70,7 @@ define need_uvm
 	  (echo "UVM sources not found at $(UVM_HOME); run tools/setup_tools.sh or set UVM_HOME"; false)
 endef
 
-# ---- Tiles + cluster, row level: cluster/uvm/rows/ on system_cluster with TILES real tiles ------
+# ---- Tiles + cluster, row level: src/components/cluster/uvm/rows/ on system_cluster with TILES real tiles ------
 ROWS_DIR   := build/rows$(TILES)
 ROWS_BIN   := $(ROWS_DIR)/uvm/Vtb_system_cluster_rows_top
 ROWS_SRCS  := $(SC_RTL) $(SC_SVA) src/components/cluster/uvm/cluster_if.sv src/components/cluster/uvm/cluster_tile_if.sv \
@@ -101,7 +104,7 @@ rows-regress: $(ROWS_BIN) ## tiles + cluster: the 9 row-level tests on TILES rea
 	@echo "row level, system_cluster with $(TILES) tiles:"
 	@$(PYTHON) tools/regress.py --bin $(ROWS_BIN) --logs $(ROWS_DIR)/logs --seed $(SEED) $(ROWS_TESTS)
 
-# ---- Tiles + cluster, design level: uvm/system_cluster/design/ on system_cluster ---------------
+# ---- Tiles + cluster, design level: src/uvm/system_cluster/design/ on system_cluster ---------------
 DESIGN_BIN   := $(DBUILD)/design/Vtb_design_top
 DESIGN_SRCS  := $(ACC_SRCS) $(DBUILD)/ref_lanes.sv src/components/tile/uvm/tile_if.sv src/components/tile/uvm/design/ref_lanes_if.sv \
   $(SC_SVA) src/components/tile/uvm/sva/acc_sva.sv src/components/cluster/uvm/cluster_if.sv \
@@ -218,7 +221,7 @@ perf-one: $(DESIGN_BIN) $(UVM_BIN)
 	  grep -q 'UVM_ERROR :    0' $$log || { echo "  errors, see $$log"; exit 1; }; \
 	done
 
-# ---- Planted wiring bugs (BUG_* in rtl/system_pkg.sv): one build each, the tests must catch each --
+# ---- Planted wiring bugs (BUG_* in src/rtl/system_pkg.sv): one build each, the tests must catch each --
 # Bits 0 to 2 (hostlink to cluster) run through the hostlink on acc2. Bits 3 and 4 (cluster to
 # tiles) run at the tiles + cluster level: row level on TILES tiles, design level on acc2.
 # Each build is deleted after its run; the logs stay.
@@ -272,7 +275,7 @@ RUN_CHECKS = $(PYTHON) tools/run_checks.py \
 check-quick: ## every lint, tools/check_repo.py and the compiler's pytest, one table
 	@$(RUN_CHECKS) --level quick
 
-check: ## quick, plus every regress target of every part and of the main directory
+check: ## quick, plus every regress target of every component and of the main directory
 	@$(RUN_CHECKS) --level default
 
 check-full: ## default, plus every planted-bug target and perf, synth, depth, fmax (hours)
