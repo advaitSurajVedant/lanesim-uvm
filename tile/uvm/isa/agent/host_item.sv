@@ -29,6 +29,7 @@ class host_item extends uvm_sequence_item;
       H_WRITE: return $sformatf("WRITE %0d rows", fields.size());
       H_RUN:   return "RUN";
       H_READ:  return $sformatf("READ %0d rows", fields.size());
+      H_RESET: return "RESET";
     endcase
     return "?";
   endfunction

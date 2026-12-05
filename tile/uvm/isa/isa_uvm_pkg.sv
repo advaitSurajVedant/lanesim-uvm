@@ -18,7 +18,8 @@
 //                         +-----------------------------------------------------------+
 //
 // The model is written from the instruction set alone (tile/README.md) and knows nothing about
-// the pipeline: no stages, no forwarding, no banks of memory. A row that differs from the model
+// the pipeline: no stages, no forwarding, no banks of memory. It takes the tile's MIN_DIST
+// (isa_gen_pkg) for the read-after-write rule. A row that differs from the model
 // is a tile bug or a wrong reading of the spec, and the log says which program and run.
 package isa_uvm_pkg;
   import uvm_pkg::*;
@@ -29,12 +30,12 @@ package isa_uvm_pkg;
   localparam int LANES      = DEFAULT_LANES;
   localparam int PROG_DEPTH = 1024;
 
-  typedef enum {H_PROG, H_WRITE, H_RUN, H_READ} host_kind_e;
+  typedef enum {H_PROG, H_WRITE, H_RUN, H_READ, H_RESET} host_kind_e;
 
   `include "uvm/isa/agent/host_item.sv"
 
   // One thing a monitor saw on a tile's host port.
-  typedef enum {O_PROG_WRITE, O_ROW_WRITE, O_RUN, O_ROW_READ, O_PORT_EVENT} obs_kind_e;
+  typedef enum {O_PROG_WRITE, O_ROW_WRITE, O_RUN, O_ROW_READ, O_PORT_EVENT, O_RESET} obs_kind_e;
 
   // A row access at the edge of a run, or right after a write (O_PORT_EVENT, for coverage).
   typedef enum {

@@ -34,14 +34,18 @@ class tile_monitor extends uvm_monitor;
     int unsigned clocks  = 0;
     bit          was_wr  = 1'b0, was_rd = 1'b0;   // the row accesses of the clock before
     row_t        was_wr_row;
+    bit          in_reset = 1'b0;
     forever begin
       bit is_wr, is_rd;
       @(posedge t.clk);
       if (t.rst_n !== 1'b1) begin
-        was_wr = 1'b0;
-        was_rd = 1'b0;
+        if (!in_reset) ap.write(make(O_RESET));
+        in_reset = 1'b1;
+        was_wr   = 1'b0;
+        was_rd   = 1'b0;
         continue;
       end
+      in_reset = 1'b0;
       is_wr = t.row_we === 1'b1 && t.busy !== 1'b1;
       is_rd = t.row_re === 1'b1 && t.busy !== 1'b1;
       // The run ended before this clock: report it before an access made in the clock of done.

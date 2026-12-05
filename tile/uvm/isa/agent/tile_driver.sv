@@ -28,6 +28,7 @@ class tile_driver extends uvm_driver #(host_item);
         H_WRITE: write_rows(it);
         H_RUN:   run(it);
         H_READ:  read_rows(it);
+        H_RESET: reset();
       endcase
       seq_item_port.item_done();
     end
@@ -62,6 +63,15 @@ class tile_driver extends uvm_driver #(host_item);
     t.start <= 1'b1;
     @(negedge t.clk) t.start <= 1'b0;
     while (t.done !== 1'b1) @(negedge t.clk);
+  endtask
+
+  // Reset the tile for 2 clocks: error, bank and cycles go back to 0. The rows and the program
+  // stay (the RAMs have no reset).
+  task reset();
+    @(negedge t.clk);
+    t.rst_n <= 1'b0;
+    repeat (2) @(negedge t.clk);
+    t.rst_n <= 1'b1;
   endtask
 
   // Reads are pipelined: one row_re per clock; the monitor pairs each with its row_rvalid.

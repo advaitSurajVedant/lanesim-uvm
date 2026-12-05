@@ -4,7 +4,7 @@ class isa_scoreboard extends uvm_component;
   uvm_tlm_analysis_fifo #(host_obs) fifo;
 
   isa_model    model;
-  int unsigned runs = 0, reads = 0, mismatches = 0, status_bad = 0;
+  int unsigned runs = 0, reads = 0, mismatches = 0, status_bad = 0, undefined = 0;
   longint unsigned clocks = 0, executed = 0;
   bit          bad_lane [LANES];
   int unsigned messages = 0, max_messages = 20;
@@ -32,8 +32,9 @@ class isa_scoreboard extends uvm_component;
   function void check(host_obs o);
     isa_model m = model;
     case (o.kind)
+      O_RESET:      m.reset();
       O_PROG_WRITE: m.prog[o.addr] = o.word;
-      O_ROW_WRITE:  m.rows[m.phys(o.field, o.ff_base)] = o.value;
+      O_ROW_WRITE:  m.write_row(m.phys(o.field, o.ff_base), o.value);
       O_RUN: begin
         int unsigned n = m.run(o.ff_base);
         runs++;
@@ -48,7 +49,8 @@ class isa_scoreboard extends uvm_component;
       O_ROW_READ: begin
         row_val_t want = m.rows[m.phys(o.field, o.ff_base)];
         reads++;
-        if (o.value !== want && !$isunknown(want)) begin
+        if (m.undef[m.phys(o.field, o.ff_base)]) undefined++;
+        else if (o.value !== want) begin
           row_val_t diff = o.value ^ want;
           mismatches++;
           for (int i = 0; i < LANES; i++) if (diff[i] !== 1'b0) bad_lane[i] = 1'b1;
@@ -66,13 +68,14 @@ class isa_scoreboard extends uvm_component;
     `uvm_info("SCOREBOARD", $sformatf({"\n",
       "  runs               %0d\n",
       "  rows read          %0d\n",
+      "  rows undefined     %0d   <- not compared: the model has no value for them\n",
       "  rows wrong         %0d   <- rows that differ from the model\n",
       "  status wrong       %0d   <- error flag or cycle count differs from the model\n",
       "  clocks/instruction %0.3f\n",
       "  simulated cycles   %0d\n",
       "  mismatches         %0d   <- rows wrong + status wrong\n",
       "  lanes passed       %0d / %0d"},
-      runs, reads, mismatches, status_bad, ratio(clocks, executed),
+      runs, reads, undefined, mismatches, status_bad, ratio(clocks, executed),
       runs, mismatches + status_bad, lanes_ok, LANES), UVM_NONE)
     if (runs == 0) `uvm_error("SCOREBOARD", "no runs were checked")
   endfunction
