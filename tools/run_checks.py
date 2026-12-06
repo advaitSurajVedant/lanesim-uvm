@@ -12,7 +12,9 @@ Levels, each a superset of the one before:
              `make fw` in the main directory (the firmware of lanesim, src/fw/)
     default  quick, plus `make regress` and every `make <x>-regress` of each component, and
              `make regress` in the main directory
-    full     default, plus `make mutants`, then `make perf`, `synth`, `depth`, `fmax`
+    full     default, plus `make mutants`, then `make coverage` (line and toggle coverage of the
+             RTL, tools/coverage.py; holes do not fail it, a failed build or test does), then
+             `make perf`, `synth`, `depth`, `fmax`
 
 Components are found as tools/check_repo.py finds them. A component's steps are the targets its Makefile
 has; a target it lacks is shown as `skipped`. A step passes on exit code 0 and nothing else is
@@ -36,8 +38,8 @@ LOGS = ROOT / 'build' / 'checks'
 LEVELS = ['quick', 'default', 'full']
 
 # The full level's targets after lint and regress, in run order.
-FULL_TARGETS = ['mutants', 'perf', 'synth', 'depth', 'fmax']
-HEAVY = {'regress', 'mutants', 'perf'}      # these build a Verilator testbench: wait for memory
+FULL_TARGETS = ['mutants', 'coverage', 'perf', 'synth', 'depth', 'fmax']
+HEAVY = {'regress', 'mutants', 'coverage', 'perf'}      # these build a Verilator testbench: wait for memory
 
 
 def components():
@@ -98,7 +100,7 @@ def build_steps(jobs, seed):
         for t in ['regress'] + extra:
             add(f'{name}-{t}', 'default', make_cmd(t), folder, heavy=True,
                 skip=None if t in targets else f'no {t} target')
-    for target in FULL_TARGETS:                           # mutants, then the measurements
+    for target in FULL_TARGETS:                           # mutants, coverage, then the measurements
         for name, folder in folders:
             targets = make_targets(folder)
             if targets is None:
