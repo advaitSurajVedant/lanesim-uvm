@@ -12,5 +12,5 @@
 - Add a row to `tools/README.md` (shared) or to its "What stays in a component" table.
 - Check: `python3 -m py_compile <file>` or `sh -n <file>`, then one real run on existing input.
 
-Existing: `setup_tools.sh`, `regress.py`, `synth.sh`, `fmax.sh`, `depth.py`, `draw.py`, `new_component.py`,
+Existing: `setup_tools.sh`, `regress.py`, `coverage.py`, `synth.sh`, `fmax.sh`, `depth.py`, `draw.py`, `new_component.py`,
 `check_repo.py`.
