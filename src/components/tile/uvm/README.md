@@ -244,7 +244,7 @@ Measured 2026-12-06 from a clean tree (`git clean -xfdq`), `SEED=1`, `JOBS=2`: 3
 | Total | 83 / 92 | 90.2 | 12,090 / 12,750 | 94.8 |
 
 The 669 points never hit are listed in `build/cov/holes.txt`. They are not yet closed by a test
-or excluded with a reason (stage B).
+or excluded with a reason.
 
 ## Run it
 

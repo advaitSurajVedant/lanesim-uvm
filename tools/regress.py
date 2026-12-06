@@ -8,6 +8,7 @@
 Each test runs as `<binary> +UVM_TESTNAME=<test> +SEED=<seed>` and its full log goes to --logs.
 With several seeds (`--seed 1,2,3`) every test runs once per seed, the log is
 `<test>_s<seed>.log`, and every run must pass (or, with a flag below, be caught).
+In a --test-args argument `{seed}` stands for the run's seed (a file name per test and seed).
 The table is read from the log, so a testbench that wants a column filled prints the line for it:
 
     column      line in the log (printed by the testbench's scoreboard, coverage or driver)
@@ -72,7 +73,7 @@ def main():
     ap.add_argument('--expect-bug', action='store_true')
     ap.add_argument('--expect-mismatch', action='store_true')
     ap.add_argument('--test-args', action='append', default=[], metavar='TEST=ARG',
-                    help='one more argument for one test, e.g. ls_fault_test=+FW=build/fw/ls_fault.hex')
+                    help='one more argument for one test, e.g. ls_fault_test=+FW=build/fw/ls_fault.hex; {seed} is the seed')
     args = ap.parse_args()
     extra = {}
     for ta in args.test_args:
@@ -96,7 +97,7 @@ def main():
                    f'+verilator+seed+{seed}']
             if args.prog:
                 cmd.append(f'+PROG={args.prog}')
-            cmd += extra.get(test, [])
+            cmd += [a.replace('{seed}', seed) for a in extra.get(test, [])]
             subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT)
         dt = time.time() - t0
         with open(log_path) as f:

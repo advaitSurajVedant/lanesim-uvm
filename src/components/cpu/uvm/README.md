@@ -169,7 +169,7 @@ Measured 2026-12-06 from a clean tree (`git clean -xfdq`), `SEED=1`, `JOBS=2`: 2
 | `vendor/picorv32/picorv32.v`: vendored, not ours, no target | 314 / 524 | 59.9 | 3,140 / 4,944 | 63.5 |
 
 The 437 points of the component's own files never hit are listed in `build/cov/holes.txt`. They
-are not yet closed by a test or excluded with a reason (stage B).
+are not yet closed by a test or excluded with a reason.
 
 ## Run it
 

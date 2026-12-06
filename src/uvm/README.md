@@ -596,7 +596,7 @@ Machine, 9 ls tests on `acc2`:
 
 The points never hit, 1,937 at the system level and 3,310 on the machine, are listed in
 `build/cov/sys_acc2/holes.txt` and `build/cov/ls_acc2/holes.txt`. They are not yet closed by a
-test or excluded with a reason (stage B).
+test or excluded with a reason.
 
 ## Run it
 

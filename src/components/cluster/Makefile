@@ -104,8 +104,8 @@ mutant-one:
 COV_FLAGS := --coverage-line --coverage-toggle
 COV_DIR   := build/cov
 COV_BIN   := $(COV_DIR)/rows$(TILES)/uvm/Vtb_rows_top
-# $(1) = tests: one data file per test, build/cov/data/<test>.dat
-cov_args   = $(foreach t,$(1),--test-args $(t)=+verilator+coverage+file+$(COV_DIR)/data/$(t).dat)
+# $(1) = tests: one data file per test and seed, build/cov/data/<test>_s<seed>.dat
+cov_args   = $(foreach t,$(1),--test-args $(t)=+verilator+coverage+file+$(COV_DIR)/data/$(t)_s{seed}.dat)
 
 .PHONY: coverage
 coverage: $(COV_BIN) ## line and toggle coverage of the RTL over every regress test (build/cov/)

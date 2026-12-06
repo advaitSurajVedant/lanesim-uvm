@@ -370,8 +370,8 @@ COV_LS    := build/cov/ls_$(LS_DESIGN)
 # switch coverage off for the testbench and UVM files (tb_off.vlt); the RTL keeps it.
 # $(1) = folder
 cov_vlt    = mkdir -p $(1) && printf '`verilator_config\ncoverage_off -file "*uvm/*"\ncoverage_off -file "$(UVM_HOME)/*"\n' > $(1)/tb_off.vlt
-# $(1) = folder, $(2) = tests: one data file per test, <folder>/data/<test>.dat
-cov_args   = $(foreach t,$(2),--test-args $(t)=+verilator+coverage+file+$(1)/data/$(t).dat)
+# $(1) = folder, $(2) = tests: one data file per test and seed, <folder>/data/<test>_s<seed>.dat
+cov_args   = $(foreach t,$(2),--test-args $(t)=+verilator+coverage+file+$(1)/data/$(t)_s{seed}.dat)
 
 .PHONY: coverage cov-sys cov-ls
 coverage: ## line and toggle coverage of the RTL over the sys and ls tests on acc2 (build/cov/)

@@ -100,8 +100,8 @@ COV_BIN   := $(COV_DIR)/uvm/Vtb_cpu_top
 # testbench) once line coverage puts a counter in the function. So the coverage build switches
 # coverage off for the testbench and UVM files (build/cov/tb_off.vlt); the RTL keeps it.
 COV_VLT   := $(COV_DIR)/tb_off.vlt
-# $(1) = tests: one data file per test, build/cov/data/<test>.dat
-cov_args   = $(foreach t,$(1),--test-args $(t)=+verilator+coverage+file+$(COV_DIR)/data/$(t).dat)
+# $(1) = tests: one data file per test and seed, build/cov/data/<test>_s<seed>.dat
+cov_args   = $(foreach t,$(1),--test-args $(t)=+verilator+coverage+file+$(COV_DIR)/data/$(t)_s{seed}.dat)
 
 .PHONY: coverage
 coverage: $(COV_BIN) progs ## line and toggle coverage of the RTL over every regress test (build/cov/)
