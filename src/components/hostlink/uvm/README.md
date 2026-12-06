@@ -139,6 +139,34 @@ Before is the hostlink that handled one command at a time (commit `3d76490`), me
 | LUTs, flip-flops, LUTRAM | `make synth` | Yosys | 175 LUTs, 247 flip-flops, 27 `RAM32M` | 318 LUTs, 428 flip-flops, 38 `RAM32M` |
 | Gates on the longest path | `make depth` | Yosys netlist | 13 | 18 |
 
+## Code coverage
+
+What the covergroups cannot show: which RTL lines and which signal bits the tests never exercise.
+`make coverage` builds both testbenches (the link level and the
+[register front-end level](#register-front-end-level)) again with Verilator's `--coverage-line
+--coverage-toggle` in `build/cov/` (the normal builds stay without it, since coverage slows the
+simulation), runs every test of `make regress` once on `SEED`, and merges the 18 data files with
+[`tools/coverage.py`](../../../../tools/coverage.py). A line point is one block of statements. A
+toggle point is one bit in one direction, so a bit has two.
+
+Measured 2026-12-06 from a clean tree (`git clean -xfdq`), `SEED=1`, `JOBS=2`: 368 s,
+`build/cov/` 1.7 GB.
+
+| RTL file | Line points hit / total | % | Toggle points hit / total | % |
+|---|---:|---:|---:|---:|
+| `hostlink_pkg.sv` | 0 / 0 | - | 0 / 0 | - |
+| `hostlink_reset.sv` | 3 / 3 | 100.0 | 8 / 8 | 100.0 |
+| `hostlink_sync.sv` | 3 / 3 | 100.0 | 34 / 34 | 100.0 |
+| `hostlink_fifo.sv` | 12 / 12 | 100.0 | 500 / 500 | 100.0 |
+| `hostlink_exec.sv` | 25 / 25 | 100.0 | 1,400 / 1,442 | 97.1 |
+| `hostlink_rbuf.sv` | 6 / 6 | 100.0 | 300 / 300 | 100.0 |
+| `hostlink.sv` | 0 / 0 | - | 1,294 / 1,334 | 97.0 |
+| `hostlink_regs.sv` | 24 / 24 | 100.0 | 740 / 742 | 99.7 |
+| Total | 73 / 73 | 100.0 | 4,276 / 4,360 | 98.1 |
+
+The 84 points never hit are listed in `build/cov/holes.txt`. They are not yet closed by a test
+or excluded with a reason (stage B).
+
 ## Run it
 
 ```bash
@@ -146,6 +174,7 @@ make regress                                   # every test, about 8 s after the
 make sim TEST=hostlink_ratio_test SEED=7       # one of them
 make mutants                                   # 9 planted bugs, one build each
 make perf                                      # the measurements
+make coverage                                  # line and toggle coverage of the RTL, both levels
 ./build/uvm/Vtb_hostlink_top +UVM_TESTNAME=hostlink_traffic_test +HOST_NS=10 +CLUSTER_NS=13.7 +PHASE_NS=2.9
 ```
 
