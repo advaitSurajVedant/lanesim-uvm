@@ -59,8 +59,10 @@ that the link took would show as an extra result.
 `BUG` is a 13-bit parameter of `hostlink` and `hostlink_regs`, one bit per planted bug (`BUG_*`
 in `rtl/hostlink_pkg.sv`). Bits 0 to 8 are in `hostlink`; bits 9 to 12 in `hostlink_regs`, see
 [the register front-end level](#planted-bugs). The default, 0, is the hostlink as specified.
-`make mutants` builds each of bits 0 to 8 and runs `hostlink_traffic_test` and
-`hostlink_backpressure_test` on it. Both must catch it.
+`make mutants` builds each of bits 0 to 8 and runs two tests on it. Both must catch it, on
+every seed (`make mutants SEED=1,2,3`). The two are `hostlink_traffic_test` and
+`hostlink_backpressure_test`. `0000000100000` is the exception: it needs a full return buffer,
+so its two are `hostlink_backpressure_test` and `hostlink_burst_test`, both built to fill it.
 
 | `BUG` | Planted problem | Expected | Result, 2026-12-05, seed 1: traffic, backpressure |
 |---|---|---|---|
@@ -69,10 +71,17 @@ in `rtl/hostlink_pkg.sv`). Bits 0 to 8 are in `hostlink`; bits 9 to 12 in `hostl
 | `0000000000100` | Empty flag one word early | The last word waits for the next one; at the end it is lost | Caught by both: 2 words lost in each (a command and a result), after the watchdog ended the test |
 | `0000000001000` | The executor does not wait for the last `done` of a `RUN` | A `RUN` returns the old `cycles`; scoreboard mismatch | Caught by both: 112 and 63 `RUN` results wrong |
 | `0000000010000` | The return buffer hands a result to a full result FIFO | The result is lost; scoreboard mismatch | Caught by both: 247 and 32 mismatches (wrong and lost results); 26 and 41 assertion errors (`a_rb_room`, `a_w_stable`) |
-| `0000000100000` | A `READ` is issued without a reserved slot | The return buffer overflows when the host stalls: a result is overwritten or lost | Caught by both: 1 and 20 mismatches; 67 and 16 assertion errors (`a_slots`, `a_rb_no_write_full`) |
+| `0000000100000` | A `READ` is issued without a reserved slot | The return buffer overflows when the host stalls: a result is overwritten or lost | Caught by backpressure and burst (2026-12-06, seed 1): 20 and 68 mismatches; 16 and 336 assertion errors (`a_slots`, `a_rb_no_write_full`) |
 | `0000001000000` | `start` of a `RUN` while a `READ` is in flight | The cluster model answers that `READ` with its row inverted, and the `RUN`'s result can pass it | Caught by both: 177 and 19 mismatches; 73 and 6 assertion errors (`a_no_start_reading`) |
 | `0000010000000` | A `RUN` of N >= 1 runs N + 1 cycles | An extra start; every action after it is out of step | Caught by both: 1,543 and 1,523 mismatches; 38 and 19 assertion errors (`a_run_starts`) |
 | `0000100000000` | A `RUN` does not stop when `error` is high | After `error` rises (cycle 150 and cycle 60), a `RUN` of N >= 2 runs N cycles | Caught by both: 1,113 and 1,292 mismatches; 0 assertion errors (no assertion checks the early stop; the scoreboard does) |
+
+On seeds 1 to 8 (`make mutants SEED=1,2,3,4,5,6,7,8`, 2026-12-06) every bug is caught by both of
+its tests on all 8 seeds. `hostlink_traffic_test` is not a test of `0000000100000`: it caught
+that bug on seeds 1, 4, 6 and 8 and missed it on 2, 3, 5 and 7. Its host stalls are random (1 in
+10 clocks, 1 to 120 clocks long), so the return buffer fills only by chance. All 11 tests were
+run on that bug on the 8 seeds: backpressure, burst, order and closure caught it on all 8; smoke,
+cmds, load, ratio, reset and run on none, since they never fill the return buffer.
 
 ## Coverage model (`hostlink/env/hostlink_coverage.sv`)
 
@@ -145,6 +154,7 @@ Before is the hostlink that handled one command at a time (commit `3d76490`), me
 make regress                                   # every test, about 8 s after the build
 make sim TEST=hostlink_ratio_test SEED=7       # one of them
 make mutants                                   # 9 planted bugs, one build each
+make mutants SEED=1,2,3                        # the same, every test on 3 seeds
 make perf                                      # the measurements
 ./build/uvm/Vtb_hostlink_top +UVM_TESTNAME=hostlink_traffic_test +HOST_NS=10 +CLUSTER_NS=13.7 +PHASE_NS=2.9
 ```
@@ -267,6 +277,7 @@ Bound into `hostlink_regs`. A failure is a `uvm_error` with id `HOSTLINK_SVA`.
 
 `BUG` bits 9 to 12, in `hostlink_regs`. `make mutants` builds each with the second top and runs
 `hostlink_regs_traffic_test` and `hostlink_regs_wait_test` on it. Both must catch it by a mismatch.
+On seeds 1 to 8 (2026-12-06) both caught each of the 4 on all 8 seeds.
 
 | `BUG` | Planted problem | Expected | Result, 2026-12-05, seed 1: traffic, wait |
 |---|---|---|---|
