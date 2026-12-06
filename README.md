@@ -69,7 +69,7 @@ The table of everything in `src/` is [src/README.md](src/README.md).
 | Folder | What it holds | State |
 |---|---|---|
 | [`src/rtl/`](src/rtl/README.md) | The components wired together: `system_cluster` (the cluster and its tiles), `system` (the hostlink and `system_cluster`) and `lanesim` (the CPU, the hostlink's registers and `system`: the whole machine) | `system_cluster`, `system`: RTL, placed and routed with 2 tiles (estimate). `lanesim`: RTL, lint clean, not yet simulated |
-| [`src/fw/`](src/fw/README.md) | The firmware the CPU runs in `lanesim`: takes the image, loads it, runs the steps, reports | Specified, not built |
+| [`src/fw/`](src/fw/README.md) | The firmware the CPU runs in `lanesim`: takes the image, loads it, runs the steps, reports | Built (`make fw`): text 1,976 B, bss 2,060 B |
 | [`src/uvm/`](src/uvm/README.md) | Tests of the components together | UVM, three levels. Tiles + cluster: the cluster's 9 row-level tests on real tiles, and the design split over 2 and 3 tiles against its RTL. System: a controller runs the design through the hostlink, 9 tests. 5 planted wiring bugs caught. `lanesim`: tests that judge by the pins only, specified, not built. Question 1 is not yet answered at the `lanesim` level |
 
 ## Numbers so far

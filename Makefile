@@ -57,6 +57,32 @@ $(DBUILD)/xchg.hex: $(ACC_SRCS) $(COMPILER)
 	$(PYTHON) src/components/compiler/lsc.py --top acc_checked --out $(DBUILD) --tiles $(SPLIT) \
 	  --tile-instr $(SPLIT_INSTR_$(SPLIT)) $(ACC_SRCS)
 
+# ---- The firmware: src/fw/, for the cpu in lanesim ----------------------------------------------------
+# One firmware for every design: the design arrives in the input stream. Built with the cpu's sw/
+# (start code, linker script, cpu.h) into one 32-bit word per line, the whole 16 KB RAM from address
+# 0. No libgcc: a multiply or divide in the code fails the link. The linker script fails a program
+# that leaves less than 512 bytes for the stack.
+RV_PREFIX ?= riscv64-unknown-elf-
+CPU_SW    := src/components/cpu/sw
+FW_SRCS   := src/fw/main.c src/fw/lanesim.c
+FW_DEPS   := $(FW_SRCS) src/fw/lanesim.h $(CPU_SW)/cpu_start.S $(CPU_SW)/cpu_link.ld $(CPU_SW)/cpu.h
+FW_FLAGS  := -march=rv32i -mabi=ilp32 -O2 -ffreestanding -nostdlib -nostartfiles -mno-relax -Wall -Wextra \
+  -Wl,--no-warn-rwx-segments -T $(CPU_SW)/cpu_link.ld -I$(CPU_SW)
+FW_HEX    := build/fw/lanesim_fw.hex
+
+.PHONY: fw
+fw: $(FW_HEX) ## build the firmware into build/fw/lanesim_fw.hex and print its sizes (needs riscv64-unknown-elf-gcc)
+
+$(FW_HEX): $(FW_DEPS)
+	@command -v $(RV_PREFIX)gcc >/dev/null || \
+	  (echo "$(RV_PREFIX)gcc not found: see tools/setup_tools.sh for how to install it"; false)
+	@mkdir -p build/fw
+	$(RV_PREFIX)gcc $(FW_FLAGS) -o build/fw/lanesim_fw.elf $(CPU_SW)/cpu_start.S $(FW_SRCS)
+	$(RV_PREFIX)objcopy -O binary --pad-to=0x4000 --gap-fill=0 build/fw/lanesim_fw.elf build/fw/lanesim_fw.bin
+	od -An -tx4 -v -w4 build/fw/lanesim_fw.bin > $@
+	$(RV_PREFIX)objdump -d build/fw/lanesim_fw.elf > build/fw/lanesim_fw.dis
+	@$(RV_PREFIX)size build/fw/lanesim_fw.elf | tee build/fw/size.txt
+
 # ---- UVM, common to every set -------------------------------------------------------------------
 VLT_QUIET := -Wno-fatal -Wno-lint -Wno-style
 # The +incdir paths stand for the root the SystemVerilog `include lines were written against:

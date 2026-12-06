@@ -330,6 +330,6 @@ make help                 # every target
 
 - [x] 0. Specification
 - [ ] 1. RTL, lint, synthesis, clock speed
-- [ ] 2. Firmware
+- [x] 2. Firmware
 - [ ] 3. Pin-level tests, planted wiring bugs
 - [ ] 4. The UVM judge (stage 2): Verilator beside the machine, row by row
