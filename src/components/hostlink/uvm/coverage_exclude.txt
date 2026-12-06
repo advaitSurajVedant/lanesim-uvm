@@ -1,0 +1,11 @@
+# Code coverage exclusions of the hostlink (make coverage, tools/coverage.py --exclude --strict).
+# One point per line or glob: <file> <line or signal[bit] glob> <reason>. Only three reasons are
+# allowed: constant by construction, forbidden by the specification, counter bits a simulation
+# cannot reach. uvm/README.md (Code coverage) has the counts.
+
+# ---- constant by construction ----
+rtl/hostlink_regs.sv  late_ack     constant by construction: set only with BUG bit BUG_REGS_LATE_ACK (12), 0 in the normal build
+
+# ---- forbidden by the specification ----
+rtl/hostlink_exec.sv  rd_cnt[3]*   forbidden by the specification: the cluster answers every row_re HOST_RD_LAT = 5 clocks later (README rule 2), so at most 6 READs are in flight and rd_cnt never reaches 8; a slower cluster is illegal input
+

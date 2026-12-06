@@ -72,6 +72,14 @@ class isa_coverage extends uvm_subscriber #(host_obs);
     cp_event: coverpoint e;
   endgroup
 
+  // cfg_ff_base of every run, in the two halves the compare tables of tile_decode use: every
+  // value of bits 9:5, every even value of bits 4:0 (the specification keeps it even).
+  covergroup cg_ff_base with function sample(logic [AW-1:0] b);
+    option.per_instance = 1;
+    cp_hi: coverpoint b[AW-1:5] { bins v[] = {[0:31]}; }
+    cp_lo: coverpoint b[4:1]    { bins v[] = {[0:15]}; }
+  endgroup
+
   logic [AW-1:0] ff_base;
   bit            bank = 1'b0;
 
@@ -81,6 +89,7 @@ class isa_coverage extends uvm_subscriber #(host_obs);
     cg_instr = new();
     cg_run   = new();
     cg_port  = new();
+    cg_ff_base = new();
     foreach (prog[i]) prog[i] = mk_op(OP_NOP);
   endfunction
 
@@ -111,6 +120,7 @@ class isa_coverage extends uvm_subscriber #(host_obs);
     instr_t words[$];
     raw4_t  raw[$];
     ff_base = t.ff_base;
+    cg_ff_base.sample(t.ff_base);
     for (int unsigned pc = 0; pc < PROG_DEPTH; pc++) begin
       words.push_back(prog[pc]);
       if (prog[pc].op == OP_EDGE) break;
@@ -148,9 +158,11 @@ class isa_coverage extends uvm_subscriber #(host_obs);
       "  instructions (opcode, source kind, destination, table)      %5.1f%%\n",
       "  runs (bank x length, how the run ended, error)              %5.1f%%\n",
       "  row port (before start, after done, read after write)       %5.1f%%\n",
+      "  cfg_ff_base (bits 9:5, even bits 4:0)                       %5.1f%%\n",
       "  coverage          %0.1f%%   over %0d runs"},
       cg_raw.get_coverage(), cg_instr.get_coverage(), cg_run.get_coverage(), cg_port.get_coverage(),
+      cg_ff_base.get_coverage(),
       (cg_raw.get_coverage() + cg_instr.get_coverage() + cg_run.get_coverage() +
-       cg_port.get_coverage()) / 4.0, runs), UVM_NONE)
+       cg_port.get_coverage() + cg_ff_base.get_coverage()) / 5.0, runs), UVM_NONE)
   endfunction
 endclass

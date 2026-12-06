@@ -1,0 +1,41 @@
+# Code coverage exclusions of the cpu (make coverage, tools/coverage.py --exclude --strict).
+# One point per line or glob: <file> <line or signal[bit] glob> <reason>. Only three reasons are
+# allowed: constant by construction, forbidden by the specification, counter bits a simulation
+# cannot reach. uvm/README.md (Code coverage) has the counts. The core (vendor/) has no target.
+
+# ---- constant by construction: planted bugs, 0 without their BUGS bit ----
+rtl/cpu_map.sv  79:if        constant by construction: the BUG_RAM_ALIAS branch, BUGS bit 5, constant 0 in the normal build
+rtl/cpu_map.sv  100-101:if   constant by construction: the BUG_BYTE_ORDER branch, BUGS bit 0, constant 0 in the normal build
+
+# ---- constant by construction: core outputs of features cpu.sv switches off ----
+# picorv32.v: pcpi_valid is set only under WITH_PCPI (ENABLE_PCPI, ENABLE_MUL, ENABLE_FAST_MUL,
+# ENABLE_DIV all 0); pcpi_insn <= WITH_PCPI ? mem_rdata_q : 'bx; eoi is written only under
+# ENABLE_IRQ (0) and reset to 0; trace_valid and trace_data only under ENABLE_TRACE (0).
+rtl/cpu.sv  core_pcpi_valid*   constant by construction: ENABLE_PCPI, ENABLE_MUL, ENABLE_FAST_MUL, ENABLE_DIV are 0 in cpu.sv
+rtl/cpu.sv  core_pcpi_insn[*   constant by construction: ENABLE_PCPI, ENABLE_MUL, ENABLE_FAST_MUL, ENABLE_DIV are 0 in cpu.sv, so the core assigns 'bx
+rtl/cpu.sv  core_eoi[*         constant by construction: ENABLE_IRQ is 0 in cpu.sv
+rtl/cpu.sv  core_trace_valid*  constant by construction: ENABLE_TRACE is 0 in cpu.sv
+rtl/cpu.sv  core_trace_data[*  constant by construction: ENABLE_TRACE is 0 in cpu.sv, so the core assigns 'bx
+
+# ---- constant by construction: word-aligned addresses ----
+# picorv32.v: mem_la_addr = {next_pc[31:2] + ..., 2'b00} or {reg_op1[31:2], 2'b00}, and
+# mem_addr <= mem_la_addr. bus_addr is core_addr.
+rtl/cpu*.sv  core_addr[0]*     constant by construction: the core's mem_addr is word aligned, bits 1:0 are 0
+rtl/cpu*.sv  core_addr[1]*     constant by construction: the core's mem_addr is word aligned, bits 1:0 are 0
+rtl/cpu*.sv  core_la_addr[0]*  constant by construction: the core's mem_la_addr is word aligned, bits 1:0 are 0
+rtl/cpu*.sv  core_la_addr[1]*  constant by construction: the core's mem_la_addr is word aligned, bits 1:0 are 0
+rtl/cpu*.sv  bus_addr[0]*      constant by construction: bus_addr is the core's word-aligned mem_addr
+rtl/cpu*.sv  bus_addr[1]*      constant by construction: bus_addr is the core's word-aligned mem_addr
+
+# ---- constant by construction: status bits 31:3 ----
+# cpu_regs.sv: assign regs_status = {29'b0, status}.
+rtl/cpu*.sv  regs_status[3]*  constant by construction: tied to 0 in cpu_regs.sv ({29'b0, status})
+rtl/cpu*.sv  regs_status[4]*  constant by construction: tied to 0 in cpu_regs.sv ({29'b0, status})
+rtl/cpu*.sv  regs_status[5]*  constant by construction: tied to 0 in cpu_regs.sv ({29'b0, status})
+rtl/cpu*.sv  regs_status[6]*  constant by construction: tied to 0 in cpu_regs.sv ({29'b0, status})
+rtl/cpu*.sv  regs_status[7]*  constant by construction: tied to 0 in cpu_regs.sv ({29'b0, status})
+rtl/cpu*.sv  regs_status[8]*  constant by construction: tied to 0 in cpu_regs.sv ({29'b0, status})
+rtl/cpu*.sv  regs_status[9]*  constant by construction: tied to 0 in cpu_regs.sv ({29'b0, status})
+rtl/cpu*.sv  regs_status[1?]*  constant by construction: tied to 0 in cpu_regs.sv ({29'b0, status})
+rtl/cpu*.sv  regs_status[2?]*  constant by construction: tied to 0 in cpu_regs.sv ({29'b0, status})
+rtl/cpu*.sv  regs_status[3?]*  constant by construction: tied to 0 in cpu_regs.sv ({29'b0, status})

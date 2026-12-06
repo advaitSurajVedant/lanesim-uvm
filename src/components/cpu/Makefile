@@ -91,11 +91,15 @@ regress: $(UVM_BIN) progs ## run every UVM test
 # simulation, so the normal build stays without it). Every test of `make regress` runs once on SEED
 # and writes one data file into build/cov/data/; tools/coverage.py merges them and prints the
 # table for the files of rtl/cpu.f. The PicoRV32 core (vendor/) is third-party code: its row is
-# marked as vendored and its holes are not listed. The points never hit are listed in
-# build/cov/holes.txt. A failed build or test fails the target; holes do not.
+# marked as vendored and its holes are not listed. A second coverage build has the RAM_INIT the top
+# level uses (cpu_smoke.hex in the RAM from time 0) and runs cpu_init_test. Every point of our RTL
+# must be hit or listed with its reason in uvm/coverage_exclude.txt: a point that is neither
+# (build/cov/holes.txt), a stale exclusion or a failed build or test fails the target.
 COV_FLAGS := --coverage-line --coverage-toggle
 COV_DIR   := build/cov
 COV_BIN   := $(COV_DIR)/uvm/Vtb_cpu_top
+COV_INIT  := $(COV_DIR)/uvm_init/Vtb_cpu_top
+INIT_TESTS := cpu_init_test
 # Verilator 5.055 rejects a function call in a sensitivity list (`@(posedge vif().clk)` in the
 # testbench) once line coverage puts a counter in the function. So the coverage build switches
 # coverage off for the testbench and UVM files (build/cov/tb_off.vlt); the RTL keeps it.
@@ -104,17 +108,27 @@ COV_VLT   := $(COV_DIR)/tb_off.vlt
 cov_args   = $(foreach t,$(1),--test-args $(t)=+verilator+coverage+file+$(COV_DIR)/data/$(t)_s{seed}.dat)
 
 .PHONY: coverage
-coverage: $(COV_BIN) progs ## line and toggle coverage of the RTL over every regress test (build/cov/)
+coverage: $(COV_BIN) $(COV_INIT) progs ## line and toggle coverage of the RTL over every regress test and cpu_init_test (build/cov/)
 	@rm -rf $(COV_DIR)/data && mkdir -p $(COV_DIR)/data
+	@echo "RAM empty, programs loaded by the tests:"
 	@$(PYTHON) ../../../tools/regress.py --bin $(COV_BIN) --logs $(COV_DIR)/logs --seed $(SEED) \
 	  $(call cov_args,$(TESTS)) $(TESTS)
+	@echo "RAM_INIT = build/prog/cpu_smoke.hex:"
+	@$(PYTHON) ../../../tools/regress.py --bin $(COV_INIT) --logs $(COV_DIR)/logs_init --seed $(SEED) \
+	  $(call cov_args,$(INIT_TESTS)) $(INIT_TESTS)
 	@$(PYTHON) ../../../tools/coverage.py --flist rtl/cpu.f --vendored '*vendor/*' --out $(COV_DIR) \
-	  --title "cpu, regress, SEED=$(SEED)" $(COV_DIR)/data/*.dat
+	  --exclude uvm/coverage_exclude.txt --strict \
+	  --title "cpu, regress and cpu_init_test (RAM_INIT), SEED=$(SEED)" $(COV_DIR)/data/*.dat
 
-$(COV_BIN): $(RTL) $(TB_SRCS) $(shell find uvm -name "*.sv")
+$(COV_VLT):
 	@mkdir -p $(COV_DIR)
 	@printf '`verilator_config\ncoverage_off -file "*uvm/*"\ncoverage_off -file "$(UVM_HOME)/*"\n' > $(COV_VLT)
+
+$(COV_BIN): $(RTL) $(TB_SRCS) $(shell find uvm -name "*.sv") | $(COV_VLT)
 	$(call uvm_build,$(COV_DIR)/uvm,$(COV_FLAGS) $(COV_VLT))
+
+$(COV_INIT): $(RTL) $(TB_SRCS) $(shell find uvm -name "*.sv") | $(COV_VLT)
+	$(call uvm_build,$(COV_DIR)/uvm_init,$(COV_FLAGS) $(COV_VLT) '-GRAM_INIT="build/prog/cpu_smoke.hex"')
 
 # Clocks per instruction, by class (cpu_perf_test). CORE_OPTS measures another set of the core's
 # options in its own build: make perf CORE_OPTS="-GBARREL_SHIFTER=0"

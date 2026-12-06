@@ -5,6 +5,7 @@
  *      1 to 3 and a half store to bytes 2 and 3, which must change nothing
  *   3  value written as a word, as halves and as bytes, and read back as words, halves and
  *      bytes, signed and unsigned
+ *   4  value written all ones, then all zeros, and read back: every bit rises and falls
  *
  * Returns 0, or the number of the step that read a wrong value. done is high for a few clocks
  * at a time only, so the test does not take it for the end of the program. */
@@ -48,6 +49,10 @@ int main(void)
 	if (VA_W != 0x8281807fu) return 3;
 	if (VA_B(0) != 0x7fu || VA_SB(0) != 0x7f || VA_B(3) != 0x82u || VA_SB(3) != (signed char)0x82)
 		return 3;
+	VA_W = 0xffffffffu;
+	if (VA_W != 0xffffffffu) return 4;
+	VA_W = 0;
+	if (VA_W != 0u) return 4;
 	VA_W = 0x5ca1ab1eu;
 	return 0;
 }

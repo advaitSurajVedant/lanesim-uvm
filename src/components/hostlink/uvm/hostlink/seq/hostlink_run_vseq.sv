@@ -4,8 +4,19 @@
 //   3. RUN right behind READs (it waits for them) and right behind a WRITE (it does not wait)
 //   4. error already high before the RUN: it runs one cycle and stops; N = 0 answers with it
 // error stays high until reset, so each case of 2 and 4 ends with a reset.
+// Knob cycles_walk = 1 runs only this instead (hostlink_cycles_test): resets of the cluster with
+// its count starting from chosen values (cfg.cycles_at_reset), each followed by short RUNs, so
+// that every bit of the cycles input rises and falls in a RUN result and the count wraps from
+// 32'hffff_ffff to 0 once. The scoreboard checks every RUN result as always.
 class hostlink_run_vseq extends hostlink_vseq_base;
   `uvm_object_utils(hostlink_run_vseq)
+  bit          cycles_walk = 1'b0;
+  // count at the cluster's reset, then the RUNs after it. 0 -> ffff_fff0 raises bits 4 to 31; the
+  // RUN of 20 takes bits 0 to 3 up and down and wraps past 0, so bits 4 to 31 fall. The alternating
+  // values set each bit apart from its neighbours (a swapped or tied pair of bits shows)
+  logic [31:0] walk_start [5] = '{32'h0000_0000, 32'hffff_fff0, 32'h5555_5554, 32'haaaa_aaa8,
+                                  32'h0000_0000};
+  int unsigned walk_n     [5] = '{3, 20, 3, 3, 3};
   function new(string name = "hostlink_run_vseq");
     super.new(name);
   endfunction
@@ -26,10 +37,29 @@ class hostlink_run_vseq extends hostlink_vseq_base;
     pulse_reset();
   endtask
 
+  task walk_cycles();
+    hostlink_cfg cfg = p_sequencer.cfg;
+    logic [31:0] c0 = cfg.cycles_at_reset;
+    foreach (walk_start[i]) begin
+      cfg.cycles_at_reset = walk_start[i];
+      pulse_reset();
+      send(make_run(1));
+      send(make_run(walk_n[i]));
+      send(make_run(0));
+      send(rand_cmd_of(CMD_READ));
+      drain();
+    end
+    cfg.cycles_at_reset = c0;
+  endtask
+
   task body();
     hostlink_cfg cfg = p_sequencer.cfg;
     int unsigned r0 = cfg.run_min, r1 = cfg.run_max, t0 = cfg.tiles;
     int unsigned ns [6] = '{0, 1, 2, 3, 9, 10};
+    if (cycles_walk) begin
+      walk_cycles();
+      return;
+    end
     cfg.run_min = 1; cfg.run_max = 12;
 
     // 1. counts

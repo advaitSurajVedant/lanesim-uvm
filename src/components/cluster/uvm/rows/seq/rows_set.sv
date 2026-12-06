@@ -15,11 +15,13 @@ class rows_set;
   trow_t dst_pool [TILES][$];
 
   // Random programs with the tile generator's own knobs; ff_base_min raises every flip-flop base
-  // (a high base leaves more plain rows, for long tables).
-  function void random_progs(int unsigned ff_base_min = 0);
+  // (a high base leaves more plain rows, for long tables). ff_low >= 0 (0, 2, 4 or 6): every
+  // tile's flip-flop base is random and even from 16 to 1,006, with bits 2:0 equal to ff_low.
+  function void random_progs(int unsigned ff_base_min = 0, int ff_low = -1);
     foreach (progs[k]) begin
       progs[k] = new();
       progs[k].name = $sformatf("%s.tile%0d", name, k);
+      if (ff_low >= 0) progs[k].ff_set = 8 * $urandom_range(2, 125) + ff_low;
       if (!progs[k].randomize() with { ff_base >= ff_base_min; })
         `uvm_fatal("RAND", "could not randomize a program")
       progs[k].build();

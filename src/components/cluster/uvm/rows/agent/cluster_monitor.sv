@@ -1,5 +1,6 @@
 // Monitor: passive. Reports every load word, row write, row read (with whether it was answered
-// exactly HOST_RD_LAT clocks later), run and reset.
+// exactly HOST_RD_LAT clocks later), run and reset. Loads and resets carry the clock edge they were
+// seen at, counted from time 0 as cluster_tile_monitor counts.
 class cluster_monitor extends uvm_monitor;
   `uvm_component_utils(cluster_monitor)
   uvm_analysis_port #(cluster_obs) ap;
@@ -33,10 +34,16 @@ class cluster_monitor extends uvm_monitor;
     bit          running  = 1'b0;
     bit          in_reset = 1'b1;
     int unsigned clocks   = 0;
+    longint unsigned edge_n = 0;
     forever begin
       @(posedge c.clk);
+      edge_n++;
       if (c.rst_n !== 1'b1) begin
-        if (!in_reset) ap.write(make(O_RESET));
+        if (!in_reset) begin
+          cluster_obs o = make(O_RESET);
+          o.at = edge_n;
+          ap.write(o);
+        end
         in_reset = 1'b1;
         running  = 1'b0;
         rd_v     = '{default: 1'b0};
@@ -61,6 +68,7 @@ class cluster_monitor extends uvm_monitor;
       rd_f[0] = c.row_addr;
       if (c.load_we === 1'b1 && c.busy !== 1'b1) begin
         cluster_obs o = make(O_LOAD);
+        o.at   = edge_n;
         o.sel  = c.load_sel;
         o.tile = c.load_tile;
         o.addr = c.load_addr;

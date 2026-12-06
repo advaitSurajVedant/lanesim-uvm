@@ -1,8 +1,17 @@
 // Scoreboard: the cluster against rows_model. Every row read, whether a read is answered, the
-// error flag, the cycle count and the length of every run.
+// error flag, the cycle count and the length of every run. With the tile side watched
+// (tile_side, set by rows_env when the tile responder is on): every program word a tile takes
+// must be a LOAD_PROG the cluster took for that tile, in the same clock, with its address and
+// word; every first flip-flop row a tile sees must change exactly in the clock after a
+// LOAD_FF_BASE for that tile with a new value, to that value, and to 0 only by a reset.
 class rows_scoreboard extends uvm_component;
   `uvm_component_utils(rows_scoreboard)
   uvm_tlm_analysis_fifo #(cluster_obs) fifo;
+  uvm_tlm_analysis_fifo #(cluster_obs) tile_fifo;   // from cluster_tile_monitor
+  bit          tile_side = 1'b0;
+  cluster_obs  exp_prog[$], got_prog[$], exp_ff[$], got_ff[$];
+  logic [AW-1:0] ff_now [TILES];        // each tile's first flip-flop row, from the load port
+  int unsigned loads_seen = 0, loads_bad = 0;
   uvm_analysis_port #(rows_info)       info_ap;
 
   rows_model   model;
@@ -15,18 +24,97 @@ class rows_scoreboard extends uvm_component;
   function new(string name, uvm_component parent);
     super.new(name, parent);
     fifo    = new("fifo", this);
+    tile_fifo = new("tile_fifo", this);
+    foreach (ff_now[k]) ff_now[k] = '0;
     info_ap = new("info_ap", this);
     model   = new();
     foreach (bad_lane[i]) bad_lane[i] = 1'b0;
   endfunction
 
   task run_phase(uvm_phase phase);
-    forever begin
-      cluster_obs o;
-      fifo.get(o);
-      check(o);
-    end
+    fork
+      forever begin
+        cluster_obs o;
+        fifo.get(o);
+        check(o);
+      end
+      forever begin
+        cluster_obs o;
+        tile_fifo.get(o);
+        if (o.kind == O_TILE_PROG) got_prog.push_back(o);
+        else                       got_ff.push_back(o);
+        match_loads();
+      end
+    join
   endtask
+
+  // The load port's side of the tile-side check: what each tile must see, and when.
+  function void expect_load(cluster_obs o);
+    int k = int'(o.tile);
+    if (!tile_side || k >= TILES) return;
+    if (o.sel == LOAD_PROG) begin
+      exp_prog.push_back(o);
+    end else if (o.sel == LOAD_FF_BASE) begin
+      loads_seen++;                     // compared here when the value does not change
+      if (o.word[AW-1:0] !== ff_now[k]) begin
+        cluster_obs e = cluster_obs::type_id::create("exp");
+        e.kind = O_TILE_FF;
+        e.at   = o.at + 1;
+        e.tile = o.tile;
+        e.addr = o.word[AW-1:0];
+        exp_ff.push_back(e);
+        loads_seen--;                   // compared in match_loads
+      end
+      ff_now[k] = o.word[AW-1:0];
+    end
+    match_loads();
+  endfunction
+
+  function void load_wrong(string what, cluster_obs want, cluster_obs got);
+    loads_bad++;
+    if (want == null)
+      err("LOAD", $sformatf("%s: tile %0d took %s at clock %0d that no load gave it", set_name, got.tile,
+                            what, got.at));
+    else if (got == null)
+      err("LOAD", $sformatf("%s: tile %0d never took %s loaded at clock %0d", set_name, want.tile, what,
+                            want.at));
+    else
+      err("LOAD", $sformatf("%s: %s: tile %0d address %0d %h at clock %0d; the load port gave tile %0d address %0d %h at clock %0d",
+                            set_name, what, got.tile, got.addr, got.word, got.at, want.tile, want.addr,
+                            want.word, want.at));
+  endfunction
+
+  // Pairs the two sides in order. A program word reaches its tile in the clock of the load; a
+  // first flip-flop row in the clock after it.
+  function void match_loads();
+    while (exp_prog.size() > 0 && got_prog.size() > 0) begin
+      cluster_obs e = exp_prog.pop_front(), g = got_prog.pop_front();
+      loads_seen++;
+      if (g.at != e.at || g.tile != e.tile || g.addr !== e.addr || g.word !== LW'(e.word[IW-1:0]))
+        load_wrong("a program word", e, g);
+    end
+    while (exp_ff.size() > 0 && got_ff.size() > 0) begin
+      cluster_obs e = exp_ff.pop_front(), g = got_ff.pop_front();
+      loads_seen++;
+      if (g.at != e.at || g.tile != e.tile || g.addr !== e.addr)
+        load_wrong("a first flip-flop row", e, g);
+    end
+  endfunction
+
+  // A reset: first flip-flop rows go to 0 in it (not reported by the tile monitor); a change
+  // due in it is lost.
+  function void reset_loads(longint unsigned at);
+    foreach (ff_now[k]) ff_now[k] = '0;
+    for (int i = exp_ff.size() - 1; i >= 0; i--) if (exp_ff[i].at >= at) exp_ff.delete(i);
+  endfunction
+
+  function void check_phase(uvm_phase phase);
+    match_loads();
+    foreach (exp_prog[i]) load_wrong("a program word", exp_prog[i], null);
+    foreach (got_prog[i]) load_wrong("a program word", null, got_prog[i]);
+    foreach (exp_ff[i])   load_wrong("a first flip-flop row", exp_ff[i], null);
+    foreach (got_ff[i])   load_wrong("a first flip-flop row", null, got_ff[i]);
+  endfunction
 
   function void err(string id, string msg);
     if (messages++ < max_messages) `uvm_error(id, msg)
@@ -38,10 +126,14 @@ class rows_scoreboard extends uvm_component;
     m.info.kind = o.kind;
     m.info.tile = tile_ok_or_bad(o.tile);
     case (o.kind)
-      O_RESET: m.reset();
+      O_RESET: begin
+        m.reset();
+        reset_loads(o.at);
+      end
       O_LOAD: begin
         m.info.sel = o.sel;
         m.load(o.sel, o.tile, o.addr, o.word);
+        expect_load(o);
       end
       O_ROW_WRITE: m.write(o.tile, o.field, o.value);
       O_ROW_READ: begin
@@ -97,13 +189,18 @@ class rows_scoreboard extends uvm_component;
       "  rows wrong         %0d   <- rows that differ from the model, or reads answered wrongly\n",
       "  status wrong       %0d   <- error flag or cycle count differs from the model\n",
       "  timing wrong       %0d   <- runs not busy for L + 9 + X + S + C clocks\n",
+      "  tile loads         %0d   <- program words and first flip-flop rows compared on the tile side\n",
+      "  tile loads wrong   %0d   <- a tile took a load word or row other than the load port gave it\n",
       "  clocks per run     %0.1f\n",
       "  simulated cycles   %0d\n",
-      "  mismatches         %0d   <- rows wrong + status wrong + timing wrong\n",
+      "  mismatches         %0d   <- rows wrong + status wrong + timing wrong + tile loads wrong\n",
       "  lanes passed       %0d / %0d"},
-      TILES, runs, reads, rows_bad, status_bad, timing_bad,
+      TILES, runs, reads, rows_bad, status_bad, timing_bad, loads_seen, loads_bad,
       runs == 0 ? 0.0 : real'(clocks) / real'(runs), runs,
-      rows_bad + status_bad + timing_bad, lanes_ok, LANES), UVM_NONE)
+      rows_bad + status_bad + timing_bad + loads_bad, lanes_ok, LANES), UVM_NONE)
+    `uvm_info("SCOREBOARD", $sformatf("by check, wrong of compared: rows %0d/%0d, status %0d/%0d, timing %0d/%0d, tile loads %0d/%0d",
+                                      rows_bad, reads, status_bad, runs, timing_bad, runs, loads_bad, loads_seen), UVM_NONE)
+    if (tile_side && loads_seen == 0) `uvm_error("SCOREBOARD", "no tile loads were compared")
     if (runs == 0) `uvm_error("SCOREBOARD", "no runs were checked")
   endfunction
 endclass

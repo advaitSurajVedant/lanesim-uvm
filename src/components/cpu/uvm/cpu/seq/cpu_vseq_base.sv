@@ -14,6 +14,7 @@ class cpu_vseq_base extends uvm_sequence;
   localparam int STUCK_CLOCKS = 2000;
 
   int unsigned count = 0;         // +COUNT: the program's work per run (0: the sequence's own)
+  bit          in_ram = 1'b0;     // the program is in the RAM from RAM_INIT: load() fills the model only
   logic [31:0] stream_words[$];   // the words of the stream run in progress (stream_start())
 
   function new(string name = "cpu_vseq_base");
@@ -55,15 +56,19 @@ class cpu_vseq_base extends uvm_sequence;
   endtask
 
   // Put program <name> into the cpu's RAM and into the model's, in reset. rst_n stays low.
+  // With in_ram the cpu's RAM already holds it (tb_cpu_top built with RAM_INIT), so only the
+  // model loads it: a RAM that does not hold it shows as a mismatch on the first fetch.
   task load(string name);
     string file = {p_sequencer.cfg.prog_dir, "/", name, ".hex"};
     int    fd   = $fopen(file, "r");
     if (fd == 0) `uvm_fatal("NOPROG", $sformatf("no program %s: run make progs", file))
     $fclose(fd);
     reset_on();
-    cpu_ram_load::file = file;
-    cpu_ram_load::req  = 1'b1;
-    do @(posedge vif().clk); while (cpu_ram_load::req);
+    if (!in_ram) begin
+      cpu_ram_load::file = file;
+      cpu_ram_load::req  = 1'b1;
+      do @(posedge vif().clk); while (cpu_ram_load::req);
+    end
     p_sequencer.sb.load(file);
     `uvm_info("PROG", $sformatf("loaded %s", file), UVM_LOW)
   endtask

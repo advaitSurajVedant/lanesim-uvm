@@ -4,7 +4,8 @@
 //
 // One clock of 10 ns. rst_n starts low; the sequences release it once a program is in the RAM.
 // The RAM starts with no file (RAM_INIT = ""): a sequence loads each program through the
-// hierarchy while rst_n is low.
+// hierarchy while rst_n is low. -GRAM_INIT='"<hex file>"' builds the cpu with that file in its
+// RAM from time 0, the way the top level builds it (cpu_init_test, make coverage).
 //
 // Build with +define+CPU_BUGS=9'b000000010 (any mask of cpu_pkg's BUG_* bits) to plant bugs
 // (`make mutants`): the tests must then fail. The core's timing options can be changed for a
@@ -18,7 +19,8 @@ module tb_cpu_top #(
   parameter bit BARREL_SHIFTER    = 1'b1,
   parameter bit TWO_CYCLE_COMPARE = 1'b0,
   parameter bit TWO_CYCLE_ALU     = 1'b0,
-  parameter bit REGS_DUALPORT     = 1'b1
+  parameter bit REGS_DUALPORT     = 1'b1,
+  parameter string RAM_INIT       = ""
 );
   import uvm_pkg::*;
   import cpu_pkg::*;
@@ -34,7 +36,7 @@ module tb_cpu_top #(
   end
 
   cpu #(
-    .RAM_WORDS(RAM_WORDS), .BUGS(`CPU_BUGS),
+    .RAM_WORDS(RAM_WORDS), .RAM_INIT(RAM_INIT), .BUGS(`CPU_BUGS),
     .TWO_STAGE_SHIFT(TWO_STAGE_SHIFT), .BARREL_SHIFTER(BARREL_SHIFTER),
     .TWO_CYCLE_COMPARE(TWO_CYCLE_COMPARE), .TWO_CYCLE_ALU(TWO_CYCLE_ALU),
     .REGS_DUALPORT(REGS_DUALPORT)

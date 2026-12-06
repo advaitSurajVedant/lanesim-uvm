@@ -43,14 +43,14 @@ ROWS_SRCS  := $(RTL) uvm/sva/cluster_sva.sv uvm/cluster_if.sv uvm/cluster_tile_i
               uvm/rows/tb_rows_top.sv
 ROWS_DEPS  := $(ROWS_SRCS) $(shell find uvm/rows -name "*.sv") ../tile/uvm/isa/env/isa_model.sv
 ROWS_TESTS := rows_smoke_test rows_random_test rows_host_test rows_length_test rows_xchg_test \
-              rows_stall_test rows_error_test rows_missing_test rows_closure_test
+              rows_stall_test rows_error_test rows_missing_test rows_count_test rows_closure_test
 TEST       ?= rows_smoke_test
 
-define rows_build   # $(1) = output directory, $(2) = extra defines
+define rows_build   # $(1) = output directory, $(2) = extra defines, $(3) = tiles (default TILES)
 	$(need_uvm)
 	@mkdir -p $(1)
 	@echo "verilator: building the row-level UVM testbench, log in $(1)/build.log"
-	@$(VERILATOR) $(UVM_FLAGS) +define+CLUSTER_TILES=$(TILES) $(2) --top-module tb_rows_top \
+	@$(VERILATOR) $(UVM_FLAGS) +define+CLUSTER_TILES=$(or $(3),$(TILES)) $(2) --top-module tb_rows_top \
 	  -Mdir $(1) $(UVM_HOME)/uvm_pkg.sv $(ROWS_SRCS) > $(1)/build.log 2>&1 \
 	  || (grep -m 20 -A3 '%Error' $(1)/build.log; false)
 endef
@@ -64,7 +64,7 @@ $(ROWS_BIN): $(ROWS_DEPS)
 sim: $(ROWS_BIN) ## run one test: make sim TEST=rows_stall_test SEED=3
 	@$(PYTHON) ../../../tools/regress.py --bin $(ROWS_BIN) --logs $(ROWS_DIR)/logs --seed $(SEED) $(TEST)
 
-regress: $(ROWS_BIN) ## run the 9 row-level tests
+regress: $(ROWS_BIN) ## run the 10 row-level tests
 	@$(PYTHON) ../../../tools/regress.py --bin $(ROWS_BIN) --logs $(ROWS_DIR)/logs --seed $(SEED) $(ROWS_TESTS)
 
 # ---- Planted bugs in the RTL: one build each; the tests must catch every one ------------------
@@ -99,25 +99,40 @@ mutant-one:
 # A separate build with Verilator's line and toggle coverage in build/cov/ (coverage slows the
 # simulation, so the normal build stays without it). Every test of `make regress` runs once on SEED
 # and writes one data file into build/cov/data/; tools/coverage.py merges them and prints the
-# table for the files of rtl/cluster.f. The points never hit are listed in build/cov/holes.txt. A
-# failed build or test fails the target; holes do not.
+# table for the files of rtl/cluster.f. A second coverage build has 16 tile responders, the most
+# the cluster has, so tile numbers use all 4 bits; it runs the tests that need no tile number at or
+# above TILES (COV16_TESTS: not rows_missing_test and rows_closure_test; rows_error_test leaves
+# out its causes that need one; not rows_count_test, which does not depend on TILES). Every point
+# must be hit or listed with its reason in uvm/coverage_exclude.txt: a point that is neither
+# (build/cov/holes.txt), a stale exclusion or a failed build or test fails the target.
 COV_FLAGS := --coverage-line --coverage-toggle
 COV_DIR   := build/cov
 COV_BIN   := $(COV_DIR)/rows$(TILES)/uvm/Vtb_rows_top
+COV_BIN16 := $(COV_DIR)/rows16/uvm/Vtb_rows_top
+COV16_TESTS := rows_smoke_test rows_random_test rows_host_test rows_length_test rows_xchg_test \
+               rows_stall_test rows_error_test
 # $(1) = tests: one data file per test and seed, build/cov/data/<test>_s<seed>.dat
 cov_args   = $(foreach t,$(1),--test-args $(t)=+verilator+coverage+file+$(COV_DIR)/data/$(t)_s{seed}.dat)
 
 .PHONY: coverage
-coverage: $(COV_BIN) ## line and toggle coverage of the RTL over every regress test (build/cov/)
+coverage: $(COV_BIN) $(COV_BIN16) ## line and toggle coverage of the RTL: every regress test, and 7 of them with 16 tiles (build/cov/)
 	@rm -rf $(COV_DIR)/data && mkdir -p $(COV_DIR)/data
 	@echo "row level, $(TILES) tile responders, coverage build:"
 	@$(PYTHON) ../../../tools/regress.py --bin $(COV_BIN) --logs $(COV_DIR)/rows$(TILES)/logs --seed $(SEED) \
 	  $(call cov_args,$(ROWS_TESTS)) $(ROWS_TESTS)
+	@echo "row level, 16 tile responders, coverage build:"
+	@$(PYTHON) ../../../tools/regress.py --bin $(COV_BIN16) --logs $(COV_DIR)/rows16/logs --seed $(SEED) \
+	  $(foreach t,$(COV16_TESTS),--test-args $(t)=+verilator+coverage+file+$(COV_DIR)/data/$(t)_t16_s{seed}.dat) \
+	  $(COV16_TESTS)
 	@$(PYTHON) ../../../tools/coverage.py --flist rtl/cluster.f --out $(COV_DIR) \
-	  --title "cluster, regress ($(TILES) tile responders), SEED=$(SEED)" $(COV_DIR)/data/*.dat
+	  --exclude uvm/coverage_exclude.txt --strict \
+	  --title "cluster, regress ($(TILES) tile responders) and 7 tests with 16, SEED=$(SEED)" $(COV_DIR)/data/*.dat
 
 $(COV_BIN): $(ROWS_DEPS)
 	$(call rows_build,$(COV_DIR)/rows$(TILES)/uvm,$(COV_FLAGS))
+
+$(COV_BIN16): $(ROWS_DEPS)
+	$(call rows_build,$(COV_DIR)/rows16/uvm,$(COV_FLAGS),16)
 
 # ---- Synthesis and timing: the cluster alone, TILES = 2 ----------------------------------------
 .PHONY: synth depth fmax
