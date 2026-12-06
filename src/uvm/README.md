@@ -144,7 +144,9 @@ bits 5 to 8, in `lanesim`, are in [Machine](#planted-problems). The tables name 
 low bits: `001` is `9'b000000001`. `make mutants` builds each and runs
 the tests below. Each must report mismatches. Then it changes one exchange entry
 (`system_cluster/flip_entry.py`) of `acc2` and of `acc3` and runs `acc_mixed_test`
-(`make fault-demo`). Results of 2026-12-05, seed 1.
+(`make fault-demo`). Results of 2026-12-05, seed 1. On seeds 1 to 8
+(`make mutants SEED=1,2,3,4,5,6,7,8`, 2026-12-06) each of the 5 bugs and both changed exchange
+entries were caught by every listed test on all 8 seeds, 136 runs.
 
 The cluster's own planted bugs ([cluster/uvm/README.md](../components/cluster/uvm/README.md)) are not built
 here: `system_cluster` does not pass a `BUGS` parameter to the cluster.
@@ -473,6 +475,9 @@ log's timestamps. `make check JOBS=2` took 2,440 s, of it 1,574 s for `make regr
 Clean tree, 2026-12-06, seed 1, one build each (`make mutants`). Every listed test failed with
 `FAULT CAUGHT`; the testbench without a planted problem passes them all. Checks are those with at
 least one mismatch; numbers are wrong of compared in `ls_smoke_test`.
+On seeds 1 to 8 (`make mutants SEED=1,2,3,4,5,6,7,8`, 2026-12-06) every listed test caught its
+planted problem on all 8 seeds, 480 runs, and `ls_design_bug_test` ended on all 8 with 0
+mismatches and the design's check.
 
 | Planted | Caught by | Checks | `ls_smoke_test` |
 |---|---|---|---|
@@ -660,6 +665,7 @@ bits plus wrong, lost or extra link results; for the machine, as K0 to K5 togeth
 | 2026-12-06 | `lanesim` and its pin-level tests (`lanesim/`), firmware (`src/fw/`), images from the compiler | `make ls-regress`, seeds 1 and 2: 5 of 5 on 2 tiles, every end as expected, 0 assertion errors. `make ls-sim LS_TILES=3`: `ls_smoke_test` passes on 3 tiles with `acc3`, `value` `e19949f2`, the same as `acc2` on 2 tiles. `make ls-mutants`: 4 of 4 planted bugs caught, by 5, 5, 2 and 5 tests. Question 1 is not yet answered at this level; the machine is checked only by its own pins |
 | 2026-12-06 | Stage 2: the judge. Reference agent with `REF_COPIES` fresh Verilator copies, plan model, cycle monitor, scoreboard K0 to K5, coverage, `lanesim_sva`, 10 tests and `ls_perf_test`; compiler gives flip-flops and mailboxes by name | Clean tree (`git clean -xfdq`). `make check JOBS=2`: 14 of 14 steps pass, 2,440 s; compiler 599 passed, 5 skipped. `make ls-regress`, seeds 1 and 2: `acc2` 9 of 9, `acc3` 4 of 4, `accbug2` 2 of 2, 0 mismatches, 0 assertion errors, closure 100.0% on `acc2` and `accbug2`. `ls_smoke_test` `value` `e19949f2` on `acc2` and `acc3`. `make mutants`: 9 of 9 wiring bugs caught on `lanesim` by every test run (7, or 2 for bit 7), the changed image by 2 of 2, `accbug2` 0 mismatches and code 4. `make perf`: 3,542.00 and 3,550.00 cluster clocks per simulated cycle, 53.99 and 61.99 inside a `RUN` of 100. No mismatch on the unchanged machine |
 | 2026-12-06 | Coverage as SystemVerilog covergroups (`cg_bug` only on `accbug2`, `cg_mailbox` only with mailboxes); the scoreboard counts the words taken for `ls_reset_test`, the coverage steers nothing | Clean tree (`git clean -xfdq`). `make ls-regress JOBS=2`, seeds 1 and 2: `acc2` 9 of 9, `acc3` 4 of 4, `accbug2` 2 of 2, 0 mismatches, 0 assertion errors, 0 `UVM_ERROR` in 30 logs, closure 100.0% on `acc2` and `accbug2`. Coverage per test unchanged on `acc2` and `acc3`; `ls_design_bug_test` 54.0% to 57.3% (seed 1) and 57.6% to 60.4% (seed 2), as the mean on `accbug2` is now over 8 groups. `make mutant-ls MUT_MASK=000000010`: 7 of 7 tests caught, every per-check count as before. `make lint` clean. `tools/check_repo.py` 0 problems. Not rerun: `acc3` and `accbug2` with a planted bug, `make perf` |
+| 2026-12-06 | Planted problems on 8 seeds | `make mutants SEED=1,2,3,4,5,6,7,8`: 616 runs with a planted problem, every one caught by its test (bits 0 to 4 at the levels below the machine 120, changed exchange entries 16, the 9 bits on the machine 464, the changed image 16); `ls_design_bug_test` 8 of 8 with 0 mismatches and the design's check |
 
 The hostlink's cluster monitor cleared its `READ`s in flight only on a clock edge with `rst_n`
 low. A pulse of half a cluster clock falls between two edges. It still resets the real cluster
