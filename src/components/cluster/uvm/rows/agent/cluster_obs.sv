@@ -2,10 +2,11 @@
 class cluster_obs extends uvm_object;
   `uvm_object_utils(cluster_obs)
   obs_kind_e      kind;
+  longint unsigned at;                // the clock edge, counted from time 0 (O_LOAD, O_RESET, O_TILE_*)
   load_sel_e      sel;                // O_LOAD
-  tile_t          tile;               // O_LOAD, O_ROW_WRITE, O_ROW_READ
-  logic [AW-1:0]  addr;               // O_LOAD
-  logic [LW-1:0]  word;               // O_LOAD
+  tile_t          tile;               // O_LOAD, O_ROW_WRITE, O_ROW_READ, O_TILE_*
+  logic [AW-1:0]  addr;               // O_LOAD, O_TILE_PROG; O_TILE_FF: the new first flip-flop row
+  logic [LW-1:0]  word;               // O_LOAD, O_TILE_PROG
   row_t           field;              // O_ROW_WRITE, O_ROW_READ
   row_val_t       value;              // O_ROW_WRITE, O_ROW_READ
   bit             answered;           // O_ROW_READ: row_rvalid came HOST_RD_LAT clocks after row_re

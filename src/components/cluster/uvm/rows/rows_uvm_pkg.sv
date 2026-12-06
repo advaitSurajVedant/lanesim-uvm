@@ -41,7 +41,7 @@ package rows_uvm_pkg;
   localparam int XCHG_DEPTH = 1024;
 
   typedef enum {C_LOAD, C_WRITE, C_READ, C_RUN, C_RESET} item_kind_e;
-  typedef enum {O_LOAD, O_ROW_WRITE, O_ROW_READ, O_RUN, O_RESET} obs_kind_e;
+  typedef enum {O_LOAD, O_ROW_WRITE, O_ROW_READ, O_RUN, O_RESET, O_TILE_PROG, O_TILE_FF} obs_kind_e;
   // Why the cluster raised error (src/components/cluster/README.md, Errors)
   typedef enum {E_TILE, E_LOAD_TILE, E_ROW_TILE, E_XCHG_TILE, E_LEN} error_cause_e;
   localparam int N_CAUSES = 5;
@@ -82,6 +82,7 @@ package rows_uvm_pkg;
   `include "uvm/rows/agent/cluster_monitor.sv"
   `include "uvm/rows/agent/cluster_agent.sv"
   `include "uvm/rows/agent/cluster_tile_responder.sv"
+  `include "uvm/rows/agent/cluster_tile_monitor.sv"
   `include "uvm/rows/agent/cluster_tile_agent.sv"
   `include "uvm/rows/env/rows_scoreboard.sv"
   `include "uvm/rows/env/rows_coverage.sv"

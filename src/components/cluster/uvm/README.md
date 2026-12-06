@@ -12,6 +12,7 @@ tile on the cluster's tile side. The cluster with real tiles is tested at the
 | What runs | Compared with | Why that is trusted |
 |---|---|---|
 | Random programs for every tile and a random exchange table, loaded, run and read back through the host side | A model: one instruction-set model per tile, the same one the [tile](../../tile/uvm/README.md) is checked against, plus the copy of every exchange entry | The tile model is already proven against the tile. The copy is one assignment per entry |
+| Every program word and first flip-flop row that reaches a tile's port, watched by the tile monitor | The load port: a `LOAD_PROG` for that tile in the same clock, with its address and word; a `LOAD_FF_BASE` for that tile with a new value, in the clock after it. Nothing else may reach a tile, and a first flip-flop row goes to 0 only in a reset | The rule is the [load timing](../README.md#loading) of the specification. It also checks words a run never uses, such as a word overwritten before the run. Counted as `tile loads` in the scoreboard's report and in its `by check, wrong of compared` line; a wrong one is a mismatch |
 
 The tile responder answers the tile side as [tile/README.md](../../tile/README.md) specifies a
 tile. It uses its own `isa_model` per tile, separate from the scoreboard's. A row read back by
@@ -26,7 +27,7 @@ the host side and every rule a tile puts on its inputs.
 
 | # | The cluster must | Test | Coverage | Checked by |
 |---|---|---|---|---|
-| C1 | Load a program word, a first flip-flop row, an exchange entry and the table length into the right place | Every test loads through the port. `rows_random_test`: every set first loads a program word of all ones and one of all zeros at address 0 of each tile, which its program overwrites; the odd sets take every tile's first flip-flop row at random, even, from 16 to 1,006, bits 2:0 stepping 0, 2, 4, 6 | `cg_load`: kind x tile, and a bad tile | Scoreboard: every row read back after the run |
+| C1 | Load a program word, a first flip-flop row, an exchange entry and the table length into the right place | Every test loads through the port. `rows_random_test`: every set first loads a program word of all ones and one of all zeros at address 0 of each tile, which its program overwrites; the odd sets take every tile's first flip-flop row at random, even, from 16 to 1,006, bits 2:0 stepping 0, 2, 4, 6 | `cg_load`: kind x tile, and a bad tile | Scoreboard: every row read back after the run; every word and first flip-flop row on the tile side against the load port (tile loads) |
 | C2 | Write and read a row of the named tile, `HOST_RD_LAT` = 5 clocks from `row_re` to `row_rvalid` | `rows_host_test`: every row of every tile, tiles taking turns clock by clock | `cg_row`: tile x write or read | Scoreboard, `a_read_latency`, `a_rvalid_has_a_cause` |
 | C3 | Start every tile on the same clock and wait for all of them | `rows_length_test`: each tile in turn ends last, then all equal | `cg_end`: which tile ends last; equal lengths | `a_tiles_start_together`, `a_wait_for_all_tiles`, `a_tile_start_idle` |
 | C4 | Copy every exchange entry, in order, after the run | `rows_xchg_test`: 0, 1, 300, 700 and 1,024 entries. `rows_random_test`: 0 to 200 | `cg_table`: 5 length bins. `cg_entry`: source x destination tile | Scoreboard |
@@ -63,9 +64,10 @@ all 9 tests, 3 tiles, seed 1. Only a cluster with the planted bug `5'b00100` cou
 | `cluster_driver` | `rows/agent/cluster_driver.sv` | Drives `cluster_if`. Reads are pipelined, one `row_re` per clock. A row write item with `then_run` pulses `start` in the clock after its last write |
 | `cluster_monitor` | `rows/agent/cluster_monitor.sv` | Passive. Reports every load, row write, row read, run (with its `busy` clocks) and reset |
 | `cluster_tile_responder` | `rows/agent/cluster_tile_responder.sv` | Plays `TILES` tiles on `cluster_tile_if`, below |
-| `cluster_tile_agent` | `rows/agent/cluster_tile_agent.sv` | Holds the responder. Built when `cluster_agent_cfg.tile_responder` = 1, the default |
+| `cluster_tile_monitor` | `rows/agent/cluster_tile_monitor.sv` | Passive, on `cluster_tile_if`. Reports every program word a tile takes and every change of a tile's first flip-flop row, with its clock |
+| `cluster_tile_agent` | `rows/agent/cluster_tile_agent.sv` | Holds the responder and the tile monitor. Built when `cluster_agent_cfg.tile_responder` = 1, the default |
 | `rows_model` | `rows/env/rows_model.sv` | One `isa_model` per tile (compiled in from the tile), the first flip-flop rows, the table, `error`, `cycles` |
-| `rows_scoreboard` | `rows/env/rows_scoreboard.sv` | Replays what the monitor saw on the model. Checks every row read, `error`, `cycles` and the run length |
+| `rows_scoreboard` | `rows/env/rows_scoreboard.sv` | Replays what the monitor saw on the model. Checks every row read, `error`, `cycles` and the run length; with the tile monitor, every load word and first flip-flop row that reaches a tile |
 | `rows_coverage` | `rows/env/rows_coverage.sv` | 9 covergroups, fed by the scoreboard |
 | `rows_set` | `rows/seq/rows_set.sv` | One random program per tile (from the tile's `isa_gen_pkg`) and a table that keeps both table rules |
 | 9 virtual sequences | `rows/seq/rows_*_vseq.sv` | One per test |
@@ -204,6 +206,13 @@ clock of `tile_done` is not affected.
 differ from earlier rows of the Status table.
 
 A changed exchange entry of a split design is shown at the top level (`make fault-demo`).
+
+No planted bug corrupts a load, so the tile-load check was tried once by hand (2026-12-06, not
+committed): the testbench flipped bit 40 of every all-ones program word on its way to the tile.
+`rows_random_test`, seed 1, failed with `tile loads 60/2612` wrong of compared, one `LOAD` error per
+fill word (`tile 0 address 0 7fffffffeffffffffff at clock 6; the load port gave tile 0 address 0
+7ffffffffffffffffff at clock 6`), and 0 rows, status or timing wrong: only this check sees it,
+since the run never uses the overwritten word.
 
 ## Measurements
 

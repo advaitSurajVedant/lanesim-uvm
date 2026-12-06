@@ -25,6 +25,10 @@ class rows_env extends uvm_env;
 
   function void connect_phase(uvm_phase phase);
     agent.mon.ap.connect(sb.fifo.analysis_export);
+    if (tiles != null) begin
+      tiles.mon.ap.connect(sb.tile_fifo.analysis_export);
+      sb.tile_side = 1'b1;
+    end
     sb.info_ap.connect(cov.analysis_export);
     vsqr.sqr = agent.sqr;
     vsqr.sb  = sb;
