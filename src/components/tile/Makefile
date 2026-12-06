@@ -49,15 +49,19 @@ TB_SRCS := uvm/tile_if.sv uvm/design/ref_lanes_if.sv uvm/sva/tile_sva.sv $(DESIG
 .PHONY: uvm-build sim regress perf
 uvm-build: $(UVM_BIN) ## build the design-level UVM testbench
 
-$(UVM_BIN): $(BUILD)/prog.hex $(RTL) $(SRCS) $(shell find uvm -name "*.sv")
+define design_build   # $(1) = output directory, $(2) = extra flags
 	@test -f $(UVM_HOME)/uvm_pkg.sv || \
 	  (echo "UVM sources not found at $(UVM_HOME); run tools/setup_tools.sh or set UVM_HOME"; false)
-	@mkdir -p $(BUILD)/uvm
-	@echo "verilator: building the UVM testbench for $(DESIGN), log in $(BUILD)/uvm/build.log"
-	@$(VERILATOR) $(UVM_FLAGS) +define+TESTS_PKG_NAME=$(TESTS_PKG_NAME) --top-module tb_top \
-	  -Mdir $(BUILD)/uvm $(UVM_HOME)/uvm_pkg.sv rtl/tile_pkg.sv $(BUILD)/design_map_pkg.sv \
+	@mkdir -p $(1)
+	@echo "verilator: building the UVM testbench for $(DESIGN), log in $(1)/build.log"
+	@$(VERILATOR) $(UVM_FLAGS) $(2) +define+TESTS_PKG_NAME=$(TESTS_PKG_NAME) --top-module tb_top \
+	  -Mdir $(1) $(UVM_HOME)/uvm_pkg.sv rtl/tile_pkg.sv $(BUILD)/design_map_pkg.sv \
 	  $(filter-out rtl/tile_pkg.sv,$(RTL)) $(SRCS) $(BUILD)/ref_lanes.sv $(TB_SRCS) \
-	  > $(BUILD)/uvm/build.log 2>&1 || (grep -m 20 '%Error' $(BUILD)/uvm/build.log; false)
+	  > $(1)/build.log 2>&1 || (grep -m 20 '%Error' $(1)/build.log; false)
+endef
+
+$(UVM_BIN): $(BUILD)/prog.hex $(RTL) $(SRCS) $(shell find uvm -name "*.sv")
+	$(call design_build,$(BUILD)/uvm,)
 
 sim: $(UVM_BIN) ## run one UVM test: make sim TEST=acc_random_test SEED=7
 	@$(PYTHON) ../../../tools/regress.py --bin $(UVM_BIN) --prog $(BUILD)/prog.hex \
@@ -141,6 +145,37 @@ fault-demo: $(UVM_BIN) ## flip one truth-table bit in the program and show the s
 	@$(PYTHON) uvm/flip_bit.py $(BUILD)/prog.hex $(BUILD)/prog_fault.hex
 	@$(PYTHON) ../../../tools/regress.py --expect-mismatch --bin $(UVM_BIN) --prog $(BUILD)/prog_fault.hex \
 	  --logs $(BUILD)/logs_fault acc_mixed_test
+
+# ---- Code coverage of the RTL: lines and toggles, both testbenches -----------------------------
+# Separate builds with Verilator's line and toggle coverage in build/cov/ (coverage slows the
+# simulation, so the normal builds stay without it). Every test of `make isa-regress` and of
+# `make regress` (DESIGN) runs once on SEED and writes one data file into build/cov/data/;
+# tools/coverage.py merges them and prints the table for the files of rtl/tile.f. The points never
+# hit are listed in build/cov/holes.txt. A failed build or test fails the target; holes do not.
+COV_FLAGS := --coverage-line --coverage-toggle
+COV_DIR   := build/cov
+COV_ISA   := $(COV_DIR)/isa/uvm/Vtb_isa_top
+COV_DES   := $(COV_DIR)/$(DESIGN)/uvm/Vtb_top
+# $(1) = tests: one data file per test, build/cov/data/<test>.dat
+cov_args   = $(foreach t,$(1),--test-args $(t)=+verilator+coverage+file+$(COV_DIR)/data/$(t).dat)
+
+.PHONY: coverage
+coverage: $(COV_ISA) $(COV_DES) ## line and toggle coverage of the RTL over every isa-regress and regress test (build/cov/)
+	@rm -rf $(COV_DIR)/data && mkdir -p $(COV_DIR)/data
+	@echo "instruction level, coverage build:"
+	@$(PYTHON) ../../../tools/regress.py --bin $(COV_ISA) --logs $(COV_DIR)/isa/logs --seed $(SEED) \
+	  $(call cov_args,$(ISA_TESTS)) $(ISA_TESTS)
+	@echo "design level ($(DESIGN)), coverage build:"
+	@$(PYTHON) ../../../tools/regress.py --bin $(COV_DES) --prog $(BUILD)/prog.hex --logs $(COV_DIR)/$(DESIGN)/logs \
+	  --seed $(SEED) $(call cov_args,$(TESTS)) $(TESTS)
+	@$(PYTHON) ../../../tools/coverage.py --flist rtl/tile.f --out $(COV_DIR) \
+	  --title "tile, isa-regress + regress ($(DESIGN)), SEED=$(SEED)" $(COV_DIR)/data/*.dat
+
+$(COV_ISA): $(ISA_SRCS) $(shell find uvm/isa -name "*.sv")
+	$(call isa_build,$(COV_DIR)/isa/uvm,$(COV_FLAGS))
+
+$(COV_DES): $(BUILD)/prog.hex $(RTL) $(SRCS) $(shell find uvm -name "*.sv")
+	$(call design_build,$(COV_DIR)/$(DESIGN)/uvm,$(COV_FLAGS))
 
 # ---- Static checks: no simulation --------------------------------------------------------------
 # Signals only tile_sva reads, and package constants only the testbench uses, are not reported.
