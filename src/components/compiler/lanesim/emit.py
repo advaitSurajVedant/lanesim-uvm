@@ -7,11 +7,12 @@
                        src/components/compiler/docgen.py
   design_map_pkg.sv    the map as SystemVerilog constants, for the UVM testbench
   ref_lanes.sv         LANES copies of the original RTL, for comparing against a normal simulator
+  image.hex            the image: the whole design as 32-bit words for the CPU in lanesim (image.py)
 """
 import json
 import os
 import re
-from . import isa
+from . import image, isa
 
 
 def _ident(name):
@@ -27,7 +28,9 @@ def _bits(ports):
     return out
 
 
-def write_all(prog, out_dir, srcs):
+def write_all(prog, out_dir, srcs, with_image=True):
+    """Every output file of a single-tile program. with_image=False: no image.hex (a tile's share
+    of a split design, whose image is the cluster's)."""
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, 'prog.hex'), 'w') as f:
         for w in prog.words:
@@ -64,6 +67,8 @@ def write_all(prog, out_dir, srcs):
 
     _write_map_pkg(prog, os.path.join(out_dir, 'design_map_pkg.sv'), srcs)
     _write_ref_lanes(prog, os.path.join(out_dir, 'ref_lanes.sv'))
+    if with_image:
+        image.write(image.from_program(prog), out_dir)
 
 
 def _sv_fields(fields):

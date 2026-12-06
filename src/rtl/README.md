@@ -1,6 +1,8 @@
-# system
+# system and lanesim
 
-**The components wired together: `system_cluster` (the cluster and its tiles) and `system` (the hostlink and `system_cluster`). A host on its own clock runs a compiled design on the tiles.**
+**The components wired together: `system_cluster` (the cluster and its tiles), `system` (the
+hostlink and `system_cluster`) and `lanesim` (the whole machine: a CPU runs the firmware, which
+streams a compiled design in and runs it on the tiles).**
 
 This is the top-level RTL, not a component. Each component is tested on its own in its folder; the components
 are tested together in the top-level `src/uvm/`.
@@ -9,12 +11,13 @@ are tested together in the top-level `src/uvm/`.
 |---|---|---|
 | `system_cluster` | The [cluster](../components/cluster/README.md) and `TILES` [tiles](../components/tile/README.md) | The cluster's host side |
 | `system` | The [hostlink](../components/hostlink/README.md) and `system_cluster` | The host's command and result ports, two clocks |
+| `lanesim` | The [cpu](../components/cpu/README.md), the hostlink's [register front-end](../components/hostlink/README.md#register-front-end-hostlink_regs) `hostlink_regs` and `system` | The image stream, the status pins, two clocks |
 
-**State: RTL and a UVM testbench at two levels: `system_cluster` driven directly on the
-cluster's ports, and `system` with a controller that runs the accumulator design through the
-hostlink, both compared with the design's own RTL. Placed and routed by an open tool as an
-estimate; not run on a board.** What is tested, and how, is in
-[uvm/README.md](../uvm/README.md).
+**State: `system_cluster` and `system`: RTL and a UVM testbench at two levels, `system_cluster`
+driven directly on the cluster's ports, and `system` with a controller that runs the accumulator
+design through the hostlink, both compared with the design's own RTL. Placed and routed by an
+open tool as an estimate; not run on a board. `lanesim`: RTL, lint clean, placed and routed as an estimate, simulated with the firmware in 5 pin-level tests. Question 1 is not yet answered at this level; the machine is checked only by its own pins.** What is tested,
+and how, is in [uvm/README.md](../uvm/README.md).
 
 ## Why
 
@@ -25,9 +28,70 @@ with a responder in place of its tiles, so the cluster wired to real tiles needs
 Driven directly, `system_cluster` spends 39 clocks per simulated cycle on host I/O for the
 accumulator split over 2 tiles. Through the hostlink it spends 22 ([Numbers](#numbers)).
 
+`system` still needs a host that sends 93-bit commands. `lanesim` puts the
+[cpu](../components/cpu/README.md) there, so the whole machine runs from one stream of words and
+reports on a few pins.
+
+## lanesim
+
+![lanesim: the image stream, the cpu, hostlink_regs, and system with the hostlink, the cluster and the tiles](../../docs/img/system_blocks.svg)
+
+The CPU runs the [firmware](../fw/README.md) from its RAM. The firmware takes the compiled design,
+the **image**, from the input stream word by word and passes each word on to the tiles through
+`hostlink_regs` and the hostlink. It keeps none of it but the map of input and output rows, so
+the CPU's 16 KB do not limit the size of the design. The image's format is the
+[compiler's](../components/compiler/README.md#the-image); what the firmware does with it is in
+[fw/README.md](../fw/README.md).
+
+| Port | Dir | Bits | Clock | Meaning |
+|---|---|---:|---|---|
+| `host_clk` | in | 1 | | The CPU's clock, also the hostlink's host side |
+| `cluster_clk` | in | 1 | | The cluster's clock |
+| `rst_n` | in | 1 | | Reset of everything, active low, asynchronous. See [Reset](#reset) |
+| `img_valid`, `img_ready`, `img_data` | in, out, in | 1, 1, 32 | host | The input stream: the image, then the plan. A word is taken on an edge where `img_valid` and `img_ready` are high. The cpu's [input stream](../components/cpu/README.md#input-stream) port, passed through |
+| `done`, `pass`, `fail` | out | 1 each | host | The firmware's report. See [fw/README.md](../fw/README.md#reports) |
+| `value` | out | 32 | host | The sum on `pass`, the code and detail on `fail` |
+| `fault` | out | 1 | host | The cpu's `fault`: a trap or an unmapped access |
+
+| Parameter | Default | Meaning |
+|---|---:|---|
+| `TILES` | 2 | Tiles in the cluster, 1 to 16 |
+| `PROG_DEPTH` | 1,024 | Instructions per tile |
+| `XCHG_DEPTH` | 1,024 | Entries in the exchange table |
+| `DEPTH` | 16 | Words in each hostlink FIFO |
+| `RAM_WORDS` | 4,096 | The CPU's RAM in 32-bit words (16 KB) |
+| `RAM_INIT` | `""` | The firmware: a `$readmemh` file for the CPU's RAM. `""` for synthesis |
+| `BUGS` | 0 | One bit per planted wiring bug (`system_pkg`), 9 bits. Bits 0 to 4 go down to `system`. Only testbenches change it |
+
+| Block | Module | Clock | Does |
+|---|---|---|---|
+| `u_host_rst` | `hostlink_reset` | host | Releases `rst_n` in step with `host_clk`, for the CPU and `hostlink_regs` |
+| `u_cpu` | `cpu` | host | Runs the firmware. Its external bus goes to `u_regs`; its input stream port is `img_*` |
+| `u_regs` | `hostlink_regs` | host | Turns the CPU's 32-bit loads and stores into the hostlink's 93-bit commands and 64-bit results |
+| `u_system` | `system` | host, cluster | The hostlink, the cluster and the tiles. Gets the raw `rst_n`; it has its own `hostlink_reset` copies |
+| `lanesim` | | | Wires only, and the planted bugs |
+
+**The CPU's bus.** Every address from `0x8000_0000` up is the CPU's external bus, and all of it
+goes to `hostlink_regs`, which decodes only `bus_addr[4:2]`. So its 8 registers repeat every
+32 bytes; the firmware uses `0x8000_0000` to `0x8000_0014`. `hostlink_regs` keeps `BUG` = 0 and
+the cpu its own `BUGS` = 0: `lanesim`'s planted bugs are in its wiring only.
+
+**No register on the bus.** The cpu passes its core's request to the bus without a register, and
+`hostlink_regs` answers combinationally from its FIFOs' flags. So a path runs from the core's
+registers through the cpu's decode and `hostlink_regs`' decode into the command FIFO, and from the
+FIFOs' flags back into the core. Both clocks of these paths are `host_clk`, so `make fmax` times
+them.
+
+**The input stream is not timed.** `img_ready` is combinational from the core's request, and
+`img_valid` and `img_data` go combinationally into the core (the cpu's
+[decision](../components/cpu/README.md#decisions)). A source should drive `img_valid` and `img_data`
+from registers and take `img_ready` into a register. `make fmax-lanesim` has no I/O pads, so it does
+not time paths through `img_*`.
+
+
 ## system: interface
 
-![The system: a host, the hostlink, the cluster](../../docs/img/system_blocks.svg)
+`lanesim`'s figure [above](#lanesim) shows `system` inside it.
 
 | Signal | Direction | Bits | Meaning |
 |---|---|---:|---|
@@ -101,7 +165,22 @@ the [tile port](../components/tile/README.md#interface) of the same name without
 
 ## Reset
 
-One input, `rst_n`, resets the hostlink and the cluster. The hostlink releases it on each side
+**lanesim.** One input, `rst_n`, resets everything. `u_host_rst` releases it in step with
+`host_clk` for the CPU and `hostlink_regs`; `system` gets the raw `rst_n` and releases it with its
+own copies, as below. So two copies of `hostlink_reset` run on `host_clk`: `u_host_rst` and the
+hostlink's host-side one. On hardware they can release one clock apart. This is harmless:
+`hostlink_regs` answers no transfer while its reset is low and in the first clock after it
+(`bus_ready`, `cmd_valid` and `rsp_ready` stay low), and the hostlink's `cmd_ready` and `rsp_valid`
+are low until its own host side is out of reset, so a transfer asked for then waits. And the
+firmware's first bus access comes after its start code and its first read of the stream, many
+clocks after the reset. The simulation releases both on the same edge, so this is reasoning, not a
+test result. `img_ready` is low while the CPU is in reset (the cpu's rule): no word is taken in
+reset.
+
+A reset restarts the firmware at address 0. The RAM is not reloaded. The stream must start again
+from the image's first word ([fw/README.md](../fw/README.md#reset)).
+
+**system.** One input, `rst_n`, resets the hostlink and the cluster. The hostlink releases it on each side
 through its own `hostlink_reset`. The cluster gets a third copy, released in step with
 `cluster_clk`, so the cluster never leaves reset between two clock edges (assertion
 `a_reset_on_edge`).
@@ -120,8 +199,9 @@ The testbench then runs 2 simulated cycles with the design's own reset input hig
 
 ## Planted wiring bugs
 
-`BUGS` is 5 bits (`BUG_*` in [`system_pkg.sv`](system_pkg.sv)). With `BUGS` = 0 every signal is
-a plain wire. Only testbenches change it.
+`BUGS` is 9 bits (`BUG_*` in [`system_pkg.sv`](system_pkg.sv)). With `BUGS` = 0 every signal is
+a plain wire. Only testbenches change it. `lanesim` passes its `BUGS` down to `system`, and
+`system` to `system_cluster`; each uses only its own bits.
 
 | Bit | In | Planted problem |
 |---:|---|---|
@@ -130,8 +210,30 @@ a plain wire. Only testbenches change it.
 | 2 | `system` | The hostlink's `done` taken from the cluster's `busy` |
 | 3 | `system_cluster` | The row read data of tiles 0 and 1 swapped on the way to the cluster (2 tiles or more) |
 | 4 | `system_cluster` | Every tile gets tile 0's first flip-flop row |
+| 5 | `lanesim` | The CPU's `bus_ready` tied high (`BUG_READY_HIGH`) |
+| 6 | `lanesim` | `bus_addr[4]` tied low on the way to `hostlink_regs` (`BUG_ADDR4_LOW`) |
+| 7 | `lanesim` | The CPU's `in_valid` tied high (`BUG_IMG_VALID_HIGH`) |
+| 8 | `lanesim` | The `pass` and `fail` pins swapped (`BUG_PASS_FAIL`) |
 
 ## Numbers
+
+**lanesim**, 2 tiles, no planted bug, 2026-12-06. The clock speeds are estimates: placed and
+routed, no timing constraints between the clocks.
+
+| | Value | From |
+|---|---:|---|
+| Clock speed, `cluster_clk` | 160.4 to 162.9 MHz | `make fmax-lanesim`, seeds 1 and 2 |
+| Clock speed, `host_clk` | 87.8 to 92.5 MHz | `make fmax-lanesim`, seeds 1 and 2 |
+| Slowest path, `host_clk`, seed 1 | 11.39 ns (3.08 ns logic, 8.31 ns routing): the core's `mem_valid`, the cpu's address decode (`cpu_map`), `hostlink_regs`' ready from its result FIFO, the core's `mem_xfer`, its state, into `mem_wordsize`. It goes through the bus: 5.2 ns of it before the core's `mem_xfer` | `make fmax-lanesim` (nextpnr report) |
+| Cells, Lattice ECP5 | 8,243 LUT4, 5,411 flip-flops, 36 block RAMs (DP16KD), 88 LUT RAMs (DPR16X4) | `make fmax-lanesim` (Yosys `synth_ecp5`) |
+| Cells, AMD 7-series | 4,570 LUTs, 4,438 flip-flops, 50 LUT RAMs, 13 RAMB36, 10 RAMB18, 85 SRLs | `make synth` (Yosys `synth_xilinx`) |
+| Longest path between registers | 38 gates, into the core's `mem_wordsize`; the cpu's RAM and the tiles' RAMs as stubs | `make depth-lanesim` |
+| Simulation, `ls_smoke_test` (224-word image of `acc2`, 8 steps of 1 cycle) | 52,432 host clocks from reset to `done` | `make ls-sim`, seed 1 |
+
+`host_clk` is 2.2 to 2.4 times slower in `lanesim` than in `system` (197 to 221 MHz): the cpu, not the
+hostlink, sets it. The slowest path is the PicoRV32 core's own (vendored, unchanged) memory
+handshake, with the bus ready of `hostlink_regs` in it.
+
 
 Measured on 2026-12-05, the clock speeds, slowest paths and cell counts on 2026-12-06. No planted bug. `make` commands run in the main directory. The design
 is the tile's accumulator, `acc_checked`, split over 2 tiles (`acc2`) and 3 tiles (`acc3`) by the
@@ -193,19 +295,21 @@ From the main directory of the repository:
 
 ```bash
 tools/setup_tools.sh      # once: Yosys, Verilator, UVM into ~/tools
-make lint                 # Verilator lint of system and system_cluster, 1, 2, 3 and 16 tiles, each planted bug
+make lint                 # Verilator lint of lanesim, system and system_cluster, 1, 2, 3 and 16 tiles, each planted bug
 make regress              # UVM: tiles + cluster (row level, design level), then through the hostlink
 make mutants              # 5 planted wiring bugs and a changed exchange entry: every one must be caught
 make perf                 # clocks per simulated cycle, driven directly and through the hostlink
-make fmax                 # clock speed of system and of system_cluster, 2 tiles, Lattice ECP5-85
-make depth                # gates on the longest path into every register of system_cluster, 2 tiles
+make fmax                 # clock speed of system, system_cluster and lanesim, 2 tiles, Lattice ECP5-85
+make synth                # LUTs, flip-flops and RAMs of lanesim, 2 tiles, AMD 7 series
+make depth                # gates on the longest path into every register of system_cluster, then of lanesim, 2 tiles
 make help                 # every target
 ```
 
 ## Limits
 
-- **No real soft CPU.** The controller in the testbench stands in for one. It sends commands
-  as a CPU would and checks every result. No CPU runs code here.
+- **`system`'s tests have no CPU.** At the `system` level a controller in the testbench stands
+  in for one. In `lanesim` the cpu runs the firmware, but its tests judge by the pins only:
+  question 1 ([README](../../README.md#two-questions)) is not yet answered at the `lanesim` level.
 - **No timing constraints between the clocks.** The synchronizers' paths are not constrained,
   so `make fmax` does not check them. Each clock's speed is for paths inside that clock.
 - **Clock speed is an estimate.** Placed and routed by an open tool, not run on a board.
@@ -223,6 +327,9 @@ make help                 # every target
 | `ROW_LAT` | From `cluster_pkg::HOST_RD_LAT` | One number in one place |
 | What decides pass or fail | The design's own RTL, 64 lanes, as on the tile and the cluster; plus a prediction of every link result | The system is right when the design runs right. The link checks catch what the design rows do not show, such as `cycles` |
 | The controller | A UVM driver that runs the hostlink's command sequences | The design-level sequences of the tile run unchanged. See [uvm/README.md](../uvm/README.md) |
+| `lanesim`'s logic | Wires only, plus `u_host_rst` for the CPU and `hostlink_regs` | As for `system`. The CPU's reset must leave reset on a `host_clk` edge, as the cpu requires |
+| The CPU's bus | All of `0x8000_0000` and up to `hostlink_regs`, no register | The firmware needs nothing else on the bus. A register would cost a clock per access; whether the path limits `host_clk` is measured in [Numbers](#numbers) |
+| The image | Streamed through the CPU's input port, never stored | The CPU's RAM does not limit the size of the design |
 | Planted bugs | Wiring only: a tile number, a load kind, `done` between the hostlink and the cluster; a row's read data and a first flip-flop row between the cluster and the tiles | The components' own bugs are planted in their own testbenches. Here only the connections are new |
 
 ## Stages
@@ -234,3 +341,11 @@ make help                 # every target
 - [x] 4. Tests and assertions
 - [x] 5. Coverage closure, planted bugs caught
 - [x] 6. Measurements written into this page
+
+`lanesim`:
+
+- [x] 0. Specification
+- [x] 1. RTL, lint, synthesis, clock speed
+- [x] 2. Firmware
+- [x] 3. Pin-level tests, planted wiring bugs
+- [ ] 4. The UVM judge (stage 2): Verilator beside the machine, row by row

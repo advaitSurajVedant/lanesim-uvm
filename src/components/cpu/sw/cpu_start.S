@@ -1,4 +1,5 @@
-# cpu_start.S: the start of every test program of the cpu.
+# cpu_start.S: the start of every program of the cpu (the test programs in uvm/prog/, the firmware in
+# src/fw/).
 #
 # The core starts at address 0 with the stack pointer at the top of the RAM (the cpu sets
 # STACKADDR). This clears .bss, calls main and reports its result on the status register:

@@ -1,0 +1,196 @@
+"""C25 to C28: the image, the compiled design as one stream of words for the CPU in lanesim
+(tests/README.md).
+
+parse() below reads an image by the table in ../README.md ("The image"), written apart from
+lanesim/image.py. Each image is compared section by section with the files the compiler writes
+beside it (prog.hex, xchg.hex, map.json): those are what the other testbenches load.
+"""
+import json
+import pathlib
+import random
+import re
+import subprocess
+import sys
+
+import pytest
+
+from lanesim import compile as comp, image, isa, netlist, split
+from lanesim.netlist import CompileError
+from netgen import TT_AND2, TT_XOR2, make, random_netlist
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+README = ROOT / 'compiler' / 'README.md'
+DESIGNS = ROOT / 'tile' / 'uvm' / 'designs'
+A, B, Y, Y2, Q, Q2, F = 10, 11, 12, 13, 20, 21, 22
+
+
+def parse(words):
+    """The sections of an image, by the README's table. Row words become (flag, tile, addr, nb)."""
+    it = iter(words)
+    nxt = lambda: next(it)
+    def row(w):
+        assert w & 0x7FFF8000 == 0, f'{w:08x}: bits 30:15 must be 0'
+        return (w >> 31, (w >> 11) & 0xF, w & 0x3FF, (w >> 10) & 1)
+    s = {'mark': nxt(), 'tiles': nxt(), 'progs': [], 'ff_base': []}
+    for _ in range(s['tiles']):
+        n = nxt()
+        s['progs'].append([nxt() | (nxt() << 32) | (nxt() << 64) for _ in range(n)])
+        s['ff_base'].append(nxt())
+    s['xchg'] = [nxt() for _ in range(nxt())]
+    s['init'] = [row(nxt()) for _ in range(nxt())]
+    s['inputs'] = [row(nxt()) for _ in range(nxt())]
+    s['outputs'] = [row(nxt()) for _ in range(nxt())]
+    s['sum'] = nxt()
+    assert next(it, None) is None, 'words after the sum'
+    return s
+
+
+def rotl_sum(words):
+    """The firmware's sum, written out as a rotation: s = rotl(s, 5) + w."""
+    s = 0
+    for w in words:
+        s = ((((s << 5) | (s >> 27)) & 0xFFFFFFFF) + w) & 0xFFFFFFFF
+    return s
+
+
+def assert_image_matches_files(words, out):
+    """The image's sections equal the split's files in out/: prog.hex, xchg.hex and map.json."""
+    s = parse(words)
+    meta = json.loads((out / 'map.json').read_text())
+    assert s['mark'] == 0x4C534D31
+    assert s['tiles'] == meta['tiles'] == len(meta['tile'])
+    for k, t in enumerate(meta['tile']):
+        hexw = [int(x, 16) for x in (out / t['dir'] / 'prog.hex').read_text().split()]
+        assert s['progs'][k] == hexw and len(hexw) == t['instructions']
+        assert s['ff_base'][k] == t['ff_base']
+    assert s['xchg'] == [int(x, 16) for x in (out / 'xchg.hex').read_text().split()]
+    assert s['init'] == [(v, t, a, nb) for t, a, nb, v in meta['init']]
+    want_in = [(int(k == 0), t, a, nb) for port in meta['inputs'] for where in port['bits']
+               for k, (t, a, nb) in enumerate(where)]
+    assert s['inputs'] == want_in
+    want_out = [(int(p['name'].startswith('fail')), t, a, nb) for p in meta['outputs']
+                for t, a, nb in p['fields']]
+    assert s['outputs'] == want_out
+    assert s['sum'] == rotl_sum(words[:-1])
+
+
+def checked_pair():
+    """q <= q2 ^ a, q2 <= q & b on two tiles; fail = q & q2 is a check output."""
+    return make(inputs=[('a', [A]), ('b', [B])],
+                luts=[(TT_XOR2, [Q2, A], Y), (TT_AND2, [Q, B], Y2), (TT_AND2, [Q, Q2], F)],
+                flops=[(Y, Q, 0), (Y2, Q2, 1)],
+                outputs=[('q', [Q]), ('fail', [F])])
+
+
+# ---- C25: the image equals the split, section by section ----------------------------------------
+def test_the_image_of_a_split_equals_its_files_section_by_section(tmp_path):
+    nl = checked_pair()
+    cp = split.split(nl, 2, instr=3)
+    split.write_all(cp, str(tmp_path), ['hand-made'])
+    words = image.read(tmp_path / 'image.hex')
+    assert words == image.from_split(cp)
+    assert_image_matches_files(words, tmp_path)
+    s = parse(words)
+    assert s['tiles'] == 2 and len(s['xchg']) == len(cp.entries) > 0
+    assert [o[0] for o in s['outputs']] == [0, 1]                    # q, then the check fail
+
+
+@pytest.mark.parametrize('seed', range(30))
+def test_random_splits_give_images_equal_to_their_files(seed, tmp_path):
+    rng = random.Random(seed)
+    nl = random_netlist(rng, seed)
+    try:
+        cp = split.split(nl, 16, rows=rng.choice([64, 80, 96]), instr=rng.choice([32, 48, 64]))
+    except CompileError:
+        pytest.skip('one cone does not fit a tile')
+    split.write_all(cp, str(tmp_path), ['random'])
+    assert_image_matches_files(image.read(tmp_path / 'image.hex'), tmp_path)
+
+
+def test_rows_of_one_input_bit_are_together_and_the_first_is_marked():
+    # q <= a ^ b on tile 0, q2 <= a & b on tile 1: both tiles read a and b
+    nl = make(inputs=[('a', [A]), ('b', [B])],
+              luts=[(TT_XOR2, [A, B], Y), (TT_AND2, [A, B], Y2)],
+              flops=[(Y, Q, 0), (Y2, Q2, 0)], outputs=[('q', [Q]), ('q2', [Q2])])
+    cp = split.split(nl, 2, instr=2)
+    rows = parse(image.from_split(cp))['inputs']
+    assert [r[0] for r in rows] == [1, 0, 1, 0]                      # a on 2 tiles, then b
+    assert sorted(r[1] for r in rows[:2]) == [0, 1] and sorted(r[1] for r in rows[2:]) == [0, 1]
+
+
+def test_a_single_tile_program_gets_an_image_with_one_tile_and_no_table():
+    prog = comp.compile_netlist(checked_pair())
+    s = parse(image.from_program(prog))
+    assert s['tiles'] == 1 and s['progs'] == [prog.words] and s['ff_base'] == [prog.ff_base]
+    assert s['xchg'] == []
+    assert s['init'] == [(v, 0, a, nb) for (a, nb), v in prog.init]
+    assert all(r[0] == 1 and r[1] == 0 for r in s['inputs'])         # one row per input bit
+    assert [r[0] for r in s['outputs']] == [0, 1]
+
+
+# ---- C26: the sum ------------------------------------------------------------------------------
+def test_the_sum_is_a_rotation_by_5_and_an_add():
+    for seed in range(20):
+        rng = random.Random(seed)
+        words = [rng.getrandbits(32) for _ in range(rng.randint(0, 300))]
+        assert image.checksum(words) == rotl_sum(words)
+    assert image.checksum([]) == 0 and image.checksum([7]) == 7
+    assert image.checksum([1, 0]) == 32 and image.checksum([1 << 31, 0]) == 16
+
+
+def test_changing_any_one_word_changes_the_sum():
+    words = image.from_split(split.split(checked_pair(), 2, instr=3))
+    body = words[:-1]
+    rng = random.Random(1)
+    for k in range(len(body)):
+        bad = list(body)
+        bad[k] ^= 1 << rng.randrange(32)
+        assert image.checksum(bad) != words[-1], f'word {k}'
+
+
+def test_the_order_of_words_matters_to_the_sum():
+    assert image.checksum([1, 2]) != image.checksum([2, 1])
+
+
+# ---- C27: the README's table matches the code ----------------------------------------------------
+def test_the_format_table_in_the_readme_matches_the_code():
+    text = README.read_text()
+    sec = text[text.index('### The image'):]
+    sec = sec[:sec.index('\n## ')]
+    rows = re.findall(r'^\| (\d) \| ([^|]+) \| ([^|]+) \|$', sec, re.M)
+    assert [(int(o), w.strip()) for o, w, _ in rows] == image.LAYOUT
+    assert f'`0x{image.MARK:08X}`' in rows[0][2]
+    for k, flag in ((4, 'value'), (5, 'first'), (6, 'check')):
+        assert f'{{{flag}, 16\'b0, tile[3:0], field[10:0]}}' in rows[k][2]
+    assert 'bits 31:0, 63:32, 74:64' in rows[2][2]
+    # the row word: flag in bit 31, the tile above the 11-bit field
+    assert image.row_word(1, 0xF, (0x3FF, 1)) == 0x80007FFF
+    assert image.FLAG_SHIFT == 31 and image.TILE_SHIFT == isa.RW == 11
+
+
+# ---- C28: from the command line, on the accumulator --------------------------------------------
+@pytest.mark.parametrize('tiles,instr', [(1, 1024), (2, 20), (3, 16)])
+def test_command_line_writes_the_image_of_the_accumulator(tiles, instr, tmp_path):
+    try:
+        netlist.find_yosys()
+    except CompileError:
+        pytest.skip('Yosys is not installed')
+    r = subprocess.run([sys.executable, str(ROOT / 'compiler' / 'lsc.py'), '--top', 'acc_checked',
+                        '--out', str(tmp_path), '--tiles', str(tiles), '--tile-instr', str(instr),
+                        str(DESIGNS / 'acc' / 'acc.v'), str(DESIGNS / 'acc' / 'acc_checked.v')],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    words = image.read(tmp_path / 'image.hex')
+    assert all(len(x) == image.WORD_HEX_DIGITS for x in (tmp_path / 'image.hex').read_text().split())
+    s = parse(words)
+    assert s['tiles'] == tiles
+    assert [o[0] for o in s['outputs']] == [0] * 5 + [1] * 3          # sum, carry, fail[2:0]
+    assert sum(r[0] for r in s['inputs']) == 6                         # rst, en, in[3:0]
+    if tiles > 1:
+        assert_image_matches_files(words, tmp_path)
+    else:
+        meta = json.loads((tmp_path / 'map.json').read_text())
+        assert s['progs'][0] == [int(x, 16) for x in (tmp_path / 'prog.hex').read_text().split()]
+        assert s['ff_base'] == [meta['ff_base']]
+        assert s['init'] == [(v, 0, a, nb) for a, nb, v in meta['init']]
+        assert s['sum'] == rotl_sum(words[:-1])

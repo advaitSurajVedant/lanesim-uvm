@@ -1,60 +1,83 @@
-# The system: a host on its clock, the hostlink across the two clocks, the cluster on its clock.
-# Drawn by tools/draw.py.
-grid = [186, 100]
+# lanesim: the image stream into the CPU, the CPU's bus to the hostlink's registers, the hostlink
+# across the two clocks, the cluster and its tiles (system). Drawn by tools/draw.py.
+grid = [170, 100]
 pad  = [16, 16]
 
 [[group]]
 at    = [0, 0]
-size  = [1.85, 2.75]
+size  = [4.1, 2.75]
 label = "host clock"
 kind  = "software"
 
 [[group]]
-at    = [1.85, 0]
+at    = [4.1, 0]
 size  = [3.6, 2.75]
 label = "cluster clock"
 kind  = "external"
 
 [[block]]
-id    = "host"
+id    = "src"
 at    = [0.1, 0.9]
 size  = [0.9, 1]
 kind  = "external"
-title = "host"
-text  = ["or controller"]
+title = "source"
+text  = ["image, plan"]
+
+[[block]]
+id    = "cpu"
+at    = [1.25, 0.9]
+size  = [1, 1]
+kind  = "logic"
+title = "cpu"
+text  = ["firmware", "in its RAM"]
+
+[[block]]
+id    = "regs"
+at    = [2.5, 0.9]
+size  = [0.95, 1]
+kind  = "logic"
+title = "hostlink_regs"
+text  = ["CMD0-2,", "RSP0-1"]
+
+[[block]]
+id    = "hrst"
+at    = [1.3, 2.0]
+size  = [0.9, 0.6]
+kind  = "control"
+title = "hostlink_reset"
 
 [[block]]
 id    = "link"
-at    = [1.35, 0.9]
+at    = [3.6, 0.9]
 size  = [1, 1]
 kind  = "logic"
 title = "hostlink"
 text  = ["FIFOs across", "the clocks"]
 
-[[block]]
-id    = "rst"
-at    = [1.95, 2.0]
-size  = [0.9, 0.6]
-kind  = "control"
-title = "hostlink_reset"
+[[group]]
+id    = "system"
+at    = [3.5, 0.25]
+size  = [4.15, 2.45]
+label = "system"
+kind  = "logic"
 
 [[group]]
 id    = "cluster"
-at    = [2.95, 0.3]
-size  = [2.4, 2.35]
+at    = [5.2, 0.55]
+size  = [2.4, 2.1]
 label = "cluster"
 kind  = "logic"
 
 [[block]]
 id    = "t0"
-at    = [3.05, 0.6]
+at    = [5.3, 0.8]
 size  = [1, 0.8]
 kind  = "logic"
 title = "tile 0"
 
 [[block]]
 id    = "t1"
-at    = [4.25, 0.6]
+at    = [6.5, 0.8]
 size  = [1, 0.8]
 kind  = "logic"
 title = "tile 1"
@@ -62,28 +85,39 @@ text  = ["... TILES"]
 
 [[block]]
 id    = "xchg"
-at    = [3.05, 1.65]
+at    = [5.3, 1.75]
 size  = [2.2, 0.8]
 kind  = "control"
 title = "exchange"
 text  = ["copies rows between tiles"]
 
 [[arrow]]
-from  = "host"
+from  = "src"
+to    = "cpu"
+kind  = "data"
+label = "img_*"
+
+[[arrow]]
+from  = "cpu"
+to    = "regs"
+kind  = "host"
+both  = true
+label = "bus"
+
+[[arrow]]
+from  = "regs"
 to    = "link"
 kind  = "host"
 both  = true
-label = ["commands,", "results"]
 
 [[arrow]]
 from  = "link"
-to    = "cluster.w@0.35"
+to    = "cluster.w@0.25"
 kind  = "host"
 both  = true
-label = ["load, rows, start;", "busy, done"]
 
 [[arrow]]
-from  = "rst"
-to    = "cluster.w@0.85"
+from  = "hrst"
+to    = "cpu"
 kind  = "control"
 label = "rst_n"

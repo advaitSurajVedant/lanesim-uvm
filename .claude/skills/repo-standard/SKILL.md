@@ -24,8 +24,9 @@ Read this page, then only the one task file for the work at hand. Each is a shor
    "Open decisions" in the component's README.
 9. **A component's `uvm/` tests only that component's RTL;** its neighbours are models or responders in
    the testbench. Tests of components together live in `src/uvm/`, on `src/rtl/`.
-10. **The top level is not a component:** `src/rtl/` (`system.sv`, `system.f`, spec
-   `src/rtl/README.md`), `src/uvm/` (test plan `src/uvm/README.md`), and in the root the `Makefile`
+10. **The top level is not a component:** `src/rtl/` (`lanesim.sv`, `system.sv`, their `.f` lists, spec
+   `src/rtl/README.md`), `src/fw/` (the firmware of `lanesim`, spec `src/fw/README.md`; it builds on
+   the cpu's `sw/`), `src/uvm/` (test plan `src/uvm/README.md`), and in the root the `Makefile`
    and `docs/img/system*`. `src/README.md` lists what is in `src/`. The root holds only
    `README.md`, `Makefile`, `docs/`, `tools/`, `src/`.
 11. **Static checks first:** `make lint`, `tools/check_repo.py`, `py_compile`,

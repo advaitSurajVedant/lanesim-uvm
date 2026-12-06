@@ -24,7 +24,7 @@ import os
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 
-from . import compile as comp, emit, isa
+from . import compile as comp, emit, image, isa
 from .model import NetlistModel, TileModel
 from .netlist import CompileError, Netlist, Port
 
@@ -394,11 +394,11 @@ def check(nl, cp, cycles=200, lanes=64, seed=1):
 # ---- Output files ------------------------------------------------------------------------------
 def write_all(cp, out_dir, srcs):
     """tile<k>/ with each tile's files (emit.write_all), then xchg.hex, map.json,
-    cluster_map_pkg.sv and ref_lanes.sv for the whole cluster."""
+    cluster_map_pkg.sv, ref_lanes.sv and image.hex for the whole cluster."""
     os.makedirs(out_dir, exist_ok=True)
     for p in cp.parts:
         d = os.path.join(out_dir, f'tile{p.index}')
-        emit.write_all(p.prog, d, srcs)
+        emit.write_all(p.prog, d, srcs, with_image=False)
         os.remove(os.path.join(d, 'ref_lanes.sv'))    # a tile's share is not a module of its own
     with open(os.path.join(out_dir, 'xchg.hex'), 'w') as f:
         for e in cp.entries:
@@ -423,6 +423,7 @@ def write_all(cp, out_dir, srcs):
                            inputs=[(n, bits) for n, bits in cp.inputs],
                            outputs=[(n, fs) for n, fs in cp.outputs])
     emit._write_ref_lanes(view, os.path.join(out_dir, 'ref_lanes.sv'))
+    image.write(image.from_split(cp), out_dir)
 
 
 def _mailbox_name(part, k):

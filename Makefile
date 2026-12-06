@@ -1,15 +1,18 @@
 # The top level's build: src/rtl/system_cluster.sv (the cluster and its tiles), src/rtl/system.sv (the
-# hostlink and system_cluster) and the tests of the components together in src/uvm/. Each component's own build
-# is in its folder. Run `make help` for the targets.
+# hostlink and system_cluster), src/rtl/lanesim.sv (the cpu, hostlink_regs and system), the firmware in
+# src/fw/ and the tests of the components together in src/uvm/. Each component's own build is in its
+# folder. Run `make help` for the targets.
 #
-# Three sets of UVM tests, each with its own target, all in `make regress`:
+# Four sets of UVM tests, each with its own target, all in `make regress`:
 #   rows-regress    tiles + cluster, row level: the cluster's row-level environment
 #                   (src/components/cluster/uvm/rows/) on system_cluster with TILES real tiles (default 3)
 #   design-regress  tiles + cluster, design level (src/uvm/system_cluster/design/): the tile's
 #                   accumulator split over SPLIT tiles (2 and 3), driven on the cluster's ports
 #   sys-regress     through the hostlink (src/uvm/system/): the same split design, run by a
 #                   controller through the hostlink on system
-# One build per set and split, under build/rows<TILES>/ and build/acc<SPLIT>/.
+#   ls-regress      the machine, pin level (src/uvm/lanesim/): lanesim with the firmware, fed
+#                   images of the accumulator; judged by the firmware's report on the pins
+# One build per set and split, under build/rows<TILES>/, build/acc<SPLIT>/ and build/lanesim<LS_TILES>/.
 
 SEED      ?= 1
 TILES     ?= 3
@@ -30,6 +33,10 @@ endif
 # src/rtl/system_cluster.f (the cluster and the tiles) are the lists; the tools read them too.
 RTL    := $(addprefix src/rtl/,$(shell cat src/rtl/system.f))
 SC_RTL := $(addprefix src/rtl/,$(shell cat src/rtl/system_cluster.f))
+# src/rtl/lanesim.f: the cpu (its vendored core first), system and hostlink_regs. The cpu's lint
+# configuration switches the vendored core's warnings off for that file only.
+LS_RTL := $(addprefix src/rtl/,$(shell cat src/rtl/lanesim.f))
+CPU_VLT := src/components/cpu/rtl/cpu_vendor.vlt
 
 .PHONY: help
 help: ## list the targets
@@ -51,6 +58,32 @@ split: $(DBUILD)/xchg.hex ## split the accumulator over SPLIT tiles (2 or 3) int
 $(DBUILD)/xchg.hex: $(ACC_SRCS) $(COMPILER)
 	$(PYTHON) src/components/compiler/lsc.py --top acc_checked --out $(DBUILD) --tiles $(SPLIT) \
 	  --tile-instr $(SPLIT_INSTR_$(SPLIT)) $(ACC_SRCS)
+
+# ---- The firmware: src/fw/, for the cpu in lanesim ----------------------------------------------------
+# One firmware for every design: the design arrives in the input stream. Built with the cpu's sw/
+# (start code, linker script, cpu.h) into one 32-bit word per line, the whole 16 KB RAM from address
+# 0. No libgcc: a multiply or divide in the code fails the link. The linker script fails a program
+# that leaves less than 512 bytes for the stack.
+RV_PREFIX ?= riscv64-unknown-elf-
+CPU_SW    := src/components/cpu/sw
+FW_SRCS   := src/fw/main.c src/fw/lanesim.c
+FW_DEPS   := $(FW_SRCS) src/fw/lanesim.h $(CPU_SW)/cpu_start.S $(CPU_SW)/cpu_link.ld $(CPU_SW)/cpu.h
+FW_FLAGS  := -march=rv32i -mabi=ilp32 -O2 -ffreestanding -nostdlib -nostartfiles -mno-relax -Wall -Wextra \
+  -Wl,--no-warn-rwx-segments -T $(CPU_SW)/cpu_link.ld -I$(CPU_SW)
+FW_HEX    := build/fw/lanesim_fw.hex
+
+.PHONY: fw
+fw: $(FW_HEX) ## build the firmware into build/fw/lanesim_fw.hex and print its sizes (needs riscv64-unknown-elf-gcc)
+
+$(FW_HEX): $(FW_DEPS)
+	@command -v $(RV_PREFIX)gcc >/dev/null || \
+	  (echo "$(RV_PREFIX)gcc not found: see tools/setup_tools.sh for how to install it"; false)
+	@mkdir -p build/fw
+	$(RV_PREFIX)gcc $(FW_FLAGS) -o build/fw/lanesim_fw.elf $(CPU_SW)/cpu_start.S $(FW_SRCS)
+	$(RV_PREFIX)objcopy -O binary --pad-to=0x4000 --gap-fill=0 build/fw/lanesim_fw.elf build/fw/lanesim_fw.bin
+	od -An -tx4 -v -w4 build/fw/lanesim_fw.bin > $@
+	$(RV_PREFIX)objdump -d build/fw/lanesim_fw.elf > build/fw/lanesim_fw.dis
+	@$(RV_PREFIX)size build/fw/lanesim_fw.elf | tee build/fw/size.txt
 
 # ---- UVM, common to every set -------------------------------------------------------------------
 VLT_QUIET := -Wno-fatal -Wno-lint -Wno-style
@@ -190,10 +223,80 @@ regress-one: $(UVM_BIN)
 	@$(PYTHON) tools/regress.py --bin $(UVM_BIN) --prog $(DBUILD) --logs $(DBUILD)/logs \
 	  --seed $(SEED) $(TESTS)
 
-regress: ## all three sets in order: rows-regress, design-regress, sys-regress
+regress: ## all four sets in order: rows-regress, design-regress, sys-regress, ls-regress
 	@$(MAKE) --no-print-directory rows-regress
 	@$(MAKE) --no-print-directory design-regress
 	@$(MAKE) --no-print-directory sys-regress
+	@$(MAKE) --no-print-directory ls-regress
+
+# ---- The machine, pin level: src/uvm/lanesim/ on lanesim with the firmware ----------------------
+# Images, not designs: acc_checked over 2 and 3 tiles (the splits above, which write image.hex) and
+# acc_checked around acc_bug over 2 tiles. One build per LS_TILES, under build/lanesim<LS_TILES>/.
+LS_TILES   ?= 2
+LS_DIR     := build/lanesim$(LS_TILES)
+LS_BIN     := $(LS_DIR)/uvm/Vtb_lanesim_top
+ACCBUG_DIR := src/components/tile/uvm/designs/acc_bug
+LS_SVA     := src/components/cpu/uvm/sva/cpu_sva.sv src/components/hostlink/uvm/sva/hostlink_regs_sva.sv \
+  src/components/hostlink/uvm/sva/hostlink_sva.sv src/uvm/sva/system_sva.sv $(SC_SVA)
+LS_SRCS    := $(CPU_VLT) $(LS_RTL) $(LS_SVA) src/components/cpu/uvm/cpu_if.sv src/components/hostlink/uvm/hostlink_if.sv \
+  src/uvm/lanesim/lanesim_if.sv src/components/cpu/uvm/cpu/cpu_uvm_pkg.sv \
+  src/components/hostlink/uvm/hostlink/hostlink_uvm_pkg.sv src/uvm/lanesim/lanesim_uvm_pkg.sv \
+  src/uvm/lanesim/lanesim_tests_pkg.sv src/uvm/lanesim/tb_lanesim_top.sv
+LS_DEPS    := $(LS_SRCS) $(shell find src/uvm/lanesim src/components/cpu/uvm/cpu src/components/hostlink/uvm/hostlink -name "*.sv")
+LS_IMAGES  := build/acc2/image.hex build/acc3/image.hex build/accbug2/image.hex
+LS_TESTS   := ls_smoke_test ls_run_test ls_again_test ls_image_test ls_design_bug_test
+LS_TEST    ?= ls_smoke_test
+
+define ls_build   # $(1) = output directory, $(2) = extra defines
+	$(need_uvm)
+	@mkdir -p $(1)
+	@echo "verilator: building the pin-level UVM testbench on lanesim ($(LS_TILES) tiles), log in $(1)/build.log"
+	@$(VERILATOR) $(UVM_FLAGS) +incdir+src/components/cpu +define+LANESIM_TILES=$(LS_TILES) $(2) \
+	  --top-module tb_lanesim_top -Mdir $(1) $(UVM_HOME)/uvm_pkg.sv $(LS_SRCS) > $(1)/build.log 2>&1 \
+	  || (grep -m 20 -A3 '%Error' $(1)/build.log; false)
+endef
+
+.PHONY: ls-images ls-build ls-sim ls-regress ls-mutants mutant-ls
+ls-images: $(LS_IMAGES) ## the images the pin-level tests stream: acc2, acc3 and accbug2 (acc_bug over 2 tiles)
+
+build/acc2/image.hex build/acc3/image.hex: build/acc%/image.hex: $(ACC_SRCS) $(COMPILER)
+	@$(MAKE) --no-print-directory split SPLIT=$*
+
+build/accbug2/image.hex: $(ACCBUG_DIR)/acc.v $(ACC_DIR)/acc_checked.v $(COMPILER)
+	$(PYTHON) src/components/compiler/lsc.py --top acc_checked --out build/accbug2 --tiles 2 \
+	  --tile-instr $(SPLIT_INSTR_2) $(ACCBUG_DIR)/acc.v $(ACC_DIR)/acc_checked.v
+
+ls-build: $(LS_BIN) ## build the pin-level testbench on lanesim (LS_TILES tiles, default 2)
+
+$(LS_BIN): $(LS_DEPS) $(LS_RTL)
+	$(call ls_build,$(LS_DIR)/uvm,)
+
+ls-sim: $(LS_BIN) $(FW_HEX) $(LS_IMAGES) ## run one pin-level test: make ls-sim LS_TEST=ls_again_test SEED=3
+	@$(PYTHON) tools/regress.py --bin $(LS_BIN) --logs $(LS_DIR)/logs --seed $(SEED) $(LS_TEST)
+
+ls-regress: $(LS_BIN) $(FW_HEX) $(LS_IMAGES) ## the machine: the 5 pin-level tests on lanesim with 2 tiles
+	@echo "the machine, pin level, lanesim with $(LS_TILES) tiles:"
+	@$(PYTHON) tools/regress.py --bin $(LS_BIN) --logs $(LS_DIR)/logs --seed $(SEED) $(LS_TESTS)
+
+# Bits 5 to 8 (lanesim's own wiring): one build each, on 2 tiles; each listed test must see a wrong
+# end. Bit 7 (in_valid tied high) shows only when the cpu reads during a gap of the stream, so only
+# the two tests with long gaps are listed for it. Each build is deleted after its run; the logs stay.
+LS_MUTANTS ?= 000100000 001000000 010000000 100000000
+LS_MUT_DIR := $(LS_DIR)_mut_$(MUT_MASK)
+LS_MUT_TESTS_010000000 := ls_run_test ls_again_test
+LS_MUT_TESTS = $(or $(LS_MUT_TESTS_$(MUT_MASK)),$(LS_TESTS))
+
+ls-mutants: ## lanesim's 4 planted wiring bugs (BUGS bits 5 to 8), each against the pin-level tests
+	@for m in $(LS_MUTANTS); do \
+	  $(MAKE) --no-print-directory mutant-ls MUT_MASK=$$m || exit 1; \
+	done
+
+mutant-ls: $(FW_HEX) $(LS_IMAGES)
+	@echo "planted bug mask $(MUT_MASK), lanesim:"
+	$(call ls_build,$(LS_MUT_DIR)/uvm,"+define+LANESIM_BUGS=9'b$(MUT_MASK)")
+	@$(PYTHON) tools/regress.py --expect-mismatch --bin $(LS_MUT_DIR)/uvm/Vtb_lanesim_top \
+	  --logs $(LS_MUT_DIR)/logs --seed $(SEED) $(LS_MUT_TESTS)
+	@rm -r $(LS_MUT_DIR)/uvm
 
 # ---- Measurements -----------------------------------------------------------------------------
 # Per split: acc_random_test driven directly on system_cluster (the driver's clock count), then
@@ -225,14 +328,14 @@ perf-one: $(DESIGN_BIN) $(UVM_BIN)
 # Bits 0 to 2 (hostlink to cluster) run through the hostlink on acc2. Bits 3 and 4 (cluster to
 # tiles) run at the tiles + cluster level: row level on TILES tiles, design level on acc2.
 # Each build is deleted after its run; the logs stay.
-SYS_MUTANTS ?= 00001 00010 00100
-SC_MUTANTS  ?= 01000 10000
+SYS_MUTANTS ?= 000000001 000000010 000000100
+SC_MUTANTS  ?= 000001000 000010000
 MUT_TESTS   ?= sys_random_test sys_run_test sys_neighbour_test
 MUT_ROWS    ?= rows_random_test rows_stall_test
 MUT_DESIGN  ?= acc_random_test
 
 .PHONY: mutants mutant-sys mutant-sc
-mutants: ## each of the 5 planted wiring bugs in turn, then a changed exchange entry; all must be caught
+mutants: ## each of the 9 planted wiring bugs in turn, then a changed exchange entry; all must be caught
 	@for m in $(SYS_MUTANTS); do \
 	  $(MAKE) --no-print-directory mutant-sys MUT_MASK=$$m SPLIT=2 || exit 1; \
 	done
@@ -243,23 +346,24 @@ mutants: ## each of the 5 planted wiring bugs in turn, then a changed exchange e
 	  echo "changed exchange entry, acc split over $$s tiles:"; \
 	  $(MAKE) --no-print-directory fault-demo SPLIT=$$s || exit 1; \
 	done
+	@$(MAKE) --no-print-directory ls-mutants
 
 MUT_DIR := $(DBUILD)/mut_$(MUT_MASK)
 
 mutant-sys: $(DBUILD)/xchg.hex
 	@echo "planted bug mask $(MUT_MASK), through the hostlink:"
-	$(call uvm_build,$(MUT_DIR)/uvm,"+define+SYSTEM_BUGS=5'b$(MUT_MASK)")
+	$(call uvm_build,$(MUT_DIR)/uvm,"+define+SYSTEM_BUGS=9'b$(MUT_MASK)")
 	@$(PYTHON) tools/regress.py --expect-mismatch --bin $(MUT_DIR)/uvm/Vtb_system_top --prog $(DBUILD) \
 	  --logs $(MUT_DIR)/logs --seed $(SEED) $(MUT_TESTS)
 	@rm -r $(MUT_DIR)/uvm   # about 1 GB per build; the logs stay
 
 mutant-sc: $(DBUILD)/xchg.hex
 	@echo "planted bug mask $(MUT_MASK), tiles + cluster:"
-	$(call rows_build,$(ROWS_DIR)_mut_$(MUT_MASK)/uvm,"+define+SYSTEM_BUGS=5'b$(MUT_MASK)")
+	$(call rows_build,$(ROWS_DIR)_mut_$(MUT_MASK)/uvm,"+define+SYSTEM_BUGS=9'b$(MUT_MASK)")
 	@$(PYTHON) tools/regress.py --expect-mismatch --bin $(ROWS_DIR)_mut_$(MUT_MASK)/uvm/Vtb_system_cluster_rows_top \
 	  --logs $(ROWS_DIR)_mut_$(MUT_MASK)/logs --seed $(SEED) $(MUT_ROWS)
 	@rm -r $(ROWS_DIR)_mut_$(MUT_MASK)/uvm
-	$(call design_build,$(MUT_DIR)/design,"+define+SYSTEM_BUGS=5'b$(MUT_MASK)")
+	$(call design_build,$(MUT_DIR)/design,"+define+SYSTEM_BUGS=9'b$(MUT_MASK)")
 	@$(PYTHON) tools/regress.py --expect-mismatch --bin $(MUT_DIR)/design/Vtb_design_top --prog $(DBUILD) \
 	  --logs $(MUT_DIR)/design-logs --seed $(SEED) $(MUT_DESIGN)
 	@rm -r $(MUT_DIR)/design
@@ -285,29 +389,46 @@ check-full: ## default, plus every planted-bug target and perf, synth, depth, fm
 .PHONY: lint depth fmax fmax-system fmax-system-cluster
 LINT := $(VERILATOR) --lint-only -Wall -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM
 
-lint: ## Verilator lint of system and system_cluster with 1, 2, 3 and 16 tiles, and with each planted bug
+lint: ## Verilator lint of lanesim, system and system_cluster with 1, 2, 3 and 16 tiles, and with each planted bug
 	@for t in 1 2 3 16; do \
+	  $(LINT) -GTILES=$$t --top-module lanesim $(CPU_VLT) $(LS_RTL) || exit 1; \
 	  $(LINT) -GTILES=$$t --top-module system $(RTL) || exit 1; \
 	  $(LINT) -GTILES=$$t --top-module system_cluster $(SC_RTL) || exit 1; \
 	done
-	@for b in 00001 00010 00100 01000 10000; do \
-	  $(LINT) "-GBUGS=5'b$$b" --top-module system $(RTL) || exit 1; \
+	@for b in 000100000 001000000 010000000 100000000; do \
+	  $(LINT) "-GBUGS=9'b$$b" --top-module lanesim $(CPU_VLT) $(LS_RTL) || exit 1; \
 	done
-	@for t in 1 2; do for b in 01000 10000; do \
-	  $(LINT) -GTILES=$$t "-GBUGS=5'b$$b" --top-module system_cluster $(SC_RTL) || exit 1; \
+	@for b in 000000001 000000010 000000100 000001000 000010000; do \
+	  $(LINT) "-GBUGS=9'b$$b" --top-module system $(RTL) || exit 1; \
+	done
+	@for t in 1 2; do for b in 000001000 000010000; do \
+	  $(LINT) -GTILES=$$t "-GBUGS=9'b$$b" --top-module system_cluster $(SC_RTL) || exit 1; \
 	done; done && echo "lint: clean"
 
-depth: ## gates on the longest path into every register of system_cluster with 2 tiles
+depth: ## gates on the longest path into every register of system_cluster with 2 tiles, then of lanesim
 	@$(PYTHON) tools/depth.py --top system_cluster --flist src/rtl/system_cluster.f \
 	  --swap ../components/tile/rtl/tile_sdp_ram.sv=src/components/tile/syn/tile_sdp_ram_stub.sv --out build/depth
+	@$(MAKE) --no-print-directory depth-lanesim
 
-fmax: fmax-system fmax-system-cluster ## clock speed of system and of system_cluster, the next two targets
+depth-lanesim: ## gates on the longest path into every register of lanesim with 2 tiles (RAMs as stubs)
+	@$(PYTHON) tools/depth.py --top lanesim --flist src/rtl/lanesim.f \
+	  --swap ../components/tile/rtl/tile_sdp_ram.sv=src/components/tile/syn/tile_sdp_ram_stub.sv \
+	  --swap ../components/cpu/rtl/cpu_ram.sv=src/components/cpu/syn/cpu_ram_stub.sv --out build/depth_lanesim
+
+fmax: fmax-system fmax-system-cluster fmax-lanesim ## clock speed of system, system_cluster and lanesim, the next three targets
 
 fmax-system: ## place and route system with 2 tiles for a Lattice ECP5-85 (nextpnr): both clocks
 	@tools/fmax.sh system src/rtl/system.f build/fmax -- -G TILES=2
 
 fmax-system-cluster: ## place and route system_cluster with 2 tiles for a Lattice ECP5-85 (nextpnr)
 	@tools/fmax.sh system_cluster src/rtl/system_cluster.f build/fmax_cluster -- -G TILES=2
+
+fmax-lanesim: ## place and route lanesim with 2 tiles for a Lattice ECP5-85 (nextpnr): both clocks
+	@tools/fmax.sh lanesim src/rtl/lanesim.f build/fmax_lanesim -- -G TILES=2
+
+.PHONY: synth depth-lanesim fmax-lanesim
+synth: ## synthesize lanesim with 2 tiles for an AMD 7-series FPGA (Yosys synth_xilinx): LUTs, flip-flops, RAMs
+	@tools/synth.sh lanesim src/rtl/lanesim.f build/synth -- -G TILES=2
 
 .PHONY: clean
 clean: ## delete build/

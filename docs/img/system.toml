@@ -13,61 +13,68 @@ id    = "compiler"
 at    = [1, 0]
 kind  = "software"
 title = "compiler"
-text  = ["design in,", "program out"]
+text  = ["design in,", "image out"]
 
 [[block]]
-id    = "program"
+id    = "image"
 at    = [2, 0]
 kind  = "file"
-title = "program"
-text  = ["one instruction", "per 4-input LUT"]
-
-[[block]]
-id    = "host"
-at    = [3.25, 0]
-kind  = "software"
-title = "host"
-text  = ["64 tests: inputs in,", "outputs out"]
+title = "image"
+text  = ["programs, exchange,", "map of rows"]
 
 [[group]]
-id    = "system"
+id    = "lanesim"
 at    = [-0.1, 0.95]
-size  = [4.45, 1.95]
-label = "system"
+size  = [4.45, 3.1]
+label = "lanesim: the machine"
 kind  = "logic"
+
+[[block]]
+id    = "cpu"
+at    = [3.25, 1.25]
+kind  = "logic"
+title = "cpu"
+text  = ["runs the firmware:", "inputs in, outputs out"]
 
 [[group]]
 id    = "cluster"
-at    = [0, 1.25]
+at    = [0, 2.4]
 size  = [3, 1.5]
 label = "cluster"
 kind  = "external"
 
 [[block]]
 id    = "t2"
-at    = [0, 1.6]
+at    = [0, 2.75]
 kind  = "logic"
 title = "tile"
 
 [[block]]
 id    = "t1"
-at    = [1, 1.6]
+at    = [1, 2.75]
 kind  = "logic"
 title = "tile"
 
 [[block]]
 id    = "t0"
-at    = [2, 1.6]
+at    = [2, 2.75]
 kind  = "logic"
 title = "tile"
 text  = ["runs the program on", "64 tests at once"]
 
 [[block]]
 id    = "hostlink"
-at    = [3.25, 1.6]
+at    = [3.25, 2.75]
 kind  = "logic"
 title = "hostlink"
-text  = ["lets the host run", "on its own clock"]
+text  = ["lets the CPU run", "on its own clock"]
+
+[[block]]
+id    = "pins"
+at    = [3.25, 0]
+kind  = "external"
+title = "done, pass, fail"
+text  = ["value, fault"]
 
 [[arrow]]
 from = "design"
@@ -75,14 +82,21 @@ to   = "compiler"
 
 [[arrow]]
 from = "compiler"
-to   = "program"
+to   = "image"
 
 [[arrow]]
-from = "program"
-to   = "host"
+from  = "image.s"
+to    = "cpu.w"
+via   = ["y=1.75"]
+label = "image stream"
 
 [[arrow]]
-from  = "host"
+from  = "cpu"
+to    = "pins"
+kind  = "control"
+
+[[arrow]]
+from  = "cpu"
 to    = "hostlink"
 kind  = "host"
 both  = true

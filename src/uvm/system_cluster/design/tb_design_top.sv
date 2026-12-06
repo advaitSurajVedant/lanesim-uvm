@@ -3,7 +3,7 @@
 //
 //   make design-sim SPLIT=3 DESIGN_TEST=acc_mixed_test        make design-regress
 //
-// Build with +define+SYSTEM_BUGS=5'b01000 (any mask of system_pkg's BUG_* bits) to plant wiring
+// Build with +define+SYSTEM_BUGS=9'b000001000 (any mask of system_pkg's BUG_* bits) to plant wiring
 // bugs between the cluster and the tiles (`make mutants`): the tests must then fail.
 // The design-specific parts come from the compiler (cluster_map_pkg, ref_lanes) and from the
 // design's tests package, named by TESTS_PKG_NAME.
@@ -11,7 +11,7 @@
   `define TESTS_PKG_NAME design_acc_tests_pkg
 `endif
 `ifndef SYSTEM_BUGS
-  `define SYSTEM_BUGS 5'b00000
+  `define SYSTEM_BUGS 9'b000000000
 `endif
 
 module tb_design_top;

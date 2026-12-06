@@ -8,7 +8,8 @@ python3 -m pytest            # everything
 python3 -m pytest -k banks   # one file or one test by name
 ```
 
-Status, 2026-12-06: 507 of 507 tests passed (`python3 -m pytest -q`, Yosys 0.71). Checked on
+Status, 2026-12-06: 545 passed, 2 skipped (`python3 -m pytest -q`, Yosys 0.71). The 2 skipped are
+random netlists of `test_image.py` with one cone too large for a tile. Before the image: 507 of 507. Checked on
 2026-12-05: `--tiles 1` writes the same 10 files, byte for byte, as the compiler without the split: the accumulator
 built by both into `src/components/tile/build/cmp`, then `diff -r build/cmp_before build/cmp` printed nothing.
 
@@ -48,6 +49,10 @@ programs on the tile ([`../../tile/uvm/README.md`](../../tile/uvm/README.md)).
 | C22 | Split so that the cluster (every tile's program, then the exchange) matches the netlist, every tile keeps the bank rule and its limits, and the table keeps both table rules | `test_split.py`: 120 random netlists on tiles of 64 to 96 rows and 32 to 64 instructions (room for the NOPs of latency 4), 20 cycles each; `test_most_random_netlists_are_split_over_several_tiles`; `test_designs.py`: `test_design_split_over_tiles_matches_its_netlist` (the accumulator over 2 and 3 tiles, 200 cycles) | for the designs |
 | C23 | Write the cluster's files in the documented format, with the latency used, and work from the command line with `--tiles` | `test_designs.py`: `test_split_output_files`, `test_command_line_split` | yes |
 | C24 | Measure how large a design splits over the cluster: two copies of `mac` on two tiles with rows copied and the clocks per simulated cycle, and the compiler's reason when a design does not fit | `test_scale.py`: `test_two_copies_split_and_copy_rows`, `test_too_large_says_why` | yes |
+| C25 | Write an image (`image.hex`) whose sections equal the split's files and map: every tile's program and first flip-flop row, the table, the starting rows, the input rows (together per input bit, the first marked) and the output rows (checks marked) | `test_image.py`: `test_the_image_of_a_split_equals_its_files_section_by_section`, `test_random_splits_give_images_equal_to_their_files` (30 random netlists), `test_rows_of_one_input_bit_are_together_and_the_first_is_marked`, `test_a_single_tile_program_gets_an_image_with_one_tile_and_no_table` | no |
+| C26 | End the image with the firmware's sum of every word before it; any one changed word changes it | `test_image.py`: `test_the_sum_is_a_rotation_by_5_and_an_add`, `test_changing_any_one_word_changes_the_sum`, `test_the_order_of_words_matters_to_the_sum` | no |
+| C27 | Keep the format table in `../README.md` and the code in step | `test_image.py`: `test_the_format_table_in_the_readme_matches_the_code` | no |
+| C28 | Write the image from the command line, with 1, 2 and 3 tiles | `test_image.py`: `test_command_line_writes_the_image_of_the_accumulator` | yes |
 
 ## How the tests are built
 
@@ -57,6 +62,7 @@ programs on the tile ([`../../tile/uvm/README.md`](../../tile/uvm/README.md)).
 | `test_isa.py`, `test_model.py` | The instruction format and the software model, with no netlist at all |
 | `test_compile.py`, `test_banks.py` | Hand-built and random netlists through `compile_netlist()`. No Yosys |
 | `test_split.py` | Hand-built and random netlists through `split.split()`. No Yosys |
+| `test_image.py` | Hand-built, random and real designs through `split.write_all()` and the command line. Its own reader of the image, written from the README's table |
 | `test_designs.py` | Verilog from `src/components/tile/uvm/designs/` through Yosys and the whole compiler, split and not. Skipped if Yosys is missing |
 
 Every compiled program in these tests gets the same two checks the command line runs:
@@ -72,4 +78,5 @@ random inputs) must find no mismatch. Every split gets the three the command lin
 | The program runs correctly on the real tile | The tile's design-level UVM tests |
 | `docgen.py` (figures for design reviews) | Not checked |
 | `cluster_map_pkg.sv`, `xchg.hex` and the split programs run correctly on the cluster and its tiles | The design-level UVM tests of tiles + cluster at the top level ([`../../uvm/README.md`](../../../uvm/README.md)) |
+| The image runs correctly on the machine | The pin-level tests of `lanesim` at the top level ([`../../../uvm/README.md`](../../../uvm/README.md)) |
 | With `--tiles 1` every output file is byte-identical to the compiler without the split | A diff of two builds, recorded under Status |

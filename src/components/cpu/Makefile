@@ -26,22 +26,23 @@ help: ## list the targets
 
 # ---- Test programs: C and assembly in uvm/prog, built into hex files for the RAM ----------------
 # riscv64-unknown-elf-gcc builds RV32I code with -march=rv32i -mabi=ilp32. One hex file per
-# program: one 32-bit word per line, the whole 16 KB RAM from address 0.
+# program: one 32-bit word per line, the whole 16 KB RAM from address 0. sw/ holds what every
+# program for the cpu needs: the start code, the linker script and the register addresses.
 RV_PREFIX ?= riscv64-unknown-elf-
 RV_CC     := $(RV_PREFIX)gcc
 RV_FLAGS  := -march=rv32i -mabi=ilp32 -O2 -ffreestanding -nostdlib -nostartfiles -mno-relax \
-  -Wall -Wl,--no-warn-rwx-segments -T uvm/prog/cpu_link.ld
+  -Wall -Wl,--no-warn-rwx-segments -T sw/cpu_link.ld -Isw
 PROGS     := cpu_smoke cpu_selfcheck cpu_ram cpu_ext cpu_status cpu_fault cpu_perf cpu_stream
 PROG_HEX  := $(addprefix build/prog/,$(addsuffix .hex,$(PROGS)))
 
 .PHONY: progs
 progs: $(PROG_HEX) ## build the test programs (needs riscv64-unknown-elf-gcc)
 
-build/prog/%.elf: uvm/prog/%.* uvm/prog/cpu_start.S uvm/prog/cpu_link.ld uvm/prog/cpu_prog.h
+build/prog/%.elf: uvm/prog/%.* sw/cpu_start.S sw/cpu_link.ld sw/cpu.h uvm/prog/cpu_prog.h
 	@command -v $(RV_CC) >/dev/null || \
 	  (echo "$(RV_CC) not found: see tools/setup_tools.sh for how to install it"; false)
 	@mkdir -p build/prog
-	$(RV_CC) $(RV_FLAGS) -o $@ uvm/prog/cpu_start.S $(filter uvm/prog/$*.%,$^) -lgcc
+	$(RV_CC) $(RV_FLAGS) -o $@ sw/cpu_start.S $(filter uvm/prog/$*.%,$^) -lgcc
 
 .PRECIOUS: build/prog/%.elf
 build/prog/%.hex: build/prog/%.elf
