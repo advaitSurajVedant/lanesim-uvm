@@ -345,14 +345,32 @@ K2 or K3 mismatch, `mismatches` K0 to K5 together, `checks` the check-output bit
 
 ### Requirements
 
-One testbench build per design and tile count, because the reference is compiled in: `acc2` on 2
-tiles, `acc3` on 3 tiles, `accbug2` (the accumulator with the planted bug) on 2 tiles.
+One testbench build per design and tile count, because the reference is compiled in.
+
+| Design | RTL | Tiles | Split (`lsc.py`) | Answers |
+|---|---|---:|---|---|
+| `acc2` | `acc_checked`: the 4-bit accumulator with its checks | 2 | `--tile-instr 20` | Questions 1 and 2 |
+| `acc3` | The same | 3 | `--tile-instr 16` | Questions 1 and 2 |
+| `accbug2` | `acc_checked` around the accumulator with a planted bug | 2 | `--tile-instr 20` | Question 2 only shows the bug (J8) |
+| `mac4` | `mac12`, the compiler's test design (`compiler/tests/designs/mac/`): a 12-bit multiply-accumulate, 463 LUTs, 28 flip-flops, 26 input bits, 28 output bits | 4 | `--tile-rows 570` | Question 1 only: `mac12` has no `fail*` output, so it holds no check of its own |
+
+**`mac4`, the plan (2026-12-06).** Not built yet; results will replace this paragraph.
+
+| Item | Plan |
+|---|---|
+| Split | `--tiles 4 --tile-rows 570`. Measured with the compiler (`lanesim/split.py`): no `--tile-instr` value spreads `mac12` over 4 tiles. The cone of `acc[27]` alone needs 419 instructions; below 419 the split is refused, at 419 or more it uses at most 3 tiles (419: 413, 418, 419 instructions and one `EDGE`). Rows are the tighter limit: `--tile-rows` 566 to 581 gives 4 tiles, 564 and 565 need 5, 582 and up 3. 570 is in the middle of 566 to 573, where the split is the same: 378, 401, 411, 419 instructions, 64 exchange entries, 0 stalls. The same command gives the same image (compared twice) |
+| Tests | J1 `ls_smoke_test`, J2 `ls_run_test` (`RUN` N of 1 to 16), J3 `ls_long_test` (N of 1 to 256), unchanged. The other tests check the firmware, the stream, resets and refused images, which do not depend on the design's size |
+| Checks | K0 to K5 unchanged. K4's branch for code 4 cannot apply: `mac12` has no `fail*` output, so every compared run must end with `pass` and the sum |
+| Coverage | No new bins. Tiles 2 and 3, the program length and the rows per step are fixed by the image: every run of `mac4` would hit such bins, so they would measure nothing. The 6 groups and `cg_mailbox` are built as for any split design |
+| Planted bugs | Bits 3 (row read data of tiles 0 and 1 swapped: the exchange reads its 64 sources through it) and 4 (every tile gets tile 0's first flip-flop row: the bank rule places every flip-flop row from it; `mac4`'s 4 first rows differ). Each built on `mac4`, all 3 tests, seeds 1 to 4. The tile's forwarding bugs are tile parameters, out of reach of `lanesim`'s `BUGS` |
+| Time | At most 300 s more for `make check`'s default level. If the build and the 3 tests take more, `ls_long_test` gets fewer steps on `mac4` and its full length runs in the full level |
+| Measured at the end | Image words; host clocks from reset to `done` in `ls_smoke_test`; clocks per simulated cycle with a `RUN` of 1 per step and inside one `RUN` of 100 (`make ls-perf LS_DESIGN=mac4`); instructions per tile; exchange entries; time of each test and of the build |
 
 | # | The machine must | Test | Builds | Checked by |
 |---|---|---|---|---|
-| J1 | Run the design exactly as its RTL: 8 steps of 1 cycle | `ls_smoke_test` | `acc2`, `acc3` | K0 to K5 |
-| J2 | The same over many steps and cycles, the stream with gaps | `ls_run_test`: 64 steps of 1 to 16 cycles, gaps of 1 to 200 clocks before 20 % of the words | `acc2`, `acc3` | K0 to K5 |
-| J3 | Long runs: every cycle inside a `RUN` of N is compared | `ls_long_test`: 12 steps of 1 to 256 cycles | `acc2`, `acc3` | K0 to K5 |
+| J1 | Run the design exactly as its RTL: 8 steps of 1 cycle | `ls_smoke_test` | `acc2`, `acc3`, `mac4` (planned) | K0 to K5 |
+| J2 | The same over many steps and cycles, the stream with gaps | `ls_run_test`: 64 steps of 1 to 16 cycles, gaps of 1 to 200 clocks before 20 % of the words | `acc2`, `acc3`, `mac4` (planned) | K0 to K5 |
+| J3 | Long runs: every cycle inside a `RUN` of N is compared | `ls_long_test`: 12 steps of 1 to 256 cycles | `acc2`, `acc3`, `mac4` (planned) | K0 to K5 |
 | J4 | Give the same answer after a reset; each run compared on a fresh reference | `ls_again_test`: 3 runs, back to back, with gaps, another seed | `acc2` | K0 to K5; the same `value`, then another |
 | J5 | Refuse a changed image, a wrong tile count (both directions), a bad plan; then run the good image, compared | `ls_image_test`: one bit flipped (code 1, detail 8); the image of the other tile count (code 3, step 1); `steps` = 0 (code 2, detail 2); `run_max` = 3 (code 2, detail 3); the good image | `acc2`, `acc3` | K4; K0 to K5 on the good image |
 | J6 | Recover from a reset in the stream, in a `LOAD`, with a `RUN` in flight and with `READ`s in flight; the run after each is compared | `ls_reset_test` | `acc2` | K0 to K5 on the 4 runs after the resets |
@@ -415,6 +433,7 @@ and `tile_sva` stay bound in.
 | LaneSim's RTL | Each of the 9 wiring bugs of `system_pkg`, one build each | Mismatches (K0 to K5) in at least 2 tests each, the checks that caught each named | `make ls-mutants` |
 | The compiler's output | The `acc2` image with one exchange entry changed and its sum made right again (`system_cluster/flip_entry.py`, as `make fault-demo` does for `xchg.hex`) | K0 or K2 mismatches | `make ls-fault-image` |
 | The input design | `accbug2` | No mismatch; code 4 (J8) | `make ls-design-bug` |
+| LaneSim's RTL, on `mac4` (planned) | Wiring bugs 3 and 4, one build each | Mismatches in J1, J2, J3 on seeds 1 to 4 | `make ls-mutants` |
 
 `make mutants` runs them all, after the planted bugs of the levels above, which still run where
 stage 1 caught them.
