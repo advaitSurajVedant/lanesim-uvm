@@ -1,18 +1,19 @@
-# The cpu: the vendored PicoRV32 core, the address decode, the RAM and the status registers.
+# The cpu: the vendored PicoRV32 core, the address decode, the RAM, the status registers and the
+# input stream.
 # Drawn by tools/draw.py.
 grid = [186, 100]
 pad  = [16, 16]
 
 [[group]]
 at    = [0.9, 0]
-size  = [3.05, 2.85]
+size  = [3.05, 3.35]
 label = "cpu (one clock)"
 kind  = "logic"
 
 [[block]]
 id    = "core"
 at    = [1.0, 0.4]
-size  = [0.9, 2.2]
+size  = [0.9, 2.7]
 kind  = "external"
 title = "picorv32"
 text  = ["vendored,", "unmodified;", "RV32I"]
@@ -20,14 +21,14 @@ text  = ["vendored,", "unmodified;", "RV32I"]
 [[block]]
 id    = "map"
 at    = [2.3, 0.4]
-size  = [0.9, 2.2]
+size  = [0.9, 2.7]
 kind  = "control"
 title = "cpu_map"
 text  = ["address", "decode"]
 
 [[block]]
 id    = "ram"
-at    = [3.3, 1.0]
+at    = [3.3, 1.75]
 size  = [0.55, 0.75]
 kind  = "memory"
 title = "cpu_ram"
@@ -35,7 +36,7 @@ text  = ["16 KB"]
 
 [[block]]
 id    = "regs"
-at    = [3.3, 1.9]
+at    = [3.3, 2.45]
 size  = [0.55, 0.8]
 kind  = "control"
 title = "cpu_regs"
@@ -44,15 +45,23 @@ text  = ["status,", "fault"]
 [[block]]
 id    = "bus"
 at    = [4.3, 0.15]
-size  = [0.9, 1.1]
+size  = [0.9, 0.8]
 kind  = "external"
 title = "external bus"
 text  = ["0x8000_0000 up"]
 
 [[block]]
+id    = "stream"
+at    = [4.3, 1.0]
+size  = [0.9, 0.8]
+kind  = "external"
+title = "input stream"
+text  = ["IN_DATA,", "IN_STATUS"]
+
+[[block]]
 id    = "pins"
-at    = [4.3, 1.75]
-size  = [0.9, 1.1]
+at    = [4.3, 2.3]
+size  = [0.9, 1.0]
 kind  = "external"
 title = "pins"
 text  = ["done, pass, fail,", "value, fault"]
@@ -68,19 +77,26 @@ to    = "core.e@0.75"
 label = ["ready,", "read data"]
 
 [[arrow]]
-from  = "map.e@0.1"
+from  = "map.e@0.06"
 to    = "bus"
 kind  = "host"
 both  = true
 label = ["valid, ready,", "address, data"]
 
 [[arrow]]
-from  = "map.e@0.47"
+from  = "map.e@0.37"
+to    = "stream"
+kind  = "host"
+both  = true
+label = ["valid, ready,", "data"]
+
+[[arrow]]
+from  = "map.e@0.655"
 to    = "ram"
 both  = true
 
 [[arrow]]
-from  = "map"
+from  = "map.e@0.92"
 to    = "regs.w@0.3"
 both  = true
 

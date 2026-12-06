@@ -9,6 +9,9 @@
 //   cpu_status_test      cpu_status             status and value at every width       C3
 //   cpu_fault_test       cpu_fault              each fault cause, then a clean run    C4, C5, C6
 //   cpu_reset_test       cpu_fault, cpu_ext     reset idle, in RAM, in a bus wait     C6
+//   cpu_stream_test      cpu_stream             the input stream: gaps, back to back  C9
+//   cpu_stream_reset_test cpu_stream            reset in a wait, between words        C10
+//   cpu_stream_ext_test  cpu_stream             the stream with bus traffic, waits    C11
 //   cpu_closure_test     all                    all of the above                      C8 (100%)
 //   cpu_perf_test        cpu_perf               clocks per instruction class          measurements
 //
@@ -33,6 +36,12 @@ package cpu_tests_pkg;
   `include "uvm/cpu/tests/cpu_fault_test.sv"
   `include "uvm/cpu/seq/cpu_reset_vseq.sv"
   `include "uvm/cpu/tests/cpu_reset_test.sv"
+  `include "uvm/cpu/seq/cpu_stream_vseq.sv"
+  `include "uvm/cpu/tests/cpu_stream_test.sv"
+  `include "uvm/cpu/seq/cpu_stream_reset_vseq.sv"
+  `include "uvm/cpu/tests/cpu_stream_reset_test.sv"
+  `include "uvm/cpu/seq/cpu_stream_ext_vseq.sv"
+  `include "uvm/cpu/tests/cpu_stream_ext_test.sv"
   `include "uvm/cpu/seq/cpu_closure_vseq.sv"
   `include "uvm/cpu/tests/cpu_closure_test.sv"
   `include "uvm/cpu/seq/cpu_perf_vseq.sv"

@@ -31,7 +31,7 @@ RV_PREFIX ?= riscv64-unknown-elf-
 RV_CC     := $(RV_PREFIX)gcc
 RV_FLAGS  := -march=rv32i -mabi=ilp32 -O2 -ffreestanding -nostdlib -nostartfiles -mno-relax \
   -Wall -Wl,--no-warn-rwx-segments -T uvm/prog/cpu_link.ld
-PROGS     := cpu_smoke cpu_selfcheck cpu_ram cpu_ext cpu_status cpu_fault cpu_perf
+PROGS     := cpu_smoke cpu_selfcheck cpu_ram cpu_ext cpu_status cpu_fault cpu_perf cpu_stream
 PROG_HEX  := $(addprefix build/prog/,$(addsuffix .hex,$(PROGS)))
 
 .PHONY: progs
@@ -57,7 +57,8 @@ UVM_FLAGS := --binary -j $(JOBS) --assert --timing --timescale 1ns/1ps $(VLT_QUI
 UVM_BIN := build/uvm/Vtb_cpu_top
 TB_SRCS := uvm/cpu_if.sv uvm/sva/cpu_sva.sv uvm/cpu/cpu_uvm_pkg.sv uvm/cpu/cpu_tests_pkg.sv uvm/cpu/tb_cpu_top.sv
 TESTS   := cpu_smoke_test cpu_selfcheck_test cpu_ram_test cpu_ext_test cpu_status_test \
-  cpu_fault_test cpu_reset_test cpu_closure_test
+  cpu_fault_test cpu_reset_test cpu_stream_test cpu_stream_reset_test \
+  cpu_stream_ext_test cpu_closure_test
 TEST    ?= cpu_smoke_test
 # CORE_OPTS: -G options for the core's timing options in tb_cpu_top, for measurements only
 CORE_OPTS ?=
@@ -103,14 +104,17 @@ perf-build:
 
 # Planted bugs (BUG_* in rtl/cpu_pkg.sv). Each mutant is the cpu built with one bug, and both of
 # its tests must catch it with a scoreboard mismatch. Each build is deleted once its result is in.
-MUT_0000001 := cpu_ram_test cpu_selfcheck_test
-MUT_0000010 := cpu_ext_test cpu_reset_test
-MUT_0000100 := cpu_ext_test cpu_reset_test
-MUT_0001000 := cpu_status_test cpu_smoke_test
-MUT_0010000 := cpu_fault_test cpu_ram_test
-MUT_0100000 := cpu_ram_test cpu_fault_test
-MUT_1000000 := cpu_fault_test cpu_reset_test
-MUTANTS     ?= 0000001 0000010 0000100 0001000 0010000 0100000 1000000
+MUT_000000001 := cpu_ram_test cpu_selfcheck_test
+MUT_000000010 := cpu_ext_test cpu_reset_test
+MUT_000000100 := cpu_ext_test cpu_reset_test
+MUT_000001000 := cpu_status_test cpu_smoke_test
+MUT_000010000 := cpu_fault_test cpu_ram_test
+MUT_000100000 := cpu_ram_test cpu_fault_test
+MUT_001000000 := cpu_fault_test cpu_reset_test
+MUT_010000000 := cpu_stream_test cpu_stream_reset_test
+MUT_100000000 := cpu_stream_test cpu_stream_ext_test
+MUTANTS     ?= 000000001 000000010 000000100 000001000 000010000 000100000 001000000 010000000 \
+  100000000
 
 .PHONY: mutants mutant-one
 mutants: progs ## the cpu with each planted bug in turn; two tests must catch each one
@@ -122,7 +126,7 @@ MUT_DIR := build/mut_$(MUT_MASK)
 
 mutant-one:
 	@echo "planted bug mask $(MUT_MASK):"
-	$(call uvm_build,$(MUT_DIR)/uvm,"+define+CPU_BUGS=7'b$(MUT_MASK)")
+	$(call uvm_build,$(MUT_DIR)/uvm,"+define+CPU_BUGS=9'b$(MUT_MASK)")
 	@$(PYTHON) ../../../tools/regress.py --expect-mismatch --bin $(MUT_DIR)/uvm/Vtb_cpu_top \
 	  --logs $(MUT_DIR)/logs --seed $(SEED) $(MUT_$(MUT_MASK)); r=$$?; rm -rf $(MUT_DIR)/uvm; exit $$r
 

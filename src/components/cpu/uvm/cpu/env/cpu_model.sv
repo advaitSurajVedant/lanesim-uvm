@@ -1,6 +1,8 @@
-// The memory-map model, written from src/components/cpu/README.md (Memory map, Transfers, Reset, Faults). It
-// holds what the cpu must hold: the RAM's words, the status bits, value and fault. It knows
-// nothing about the wrapper's RTL and nothing about the core's instructions.
+// The memory-map model, written from src/components/cpu/README.md (Memory map, Transfers, Input
+// stream, Reset, Faults). It holds what the cpu must hold: the RAM's words, the status bits,
+// value and fault. It knows nothing about the wrapper's RTL and nothing about the core's
+// instructions. The input stream holds no state in the cpu: the scoreboard predicts it from the
+// stream monitor's report of the same clock.
 class cpu_model extends uvm_object;
   `uvm_object_utils(cpu_model)
 
@@ -19,6 +21,8 @@ class cpu_model extends uvm_object;
     if (addr < 32'(4 * RAM_WORDS))    return MAP_RAM;
     if (addr == 32'h4000_0000)        return MAP_STATUS;
     if (addr == 32'h4000_0004)        return MAP_VALUE;
+    if (addr == 32'h4000_0008)        return MAP_IN_DATA;
+    if (addr == 32'h4000_000C)        return MAP_IN_STATUS;
     return MAP_NONE;
   endfunction
 
@@ -34,7 +38,8 @@ class cpu_model extends uvm_object;
     fault  = 1'b0;
   endfunction
 
-  // The word a read of an internal region returns (not for MAP_EXT).
+  // The word a read of the RAM or the status registers returns (not for MAP_EXT and the input
+  // stream's registers: the scoreboard takes those from the clock's reports).
   function logic [31:0] read(logic [31:0] addr);
     case (region(addr))
       MAP_RAM:    return ram[addr[$clog2(RAM_WORDS)+1:2]];
@@ -44,8 +49,8 @@ class cpu_model extends uvm_object;
     endcase
   endfunction
 
-  // A write to an internal region, with its byte enables (not for MAP_EXT). An unmapped
-  // access, read or write, sets fault: see access().
+  // A write to an internal region, with its byte enables (not for MAP_EXT). A write to IN_DATA
+  // or IN_STATUS changes nothing. An unmapped access, read or write, sets fault: see access().
   function void write(logic [31:0] addr, logic [31:0] wdata, logic [3:0] wstrb);
     case (region(addr))
       MAP_RAM: begin

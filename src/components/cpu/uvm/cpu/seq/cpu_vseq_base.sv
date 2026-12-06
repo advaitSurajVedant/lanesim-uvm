@@ -1,5 +1,6 @@
 // Base virtual sequence: load a program, preset the mailbox, release reset, wait for the run to
-// end and check how it ended; pulse resets.
+// end and check how it ended; pulse resets; give the stream driver words and check both ends of
+// the stream.
 //
 // A run ends when
 //   done has been high for END_CLOCKS clocks           -> it passed or failed, by pass and fail
@@ -13,6 +14,7 @@ class cpu_vseq_base extends uvm_sequence;
   localparam int STUCK_CLOCKS = 2000;
 
   int unsigned count = 0;         // +COUNT: the program's work per run (0: the sequence's own)
+  logic [31:0] stream_words[$];   // the words of the stream run in progress (stream_start())
 
   function new(string name = "cpu_vseq_base");
     super.new(name);
@@ -133,6 +135,68 @@ class cpu_vseq_base extends uvm_sequence;
     mailbox(mode, seed, n);
     run(want);
   endtask
+
+  // A run of prog/cpu_stream.c (in the RAM): in reset, drop what the stream driver still holds,
+  // give it the length n and n random words, mark the program's store area, then run. At the
+  // end, check the words taken and the words the program stored (scoreboard check_stream()).
+  // mode is the program's MBOX_MODE.
+  task stream_run(end_e want, logic [31:0] mode, int unsigned n);
+    if (vif().rst_n === 1'b1) begin
+      reset_on();
+      clocks(3);
+    end
+    stream_start(mode, n);
+    run(want);
+    stream_check(mode);
+  endtask
+
+  // In reset: the stream's new words, the mailbox, the program's store area marked.
+  task stream_start(logic [31:0] mode, int unsigned n);
+    stream_words.delete();
+    stream_words.push_back(n);
+    repeat (n) stream_words.push_back($urandom);
+    stream_send(stream_words);
+    for (int unsigned i = 0; i <= n; i++)
+      p_sequencer.resp.poke(STREAM_ECHO + 4 * i, 32'hdead_0000 | i);
+    mailbox(mode, 0, n);
+  endtask
+
+  function void stream_check(logic [31:0] mode);
+    logic [31:0] echo[$];
+    for (int unsigned i = 0; i < stream_words.size(); i++)
+      echo.push_back(p_sequencer.resp.peek(STREAM_ECHO + 4 * i));
+    p_sequencer.sb.check_stream(stream_words, echo, mode);
+  endfunction
+
+  // In reset: drop the words of the stream sequences before (cfg.stream_flush, see
+  // cpu_stream_driver), then start a cpu_stream_seq with these words and the gap knobs on the
+  // stream sequencer. It runs on beside this sequence; the scoreboard's record of the words taken
+  // starts again.
+  task stream_send(logic [31:0] words[$]);
+    cpu_stream_seq s;
+    if (vif().rst_n === 1'b1) `uvm_fatal("STREAM", "stream_send() outside reset")
+    p_sequencer.cfg.stream_flush = 1'b1;
+    while (cpu_stream_seq::running > 0) @(negedge vif().clk);
+    @(negedge vif().clk);
+    p_sequencer.cfg.stream_flush = 1'b0;
+    p_sequencer.sb.stream_restart();
+    s = cpu_stream_seq::type_id::create("stream");
+    s.words   = words;
+    s.cfg     = p_sequencer.cfg;
+    s.gap_min = p_sequencer.cfg.gap_min;
+    s.gap_max = p_sequencer.cfg.gap_max;
+    s.p_gap   = p_sequencer.cfg.p_gap;
+    fork
+      s.start(p_sequencer.strm);
+    join_none
+  endtask
+
+  // Knobs of the stream driver.
+  function void gaps(int unsigned min, int unsigned max, int unsigned p = 100);
+    p_sequencer.cfg.gap_min = min;
+    p_sequencer.cfg.gap_max = max;
+    p_sequencer.cfg.p_gap   = p;
+  endfunction
 
   // Knobs of the bus responder.
   function void waits(int unsigned min, int unsigned max, int unsigned p = 100);

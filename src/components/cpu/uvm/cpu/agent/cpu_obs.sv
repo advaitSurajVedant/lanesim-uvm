@@ -28,6 +28,13 @@ class cpu_obs extends uvm_object;
   bit           done, pass, fail, fault;
   logic [31:0]  value;
 
+  // OBS_STREAM: the input stream
+  bit           in_valid;
+  bit           in_ready;
+  logic [31:0]  in_data;
+  bit           take;              // a word is taken at this edge
+  bit           b2b;               // a take with in_valid high in every clock since the take before
+
   function new(string name = "cpu_obs");
     super.new(name);
   endfunction

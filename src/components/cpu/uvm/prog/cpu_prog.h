@@ -1,10 +1,12 @@
-/* cpu_prog.h: what the test programs of the cpu share: the status registers, the external bus
- * and the mailbox (src/components/cpu/README.md, memory map; uvm/cpu/cpu_uvm_pkg.sv, the mailbox). */
+/* cpu_prog.h: what the test programs of the cpu share: the status registers, the input stream,
+ * the external bus and the mailbox (src/components/cpu/README.md, memory map; uvm/cpu/cpu_uvm_pkg.sv, the mailbox). */
 #ifndef CPU_PROG_H
 #define CPU_PROG_H
 
 #define STATUS     (*(volatile unsigned *)0x40000000u)
 #define VALUE      (*(volatile unsigned *)0x40000004u)
+#define IN_DATA    (*(volatile unsigned *)0x40000008u)
+#define IN_STATUS  (*(volatile unsigned *)0x4000000Cu)
 #define EXT_BASE   0x80000000u
 
 /* The mailbox: words the testbench presets in the bus responder's memory. */

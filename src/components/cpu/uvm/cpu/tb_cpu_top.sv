@@ -6,11 +6,11 @@
 // The RAM starts with no file (RAM_INIT = ""): a sequence loads each program through the
 // hierarchy while rst_n is low.
 //
-// Build with +define+CPU_BUGS=7'b0000010 (any mask of cpu_pkg's BUG_* bits) to plant bugs
+// Build with +define+CPU_BUGS=9'b000000010 (any mask of cpu_pkg's BUG_* bits) to plant bugs
 // (`make mutants`): the tests must then fail. The core's timing options can be changed for a
 // measurement with -G on this module's parameters (`make perf CORE_OPTS=...`).
 `ifndef CPU_BUGS
-  `define CPU_BUGS 7'b0000000
+  `define CPU_BUGS 9'b000000000
 `endif
 
 module tb_cpu_top #(
@@ -40,6 +40,7 @@ module tb_cpu_top #(
     .REGS_DUALPORT(REGS_DUALPORT)
   ) dut (
     .clk(cif.clk), .rst_n(cif.rst_n),
+    .in_valid(cif.in_valid), .in_ready(cif.in_ready), .in_data(cif.in_data),
     .bus_valid(cif.bus_valid), .bus_ready(cif.bus_ready), .bus_addr(cif.bus_addr),
     .bus_wdata(cif.bus_wdata), .bus_wstrb(cif.bus_wstrb), .bus_rdata(cif.bus_rdata),
     .done(cif.done), .pass(cif.pass), .fail(cif.fail), .value(cif.value), .fault(cif.fault)

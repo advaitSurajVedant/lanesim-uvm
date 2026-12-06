@@ -4,6 +4,8 @@
 # class. The testbench counts the clocks from one change of value to the next. Block 1 is
 # empty: its count is the cost of the marker itself, which the testbench subtracts.
 # The external blocks need the external bus to answer at once (cpu_perf_test sets 0 waits).
+# Block 21 reads 32 words of the input stream: cpu_perf_test offers them back to back, or with
+# a gap after each take.
 	.equ	N, 32
 	.macro	mark id
 	li	t6, \id
@@ -96,7 +98,15 @@ main:
 	.rept	N
 	sw	zero, 0(s0)
 	.endr
-	mark	21			# end
+	mark	21			# load word, IN_DATA
+	.rept	N
+	lw	t2, 8(s0)
+	.endr
+	mark	22			# load, IN_STATUS
+	.rept	N
+	lw	t2, 12(s0)
+	.endr
+	mark	23			# end
 	li	a0, 0
 	ret
 
