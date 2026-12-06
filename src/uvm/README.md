@@ -511,6 +511,93 @@ firmware sends the word on (3 bus stores for a `LOAD`), so a back-to-back stream
 to 5 clocks (the first version of these tests), always has the next word ready: 0 of 5 tests
 caught it. The gaps of up to 200 clocks in `ls_run_test` and `ls_again_test` catch it.
 
+## Code coverage
+
+What the covergroups cannot show: which RTL lines and which signal bits the tests never exercise.
+`make coverage` builds two testbenches again with Verilator's `--coverage-line --coverage-toggle`
+in `build/cov/` (the normal builds stay without it, since coverage slows the simulation), on one
+design, `acc2`: the system level (every sys test, table for `src/rtl/system.f`, in
+`build/cov/sys_acc2/`) and the machine (every ls test of `acc2`, table for `src/rtl/lanesim.f`,
+in `build/cov/ls_acc2/`). Each test runs once on `SEED` and writes one data file;
+[`tools/coverage.py`](../../tools/coverage.py) merges them. A line point is one block of
+statements. A toggle point is one bit in one direction, so a bit has two. Coverage is off for the
+testbench and UVM files in these builds: with a line counter inside `vif()`, Verilator 5.055
+rejects `@(posedge vif().clk)` in the cpu's testbench. The PicoRV32 core is third-party code: its
+row is shown apart, is not in the total, and its holes are not listed. Paths are relative to `src/`.
+
+Measured 2026-12-06 from a clean tree (`git clean -xfdq`), `SEED=1`, `JOBS=2`: 627 s for both,
+`build/cov/sys_acc2/` 864 MB, `build/cov/ls_acc2/` 936 MB.
+
+System, 9 sys tests on `acc2`:
+
+| RTL file | Line points hit / total | % | Toggle points hit / total | % |
+|---|---:|---:|---:|---:|
+| `components/tile/rtl/tile_pkg.sv` | 0 / 0 | - | 0 / 0 | - |
+| `components/cluster/rtl/cluster_pkg.sv` | 0 / 0 | - | 0 / 0 | - |
+| `components/hostlink/rtl/hostlink_pkg.sv` | 0 / 0 | - | 0 / 0 | - |
+| `rtl/system_pkg.sv` | 0 / 0 | - | 0 / 0 | - |
+| `components/tile/rtl/tile_sdp_ram.sv` | 7 / 7 | 100.0 | 484 / 496 | 97.6 |
+| `components/tile/rtl/tile_ctrl.sv` | 11 / 15 | 73.3 | 146 / 256 | 57.0 |
+| `components/tile/rtl/tile_fetch.sv` | 9 / 10 | 90.0 | 295 / 370 | 79.7 |
+| `components/tile/rtl/tile_decode.sv` | 14 / 14 | 100.0 | 557 / 846 | 65.8 |
+| `components/tile/rtl/tile_state.sv` | 16 / 16 | 100.0 | 2,138 / 2,244 | 95.3 |
+| `components/tile/rtl/tile_read.sv` | 13 / 22 | 59.1 | 2,880 / 3,270 | 88.1 |
+| `components/tile/rtl/tile_execute.sv` | 8 / 8 | 100.0 | 2,416 / 2,462 | 98.1 |
+| `components/tile/rtl/tile.sv` | 0 / 0 | - | 2,519 / 2,806 | 89.8 |
+| `components/cluster/rtl/cluster_ctrl.sv` | 23 / 23 | 100.0 | 176 / 228 | 77.2 |
+| `components/cluster/rtl/cluster_exchange.sv` | 44 / 44 | 100.0 | 1,223 / 1,462 | 83.7 |
+| `components/cluster/rtl/cluster.sv` | 0 / 0 | - | 1,180 / 1,226 | 96.2 |
+| `rtl/system_cluster.sv` | 0 / 0 | - | 1,524 / 1,644 | 92.7 |
+| `components/hostlink/rtl/hostlink_reset.sv` | 3 / 3 | 100.0 | 8 / 8 | 100.0 |
+| `components/hostlink/rtl/hostlink_sync.sv` | 3 / 3 | 100.0 | 34 / 34 | 100.0 |
+| `components/hostlink/rtl/hostlink_fifo.sv` | 12 / 12 | 100.0 | 500 / 500 | 100.0 |
+| `components/hostlink/rtl/hostlink_exec.sv` | 24 / 25 | 96.0 | 1,364 / 1,442 | 94.6 |
+| `components/hostlink/rtl/hostlink_rbuf.sv` | 6 / 6 | 100.0 | 300 / 300 | 100.0 |
+| `components/hostlink/rtl/hostlink.sv` | 0 / 0 | - | 1,298 / 1,334 | 97.3 |
+| `rtl/system.sv` | 0 / 0 | - | 856 / 892 | 96.0 |
+| Total | 193 / 208 | 92.8 | 19,898 / 21,820 | 91.2 |
+
+Machine, 9 ls tests on `acc2`:
+
+| RTL file | Line points hit / total | % | Toggle points hit / total | % |
+|---|---:|---:|---:|---:|
+| `components/cpu/rtl/cpu_pkg.sv` | 0 / 0 | - | 0 / 0 | - |
+| `components/cpu/rtl/cpu_ram.sv` | 9 / 10 | 90.0 | 188 / 188 | 100.0 |
+| `components/cpu/rtl/cpu_map.sv` | 16 / 20 | 80.0 | 685 / 822 | 83.3 |
+| `components/cpu/rtl/cpu_regs.sv` | 10 / 10 | 100.0 | 161 / 224 | 71.9 |
+| `components/cpu/rtl/cpu.sv` | 0 / 0 | - | 942 / 1,290 | 73.0 |
+| `components/tile/rtl/tile_pkg.sv` | 0 / 0 | - | 0 / 0 | - |
+| `components/cluster/rtl/cluster_pkg.sv` | 0 / 0 | - | 0 / 0 | - |
+| `components/hostlink/rtl/hostlink_pkg.sv` | 0 / 0 | - | 0 / 0 | - |
+| `rtl/system_pkg.sv` | 0 / 0 | - | 0 / 0 | - |
+| `components/tile/rtl/tile_sdp_ram.sv` | 7 / 7 | 100.0 | 468 / 496 | 94.4 |
+| `components/tile/rtl/tile_ctrl.sv` | 11 / 15 | 73.3 | 121 / 256 | 47.3 |
+| `components/tile/rtl/tile_fetch.sv` | 9 / 10 | 90.0 | 287 / 370 | 77.6 |
+| `components/tile/rtl/tile_decode.sv` | 14 / 14 | 100.0 | 509 / 846 | 60.2 |
+| `components/tile/rtl/tile_state.sv` | 16 / 16 | 100.0 | 2,022 / 2,244 | 90.1 |
+| `components/tile/rtl/tile_read.sv` | 13 / 22 | 59.1 | 2,920 / 3,270 | 89.3 |
+| `components/tile/rtl/tile_execute.sv` | 8 / 8 | 100.0 | 2,416 / 2,462 | 98.1 |
+| `components/tile/rtl/tile.sv` | 0 / 0 | - | 2,442 / 2,806 | 87.0 |
+| `components/cluster/rtl/cluster_ctrl.sv` | 23 / 23 | 100.0 | 141 / 228 | 61.8 |
+| `components/cluster/rtl/cluster_exchange.sv` | 44 / 44 | 100.0 | 1,202 / 1,462 | 82.2 |
+| `components/cluster/rtl/cluster.sv` | 0 / 0 | - | 1,105 / 1,226 | 90.1 |
+| `rtl/system_cluster.sv` | 0 / 0 | - | 1,409 / 1,644 | 85.7 |
+| `components/hostlink/rtl/hostlink_reset.sv` | 3 / 3 | 100.0 | 8 / 8 | 100.0 |
+| `components/hostlink/rtl/hostlink_sync.sv` | 3 / 3 | 100.0 | 34 / 34 | 100.0 |
+| `components/hostlink/rtl/hostlink_fifo.sv` | 12 / 12 | 100.0 | 484 / 500 | 96.8 |
+| `components/hostlink/rtl/hostlink_exec.sv` | 21 / 25 | 84.0 | 1,266 / 1,442 | 87.8 |
+| `components/hostlink/rtl/hostlink_rbuf.sv` | 6 / 6 | 100.0 | 300 / 300 | 100.0 |
+| `components/hostlink/rtl/hostlink.sv` | 0 / 0 | - | 1,252 / 1,334 | 93.9 |
+| `rtl/system.sv` | 0 / 0 | - | 821 / 892 | 92.0 |
+| `components/hostlink/rtl/hostlink_regs.sv` | 24 / 24 | 100.0 | 690 / 742 | 93.0 |
+| `rtl/lanesim.sv` | 0 / 0 | - | 672 / 746 | 90.1 |
+| Total | 249 / 272 | 91.5 | 22,545 / 25,832 | 87.3 |
+| `components/cpu/vendor/picorv32/picorv32.v`: vendored, not ours, no target | 274 / 524 | 52.3 | 2,970 / 4,944 | 60.1 |
+
+The points never hit, 1,937 at the system level and 3,310 on the machine, are listed in
+`build/cov/sys_acc2/holes.txt` and `build/cov/ls_acc2/holes.txt`. They are not yet closed by a
+test or excluded with a reason (stage B).
+
 ## Run it
 
 From the main directory of the repository:
@@ -533,6 +620,7 @@ make ls-design-bug                             # accbug2: 0 mismatches, code 4
 make ls-perf                                   # the machine's clocks per simulated cycle
 make fault-demo SPLIT=2                        # only the changed exchange entry
 make perf                                      # the measurements
+make coverage                                  # line and toggle coverage of the RTL, sys and ls on acc2
 ./build/acc2/uvm/Vtb_system_top +UVM_TESTNAME=sys_random_test +PROG=build/acc2 \
   +HOST_NS=10 +CLUSTER_NS=13.7 +PHASE_NS=2.9
 ```
