@@ -10,7 +10,7 @@
 // SYSTEM_BUGS plants wiring bugs between the cluster and the tiles (system_pkg, `make mutants`):
 // the tests must then fail.
 `ifndef SYSTEM_BUGS
-  `define SYSTEM_BUGS 5'b00000
+  `define SYSTEM_BUGS 9'b000000000
 `endif
 
 module tb_system_cluster_rows_top;

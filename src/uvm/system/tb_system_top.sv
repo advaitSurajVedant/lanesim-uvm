@@ -12,10 +12,10 @@
 // the hostlink and the cluster, as the cluster's ports see it, for the monitors. Its probes are
 // the hostlink's FIFO levels and barrier waits, for coverage only.
 //
-// Build with +define+SYSTEM_BUGS=5'b00001 (any mask of system_pkg's BUG_* bits) to plant wiring
+// Build with +define+SYSTEM_BUGS=9'b000000001 (any mask of system_pkg's BUG_* bits) to plant wiring
 // bugs (`make mutants`): the tests must then fail.
 `ifndef SYSTEM_BUGS
-  `define SYSTEM_BUGS 5'b00000
+  `define SYSTEM_BUGS 9'b000000000
 `endif
 
 module tb_system_top;

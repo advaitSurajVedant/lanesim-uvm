@@ -11,7 +11,7 @@ binary as an argument). A script that knows one component's details stays in tha
 | `fmax.sh` | Places and routes one module for a Lattice ECP5-85 FPGA with nextpnr and prints its clock speed per clock and seed, its slowest path and its cell counts. No I/O pads, so paths to and from ports are not timed. An estimate. | top module, `.f` file list, optional `read_slang` arguments | a few lines on stdout, `<top>_stat.txt`, one `pnr_s<seed>.log` per seed |
 | `draw.py` | Draws a block diagram from a short text description, always in the same colors. `--all` redraws every figure in the repository. | `docs/img/<name>.toml` | `docs/img/<name>.svg` |
 | `new_component.py` | Creates the folder of a new component from `templates/`: specification, test plan, interface diagram, RTL file list. | component name | `src/components/<component>/` |
-| `check_repo.py` | Checks the layout rules: every component has a specification and a test plan, file lists match the files (also `src/rtl/system.f` of the top level), every figure has its source, links resolve, no old names. Reads files only. | nothing | list of problems |
+| `check_repo.py` | Checks the layout rules: every component has a specification and a test plan, file lists match the files (also `src/rtl/system.f` and `src/rtl/lanesim.f` of the top level), every figure has its source, links resolve, no old names. Reads files only. | nothing | list of problems |
 | `depth.py` | Counts gates on the longest path into every register (unit delay). Shows where the critical paths of a pipeline are. Not timing. | top module, `.f` file list, optional RAM stub | table on stdout, `depth.json` |
 
 Each component's `Makefile` calls these, so the usual way to run them is `make regress`, `make synth`,
@@ -42,5 +42,6 @@ A dashed outline means planned, not built yet.
 |---|---|---|
 | `flip_bit.py` | `src/components/tile/uvm/` | Flips one truth-table bit of a tile program. Knows the tile's instruction format. |
 | `tile_sdp_ram_stub.sv` | `src/components/tile/syn/` | The timing stand-in for the tile's RAM that `depth.py` swaps in. |
+| `cpu_ram_stub.sv` | `src/components/cpu/syn/` | The same for the cpu's RAM, for `make depth-lanesim` in the main directory. |
 | `docgen.py` | `src/components/compiler/` | Draws a compiled program as figures. Knows the compiler's output files. |
 | `pipeline.py` | `src/components/tile/docs/img/` | The tile's stage-by-stage figure, which `draw.py` cannot draw. It takes its colors from `draw.py`. |

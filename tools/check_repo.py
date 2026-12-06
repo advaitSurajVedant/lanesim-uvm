@@ -10,9 +10,11 @@ src/uvm/ (and src/fw/, if it exists). The rules:
                the top-level README links to every component
     rtl        a component with rtl/ has rtl/<component>.f; every file it lists exists; every file in
                rtl/ is listed; every RTL file name starts with the component's name
-    top level  src/README.md exists; the same file-list rules for src/rtl/, with the name system
-               (src/rtl/system.f); src/uvm/README.md exists; the top-level README links
-               src/rtl/README.md and src/uvm/README.md
+    top level  src/README.md exists; the same file-list rules for src/rtl/, with the names system
+               and lanesim (src/rtl/system.f, src/rtl/lanesim.f: every file in src/rtl/ is in one of
+               them and starts with one of the names); src/uvm/README.md exists; the top-level
+               README links src/rtl/README.md and src/uvm/README.md; src/fw/, if it exists, has a
+               README.md that the top-level README links
     figures    every docs/img/<name>.svg has its source beside it (<name>.toml or <name>.py),
                and every source has its .svg
     markdown   every relative link and image resolves; no Mermaid blocks
@@ -26,7 +28,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SRC = ROOT / 'src'
 COMPONENTS = SRC / 'components'
-TOP = 'system'    # name of the top-level RTL: src/rtl/system.f, src/rtl/system*.sv
+TOP = ('system', 'lanesim')   # names of the top-level RTL: src/rtl/<name>.f, src/rtl/<name>*.sv
 # old names that must not come back: (text, what replaced it)
 STALE = [
     ('TESTPLAN.md', 'uvm/README.md or tests/README.md'),
@@ -61,20 +63,24 @@ def main():
     def problem(path, text):
         bad.append(f'{pathlib.Path(path).relative_to(ROOT)}: {text}')
 
-    def check_rtl(rtl, name):          # rtl/<name>.f lists exactly the files of rtl/
-        flist = rtl / f'{name}.f'
-        if not flist.exists():
-            problem(rtl, f'no file list {name}.f')
-            return
-        listed = flist.read_text().split()
-        for entry in listed:
-            if not (rtl / entry).exists():
-                problem(flist, f'lists {entry}, which does not exist')
+    def check_rtl(rtl, names):         # the rtl/<name>.f lists hold exactly the files of rtl/
+        names = (names,) if isinstance(names, str) else names
+        listed = set()
+        for name in names:
+            flist = rtl / f'{name}.f'
+            if not flist.exists():
+                problem(rtl, f'no file list {name}.f')
+                continue
+            for entry in flist.read_text().split():
+                listed.add(pathlib.Path(entry).name if '/' not in entry else entry)
+                if not (rtl / entry).exists():
+                    problem(flist, f'lists {entry}, which does not exist')
+        lists = ' or '.join(f'{n}.f' for n in names)
         for f in sorted(rtl.glob('*.sv')) + sorted(rtl.glob('*.v')):
             if f.name not in listed:
-                problem(f, f'not in {flist.name}')
-            if not f.name.startswith(name):
-                problem(f, f'name does not start with "{name}"')
+                problem(f, f'not in {lists}')
+            if not f.name.startswith(names):
+                problem(f, 'name does not start with ' + ' or '.join(f'"{n}"' for n in names))
 
     comps = components()
     top = (ROOT / 'README.md').read_text() if (ROOT / 'README.md').exists() else ''
@@ -98,8 +104,11 @@ def main():
     for page in ('src/rtl/README.md', 'src/uvm/README.md'):
         if f']({page})' not in top:
             bad.append(f'README.md: does not link {page}')
-    if (SRC / 'fw').is_dir() and not (SRC / 'fw/README.md').exists():
-        problem(SRC / 'fw', 'no README.md')
+    if (SRC / 'fw').is_dir():
+        if not (SRC / 'fw/README.md').exists():
+            problem(SRC / 'fw', 'no README.md')
+        if '](src/fw/README.md)' not in top:
+            bad.append('README.md: does not link src/fw/README.md')
 
     for svg in tracked('**/docs/img/*.svg'):
         if not (svg.with_suffix('.toml').exists() or svg.with_suffix('.py').exists()):
@@ -140,7 +149,7 @@ def main():
     for line in bad:
         print(line)
     print(f'check_repo: {len(comps)} components ({", ".join(p.name for p in comps)}) and the top level '
-          f'(src/rtl/, src/uvm/), {len(bad)} problem{"" if len(bad) == 1 else "s"}')
+          f'(src/rtl/, src/fw/, src/uvm/), {len(bad)} problem{"" if len(bad) == 1 else "s"}')
     return 1 if bad else 0
 
 

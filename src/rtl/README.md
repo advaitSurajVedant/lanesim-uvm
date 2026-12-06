@@ -16,7 +16,7 @@ are tested together in the top-level `src/uvm/`.
 **State: `system_cluster` and `system`: RTL and a UVM testbench at two levels, `system_cluster`
 driven directly on the cluster's ports, and `system` with a controller that runs the accumulator
 design through the hostlink, both compared with the design's own RTL. Placed and routed by an
-open tool as an estimate; not run on a board. `lanesim`: specified, not built.** What is tested,
+open tool as an estimate; not run on a board. `lanesim`: RTL, lint clean; not yet simulated.** What is tested,
 and how, is in [uvm/README.md](../uvm/README.md).
 
 ## Why
@@ -283,8 +283,9 @@ make lint                 # Verilator lint of lanesim, system and system_cluster
 make regress              # UVM: tiles + cluster (row level, design level), then through the hostlink
 make mutants              # 5 planted wiring bugs and a changed exchange entry: every one must be caught
 make perf                 # clocks per simulated cycle, driven directly and through the hostlink
-make fmax                 # clock speed of system and of system_cluster, 2 tiles, Lattice ECP5-85
-make depth                # gates on the longest path into every register of system_cluster, 2 tiles
+make fmax                 # clock speed of system, system_cluster and lanesim, 2 tiles, Lattice ECP5-85
+make synth                # LUTs, flip-flops and RAMs of lanesim, 2 tiles, AMD 7 series
+make depth                # gates on the longest path into every register of system_cluster, then of lanesim, 2 tiles
 make help                 # every target
 ```
 

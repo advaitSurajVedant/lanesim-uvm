@@ -138,8 +138,10 @@ them every flip-flop of the accumulator holds the same value on both sides.
 
 ## Do the tests fail when they should?
 
-`BUGS` is a 5-bit parameter of `system` and `system_cluster`, one bit per planted wiring bug
-(`BUG_*` in [`rtl/system_pkg.sv`](../rtl/system_pkg.sv)). `make mutants` builds each and runs
+`BUGS` is a 9-bit parameter of `lanesim`, `system` and `system_cluster`, one bit per planted
+wiring bug (`BUG_*` in [`rtl/system_pkg.sv`](../rtl/system_pkg.sv)). Bits 0 to 4 are below;
+bits 5 to 8, in `lanesim`, are in [Machine](#planted-wiring-bugs). The tables name a mask by its
+low bits: `001` is `9'b000000001`. `make mutants` builds each and runs
 the tests below. Each must report mismatches. Then it changes one exchange entry
 (`system_cluster/flip_entry.py`) of `acc2` and of `acc3` and runs `acc_mixed_test`
 (`make fault-demo`). Results of 2026-12-05, seed 1.
