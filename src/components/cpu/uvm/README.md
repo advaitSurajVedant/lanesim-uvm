@@ -19,7 +19,7 @@ core's own results, as a smoke test of the core as configured, not as verificati
 
 | Class | Job |
 |---|---|
-| Program | C or assembly in `prog/`, built with `riscv64-unknown-elf-gcc` into a hex file under `build/`. The testbench loads it into the cpu's RAM through the hierarchy, in reset |
+| Program | C or assembly in `prog/`, built with `riscv64-unknown-elf-gcc` and the cpu's `sw/` (start code, linker script, `cpu.h`) into a hex file under `build/`. The testbench loads it into the cpu's RAM through the hierarchy, in reset |
 | Bus responder | Plays the external bus. A memory of its own; answers each transfer after 0 to N clocks (knobs). A sequence may preset its words: the programs read their knobs from it |
 | Stream agent | A UVM agent on the input stream: sequencer, driver and monitor; passive (`is_active` = `UVM_PASSIVE`), the monitor only. `cpu_stream_seq` sends `cpu_stream_item`s (a word and its gap) from a list of words, with a gap of 0 to N clocks before each (knobs; 0 is back to back). The driver leaves the gap, then holds the word until it is taken. A reset takes nothing and the word stays offered. A new stream, started in reset, first drops the words not yet taken: the sequence stops sending and the driver ends its item untaken (the reset pattern of `hostlink_bus_driver`, no process killed). The monitor is passive: every clock, `in_valid`, `in_ready`, `in_data`, whether a word is taken and whether the take is back to back. The agent's analysis port carries its reports |
 | Core monitor | Passive. Every clock: the core's request (`mem_valid`, address, data, byte enables, fetch or data), the answer the wrapper gave (`mem_ready`, read data) and the core's `trap`. Probes inside `cpu` |

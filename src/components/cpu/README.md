@@ -145,7 +145,20 @@ bus, so the bus costs no clock of its own. The input stream is decoded the same 
 is the core's request through the decode, and `in_valid` and `in_data` go to the core's answer
 and read data. See [Decisions](#decisions).
 
-## Numbers
+## Software
+
+`sw/` holds what any program for this CPU needs. The test programs in `uvm/prog/` and the
+[firmware](../../fw/README.md) of `lanesim` are built with it.
+
+| File | What it is |
+|---|---|
+| `sw/cpu_start.S` | The start code at address 0: clears `.bss`, calls `main`, writes `done` with `pass` if `main` returns 0, else `done` with `fail`, then waits in a loop |
+| `sw/cpu_link.ld` | The linker script: everything in the RAM from address 0, sized for `RAM_WORDS` = 4,096. The link fails if less than 512 bytes are left for the stack |
+| `sw/cpu.h` | The register addresses of the memory map: `STATUS`, `VALUE`, `IN_DATA`, `IN_STATUS`, `EXT_BASE` |
+
+`riscv64-unknown-elf-gcc` with `-march=rv32i -mabi=ilp32 -ffreestanding -nostdlib -nostartfiles`.
+The RAM is not reloaded by a reset, so a program must not rely on `.data` it changed before.
+
 
 Size and clock speed measured on 2026-12-06 with the defaults (`RAM_WORDS` = 4,096, the core
 options in [Decisions](#decisions), no planted bug), with the input stream port.
