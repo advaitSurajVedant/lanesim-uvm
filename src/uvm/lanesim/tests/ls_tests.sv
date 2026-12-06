@@ -114,3 +114,14 @@ class ls_fault_test extends lanesim_base_test;
     return lanesim_fault_vseq::type_id::create("vseq");
   endfunction
 endclass
+
+// make perf: clocks per simulated cycle with the cpu as the controller (lanesim_perf).
+class ls_perf_test extends lanesim_base_test;
+  `uvm_component_utils(ls_perf_test)
+  function new(string name, uvm_component parent);
+    super.new(name, parent);
+  endfunction
+  function lanesim_vseq_base make_vseq();
+    return lanesim_perf_vseq::type_id::create("vseq");
+  endfunction
+endclass

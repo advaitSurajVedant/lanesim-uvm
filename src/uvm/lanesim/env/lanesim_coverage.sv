@@ -176,6 +176,7 @@ class lanesim_coverage extends uvm_component;
 
   // ---- Cycle monitor: a mailbox that changed from one cycle to the next --------------------------
   function void write_cv_cyc(lanesim_cycle_obs o);
+    if (o.kind == CYC_START) return;
     if (o.kind != CYC_ROWS) begin
       mbox_prev.delete();
       return;

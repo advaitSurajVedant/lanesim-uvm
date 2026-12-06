@@ -205,7 +205,7 @@ class lanesim_scoreboard extends uvm_component;
 
   // ---- K0 and K2 -------------------------------------------------------------------------------
   function void write_ls_cyc(lanesim_cycle_obs o);
-    if (cur == null || !cur.compared || o.kind == CYC_RESET) return;
+    if (cur == null || !cur.compared || o.kind == CYC_RESET || o.kind == CYC_START) return;
     if (o.kind == CYC_LOAD) check_load(o);
     else                    check_rows(o);
   endfunction

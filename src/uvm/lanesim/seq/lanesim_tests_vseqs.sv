@@ -166,17 +166,6 @@ class lanesim_closure_vseq extends lanesim_reset_vseq;
     super.new(name);
   endfunction
 
-  // The first seed from s whose step 1 has N in [lo, hi] with run_max rm.
-  function int unsigned seed_for(lanesim_image img, int unsigned s, int unsigned rm, int unsigned lo, int unsigned hi);
-    lanesim_plan p = lanesim_plan::type_id::create("p");
-    for (int unsigned k = s; k < s + 10000; k++) begin
-      p.make(img, k, 1, rm);
-      if (p.n[0] >= lo && p.n[0] <= hi) return k;
-    end
-    `uvm_fatal("SEED", $sformatf("no seed from %0d gives N in %0d to %0d", s, lo, hi))
-    return s;
-  endfunction
-
   task body();
     lanesim_image img   = own_image();
     string        other = p_sequencer.cfg.tiles == 2 ? "acc3" : "acc2";
@@ -208,5 +197,21 @@ class lanesim_fault_vseq extends lanesim_vseq_base;
     int            idx;
     e.fault = 1'b1;
     run(own_image(), seed, 8, 1, e, idx);
+  endtask
+endclass
+
+// make perf: a run of 16 steps of 1 cycle, then one RUN of 100 (1 step, run_max 128, the first
+// seed from +SEED whose N is 100), both compared. The test sets the clock periods.
+class lanesim_perf_vseq extends lanesim_vseq_base;
+  `uvm_object_utils(lanesim_perf_vseq)
+  function new(string name = "lanesim_perf_vseq");
+    super.new(name);
+  endfunction
+  task body();
+    lanesim_image img = own_image();
+    int           idx;
+    run(img, seed, 16, 1, compared("16 steps of 1 cycle"), idx);
+    run(img, seed_for(img, seed, 128, 100, 100), 1, 128, compared("one RUN of 100"), idx);
+    reset();
   endtask
 endclass

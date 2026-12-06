@@ -132,6 +132,17 @@ class lanesim_vseq_base extends uvm_sequence;
     if (p_sequencer.sb.judged == n0) p_sequencer.sb.timed_out(clocks);
   endtask
 
+  // The first seed from s whose step 1 has N in [lo, hi] with run_max rm.
+  function int unsigned seed_for(lanesim_image img, int unsigned s, int unsigned rm, int unsigned lo, int unsigned hi);
+    lanesim_plan p = lanesim_plan::type_id::create("p");
+    for (int unsigned k = s; k < s + 10000; k++) begin
+      p.make(img, k, 1, rm);
+      if (p.n[0] >= lo && p.n[0] <= hi) return k;
+    end
+    `uvm_fatal("SEED", $sformatf("no seed from %0d gives N in %0d to %0d", s, lo, hi))
+    return s;
+  endfunction
+
   // J1: the image of the build's design, 8 steps of 1 cycle, compared.
   task body();
     int idx;

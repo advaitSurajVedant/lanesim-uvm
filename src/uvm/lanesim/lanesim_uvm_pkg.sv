@@ -52,6 +52,7 @@ package lanesim_uvm_pkg;
   `include "uvm/lanesim/ref/lanesim_ref_seq.sv"
   `include "uvm/lanesim/env/lanesim_scoreboard.sv"
   `include "uvm/lanesim/env/lanesim_coverage.sv"
+  `include "uvm/lanesim/env/lanesim_perf.sv"
   `include "uvm/lanesim/env/lanesim_vsqr.sv"
   `include "uvm/lanesim/env/lanesim_env.sv"
   `include "uvm/lanesim/seq/lanesim_vseq_base.sv"

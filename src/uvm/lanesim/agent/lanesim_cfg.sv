@@ -5,8 +5,8 @@ class lanesim_cfg extends uvm_object;
   virtual lanesim_if       vif;
   virtual lanesim_probe_if pvif;
   virtual lanesim_ref_if   ref_vif[$];   // the reference copies, REF_COPIES of them
-  lanesim_tile_probe       tile_probe[$];
-  lanesim_cluster_probe    cluster_probe;
+  lanesim_probe_tile       tile_probe[$];
+  lanesim_probe_cluster    cluster_probe;
 
   int unsigned tiles      = 2;           // TILES of the lanesim under test (tb_lanesim_top)
   string       dname      = "acc2";       // the build's design: its image is <img_dir>/<design>/image.hex

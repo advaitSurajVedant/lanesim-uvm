@@ -53,6 +53,7 @@ def parse(log):
         'cov': (lambda m: float(m.group(1)) if m else None)(re.search(r'coverage\s+([\d.]+)%', log)),
         'lanes_passed': f'{lanes.group(1)}/{lanes.group(2)}' if lanes else '?',
         'failing': failing.group(1).strip() if failing else '',
+        'by_check': (lambda m: m.group(1).strip() if m else '')(re.search(r'by check, wrong of compared:(.*)', log)),
         'clocks': re.search(r'tile clocks per simulated cycle: ([\d.]+) running the program, ([\d.]+) with host I/O', log),
     }
 
@@ -107,6 +108,8 @@ def main():
               f'{"-" if r["cov"] is None else format(r["cov"], ".1f") + "%":>6} '
               f'{"-" if not r["clocks"] else r["clocks"].group(1) + "+" + format(float(r["clocks"].group(2)) - float(r["clocks"].group(1)), ".1f"):>9} '
               f'{dt:>5.1f}s  {verdict}')
+        if r['by_check'] and (args.expect_bug or args.expect_mismatch or not ok):
+            print(f'    by check, wrong of compared: {r["by_check"]}')
         if r['failing'] and (args.expect_bug or args.expect_mismatch or not ok):
             print(f'    failing lanes, as lane(lane test@first bad cycle): {r["failing"]}')
         if not ran:

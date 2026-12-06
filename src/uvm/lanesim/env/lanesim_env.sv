@@ -1,7 +1,7 @@
 // The environment: the cpu's stream agent (active) on img_*, the hostlink's command and result
 // agents (passive) on the wires between hostlink_regs and the hostlink, the pin monitor, the
 // cycle monitor (backdoor), the reference agent on the reference copies, the scoreboard, the
-// coverage and the virtual sequencer.
+// coverage, the perf counter and the virtual sequencer.
 class lanesim_env extends uvm_env;
   `uvm_component_utils(lanesim_env)
   lanesim_cfg           cfg;
@@ -14,6 +14,7 @@ class lanesim_env extends uvm_env;
   lanesim_ref_agent     refa;
   lanesim_scoreboard    sb;
   lanesim_coverage      cov;
+  lanesim_perf          perf;
   lanesim_vsqr          vsqr;
 
   function new(string name, uvm_component parent);
@@ -33,6 +34,7 @@ class lanesim_env extends uvm_env;
     refa   = lanesim_ref_agent::type_id::create("refa", this);
     sb     = lanesim_scoreboard::type_id::create("sb", this);
     cov    = lanesim_coverage::type_id::create("cov", this);
+    perf   = lanesim_perf::type_id::create("perf", this);
     vsqr   = lanesim_vsqr::type_id::create("vsqr", this);
   endfunction
 
@@ -47,6 +49,8 @@ class lanesim_env extends uvm_env;
     stream.ap.connect(cov.stream_imp);
     pins.ap.connect(cov.end_imp);
     cyc.ap.connect(cov.cyc_imp);
+    cmd.mon.ap.connect(perf.cmd_imp);
+    cyc.ap.connect(perf.cyc_imp);
     vsqr.cfg        = cfg;
     vsqr.ccfg       = ccfg;
     vsqr.stream_sqr = stream.sqr;

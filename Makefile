@@ -310,25 +310,47 @@ ls-one: $(LS_BIN) $(FW_HEX) $(LS_FAULT_HEX) $(LS_IMAGES)
 	@echo "the machine, $(LS_DESIGN) on lanesim with $(LS_TILES) tiles:"
 	@$(PYTHON) tools/regress.py --bin $(LS_BIN) --logs $(LS_DIR)/logs --seed $(SEED) $(LS_ARGS) $(LS_TESTS)
 
-# Bits 5 to 8 (lanesim's own wiring): one build each, on acc2; each listed test must see a wrong
-# end. Bit 7 (in_valid tied high) shows only when the cpu reads during a gap of the stream, so only
-# the tests with long gaps are listed for it. Each build is deleted after its run; the logs stay.
-LS_MUTANTS ?= 000100000 001000000 010000000 100000000
-LS_MUT_DIR := $(LS_DIR)_mut_$(MUT_MASK)
+# The planted problems of the machine (src/uvm/README.md, Machine, Planted problems).
+# ls-mutants: each of the 9 wiring bugs of system_pkg, one build each on acc2; each listed test must
+# show mismatches. Bit 7 (in_valid tied high) shows only when the cpu reads during a gap of the
+# stream, so only the tests with long gaps are listed for it. Each build is deleted after its run;
+# the logs stay.
+LS_MUTANTS ?= 000000001 000000010 000000100 000001000 000010000 000100000 001000000 010000000 100000000
+LS_MUT_DIR := build/ls_acc2_mut_$(MUT_MASK)
+LS_MUT_ALL := ls_smoke_test ls_run_test ls_long_test ls_again_test ls_image_test ls_reset_test ls_ratio_test
 LS_MUT_TESTS_010000000 := ls_run_test ls_again_test
-LS_MUT_TESTS = $(or $(LS_MUT_TESTS_$(MUT_MASK)),$(LS_TESTS))
+LS_MUT_TESTS = $(or $(LS_MUT_TESTS_$(MUT_MASK)),$(LS_MUT_ALL))
 
-ls-mutants: ## lanesim's planted wiring bugs, each against the machine's tests on acc2
+.PHONY: ls-fault-image ls-design-bug
+ls-mutants: ## the 9 planted wiring bugs, each against the machine's tests on acc2
 	@for m in $(LS_MUTANTS); do \
-	  $(MAKE) --no-print-directory mutant-ls MUT_MASK=$$m || exit 1; \
+	  $(MAKE) --no-print-directory mutant-ls MUT_MASK=$$m LS_DESIGN=acc2 || exit 1; \
 	done
 
 mutant-ls: $(FW_HEX) $(LS_IMAGES)
-	@echo "planted bug mask $(MUT_MASK), lanesim:"
+	@echo "planted bug mask $(MUT_MASK), lanesim, acc2:"
 	$(call ls_build,$(LS_MUT_DIR)/uvm,"+define+LANESIM_BUGS=9'b$(MUT_MASK)")
 	@$(PYTHON) tools/regress.py --expect-mismatch --bin $(LS_MUT_DIR)/uvm/Vtb_lanesim_top \
 	  --logs $(LS_MUT_DIR)/logs --seed $(SEED) $(LS_MUT_TESTS)
 	@rm -r $(LS_MUT_DIR)/uvm
+
+# The compiler's output changed: entry 0 of acc2's exchange table with bit 0 flipped, in image.hex
+# too, with its sum made right again. The machine runs it; the reference does not care.
+ls-fault-image: $(FW_HEX) $(LS_IMAGES) ## acc2's image with one exchange entry changed; K0 to K5 must show it
+	@$(MAKE) --no-print-directory ls-build LS_DESIGN=acc2
+	@$(PYTHON) src/uvm/system_cluster/flip_entry.py build/acc2 build/ls_fault_image/acc2 --image
+	@echo "acc2's image with one exchange entry changed, lanesim:"
+	@$(PYTHON) tools/regress.py --expect-mismatch --bin build/ls_acc2/uvm/Vtb_lanesim_top \
+	  --logs build/ls_fault_image/logs --seed $(SEED) \
+	  --test-args ls_smoke_test=+IMG_DIR=build/ls_fault_image --test-args ls_run_test=+IMG_DIR=build/ls_fault_image \
+	  ls_smoke_test ls_run_test
+
+# The input design wrong (question 2): no mismatch with the reference, and its checks fire.
+ls-design-bug: $(FW_HEX) $(LS_IMAGES) ## accbug2: 0 mismatches against the reference, the design's checks fire
+	@$(MAKE) --no-print-directory ls-build LS_DESIGN=accbug2
+	@echo "accbug2, a bug in the input design, lanesim:"
+	@$(PYTHON) tools/regress.py --expect-bug --bin build/ls_accbug2/uvm/Vtb_lanesim_top \
+	  --logs build/ls_accbug2/bug-logs --seed $(SEED) ls_design_bug_test
 
 # ---- Measurements -----------------------------------------------------------------------------
 # Per split: acc_random_test driven directly on system_cluster (the driver's clock count), then
@@ -336,8 +358,20 @@ mutant-ls: $(FW_HEX) $(LS_IMAGES)
 PERF_CLOCKS ?= 10:10 30:10
 
 .PHONY: perf perf-one
-perf: ## clocks per simulated cycle, 2 and 3 tiles: driven directly, then through the hostlink at 2 host clocks
+perf: ## clocks per simulated cycle, 2 and 3 tiles: driven directly, through the hostlink, then on the machine
 	@for s in $(SPLITS); do $(MAKE) --no-print-directory perf-one SPLIT=$$s || exit 1; done
+	@for d in acc2 acc3; do $(MAKE) --no-print-directory ls-perf LS_DESIGN=$$d || exit 1; done
+
+# The machine, its cpu as the controller: ls_perf_test, host and cluster clock 10 ns.
+.PHONY: ls-perf
+ls-perf: $(LS_BIN) $(FW_HEX) $(LS_IMAGES)
+	@mkdir -p $(LS_DIR)/perf
+	@log=$(LS_DIR)/perf/ls_perf.log; \
+	  $(LS_BIN) +UVM_TESTNAME=ls_perf_test +SEED=$(SEED) +verilator+seed+$(SEED) +HOST_NS=10 +CLUSTER_NS=10 \
+	    +PHASE_NS=0 > $$log 2>&1; \
+	  echo "$(LS_DESIGN), lanesim, the cpu as the controller (ls_perf_test), host and cluster clock 10 ns:"; \
+	  grep -h 'UVM_INFO.*\[PERF\] ' $$log | sed -e 's/^UVM_INFO.*\[PERF\] /  /'; \
+	  grep -q 'UVM_ERROR :    0' $$log || { echo "  errors, see $$log"; exit 1; }
 
 perf-one: $(DESIGN_BIN) $(UVM_BIN)
 	@mkdir -p $(DBUILD)/perf
@@ -367,7 +401,7 @@ MUT_ROWS    ?= rows_random_test rows_stall_test
 MUT_DESIGN  ?= acc_random_test
 
 .PHONY: mutants mutant-sys mutant-sc
-mutants: ## each of the 9 planted wiring bugs in turn, then a changed exchange entry; all must be caught
+mutants: ## the 9 planted wiring bugs at their levels, a changed exchange entry; then the machine's planted problems
 	@for m in $(SYS_MUTANTS); do \
 	  $(MAKE) --no-print-directory mutant-sys MUT_MASK=$$m SPLIT=2 || exit 1; \
 	done
@@ -379,6 +413,8 @@ mutants: ## each of the 9 planted wiring bugs in turn, then a changed exchange e
 	  $(MAKE) --no-print-directory fault-demo SPLIT=$$s || exit 1; \
 	done
 	@$(MAKE) --no-print-directory ls-mutants
+	@$(MAKE) --no-print-directory ls-fault-image
+	@$(MAKE) --no-print-directory ls-design-bug
 
 MUT_DIR := $(DBUILD)/mut_$(MUT_MASK)
 

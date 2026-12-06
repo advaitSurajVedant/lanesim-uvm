@@ -134,12 +134,12 @@ module tb_lanesim_top;
   assign pif.done        = dut.u_system.done;
 
   // ---- Backdoor objects: a class per tile and one for the cluster, with the paths in them -------
-  lanesim_tile_probe    tile_probes [TILES];
-  lanesim_cluster_probe cluster_probe;
+  lanesim_probe_tile    tile_probes [TILES];
+  lanesim_probe_cluster cluster_probe;
   int                   n_probes = 0;
 
   for (genvar k = 0; k < TILES; k++) begin : g_tile_probe
-    class tile_probe extends lanesim_tile_probe;
+    class tile_probe extends lanesim_probe_tile;
       function logic [74:0] prog(int unsigned i);
         return dut.u_system.u_cluster.g_tile[k].u_tile.u_fetch.u_prog.mem[i];
       endfunction
@@ -165,7 +165,7 @@ module tb_lanesim_top;
   end
 
   if (1) begin : g_cluster_probe
-    class xchg_probe extends lanesim_cluster_probe;
+    class xchg_probe extends lanesim_probe_cluster;
       function logic [29:0] xchg(int unsigned i);
         return dut.u_system.u_cluster.u_cluster.u_xchg.u_table.mem[i];
       endfunction

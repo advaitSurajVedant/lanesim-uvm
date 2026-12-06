@@ -1,4 +1,4 @@
-// Cycle monitor: passive, on the cluster clock. Reports each reset; at the first start of the
+// Cycle monitor: passive, on the cluster clock. Reports each reset and each start; at the first start of the
 // cluster after a reset, the load (every tile's program memory and cfg_ff_base, the exchange
 // table and its length) and the rows below; after every done of the cluster (every tile done,
 // the exchange finished), the rows below. Rows: both rows of every flip-flop pair, every mailbox,
@@ -61,21 +61,41 @@ class lanesim_cycle_monitor extends uvm_monitor;
         loaded = 1'b0;
         continue;
       end
-      if (p.start === 1'b1 && !loaded) begin
-        loaded = 1'b1;
-        settle();
-        if (p.rst_n === 1'b1) begin
-          ap.write(load_obs());
-          ap.write(rows_obs(0));
+      if (p.start === 1'b1) begin
+        lanesim_cycle_obs s = lanesim_cycle_obs::type_id::create("obs");
+        s.kind    = CYC_START;
+        s.t       = $realtime;
+        s.t_event = $realtime;
+        s.cyc     = cyc;
+        ap.write(s);
+        if (!loaded) begin
+          loaded = 1'b1;
+          read_later(0, 1'b1);
         end
       end
       if (p.done === 1'b1) begin
         cyc++;
-        settle();
-        if (p.rst_n === 1'b1) ap.write(rows_obs(cyc));
+        read_later(cyc, 1'b0);
       end
     end
   endtask
+
+  // The rows (and at the first start the load) cfg.settle clocks from now, without holding up
+  // the watch: a start can come within those clocks of a done.
+  function void read_later(int unsigned cyc, bit with_load);
+    realtime te = $realtime;
+    fork
+      begin
+        settle();
+        if (p.rst_n === 1'b1) begin
+          lanesim_cycle_obs r = rows_obs(cyc);
+          r.t_event = te;
+          if (with_load) ap.write(load_obs());
+          ap.write(r);
+        end
+      end
+    join_none
+  endfunction
 
   task settle();
     repeat (cfg.settle) @(negedge p.cluster_clk);
