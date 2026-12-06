@@ -81,15 +81,15 @@ builds each one and runs two tests on it. Both must catch it with a scoreboard m
 
 | `BUGS` | Planted problem | Tests | Result |
 |---|---|---|---|
-| `000000001` | The RAM's byte enables in the wrong order | `cpu_ram_test`, `cpu_selfcheck_test` | Not run yet |
-| `000000010` | An external read returns the RAM's read data | `cpu_ext_test`, `cpu_reset_test` | Not run yet |
-| `000000100` | `bus_valid` only in the first clock of a waiting transfer | `cpu_ext_test`, `cpu_reset_test` | Not run yet |
-| `000001000` | A status write also writes `value` | `cpu_status_test`, `cpu_smoke_test` | Not run yet |
-| `000010000` | An unmapped access does not set `fault` | `cpu_fault_test`, `cpu_ram_test` | Not run yet |
-| `000100000` | The RAM is decoded from address bits 31:30 only: unmapped addresses below `0x4000_0000` reach the RAM | `cpu_ram_test`, `cpu_fault_test` | Not run yet |
-| `001000000` | `fault` does not follow the core's trap | `cpu_fault_test`, `cpu_reset_test` | Not run yet |
-| `010000000` | A read of `IN_DATA` does not wait for `in_valid`: it ends at once with whatever is on `in_data` | `cpu_stream_test`, `cpu_stream_reset_test` | Not run yet |
-| `100000000` | The take lasts one clock too long: `in_ready` stays high in the clock after a read of `IN_DATA` ends, so a word offered back to back is taken and lost | `cpu_stream_test`, `cpu_stream_ext_test` | Not run yet |
+| `000000001` | The RAM's byte enables in the wrong order | `cpu_ram_test`, `cpu_selfcheck_test` | Caught by both: 1 mismatch each |
+| `000000010` | An external read returns the RAM's read data | `cpu_ext_test`, `cpu_reset_test` | Caught by both: 16 and 247,472 mismatches |
+| `000000100` | `bus_valid` only in the first clock of a waiting transfer | `cpu_ext_test`, `cpu_reset_test` | Caught by both: 25 and 120 mismatches, 39 and 176 assertion errors |
+| `000001000` | A status write also writes `value` | `cpu_status_test`, `cpu_smoke_test` | Caught by both: 419 and 110 mismatches, 13 and 1 assertion errors |
+| `000010000` | An unmapped access does not set `fault` | `cpu_fault_test`, `cpu_ram_test` | Caught by both: 1,434 and 149 mismatches |
+| `000100000` | The RAM is decoded from address bits 31:30 only: unmapped addresses below `0x4000_0000` reach the RAM | `cpu_ram_test`, `cpu_fault_test` | Caught by both: 150 and 318 mismatches |
+| `001000000` | `fault` does not follow the core's trap | `cpu_fault_test`, `cpu_reset_test` | Caught by both: 11,999,355 and 5,999,689 mismatches |
+| `010000000` | A read of `IN_DATA` does not wait for `in_valid`: it ends at once with whatever is on `in_data` | `cpu_stream_test`, `cpu_stream_reset_test` | Caught by both: 55 and 137 mismatches, 51 and 133 assertion errors |
+| `100000000` | The take lasts one clock too long: `in_ready` stays high in the clock after a read of `IN_DATA` ends, so a word offered back to back is taken and lost | `cpu_stream_test`, `cpu_stream_ext_test` | Caught by both: 262 and 142 mismatches, 325 and 195 assertion errors |
 
 ## Coverage model (`cpu/env/cpu_coverage.sv`)
 
@@ -152,7 +152,7 @@ make perf                              # clocks per instruction class
 ./build/uvm/Vtb_cpu_top +UVM_TESTNAME=cpu_ext_test +WAIT_MIN=0 +WAIT_MAX=40 +COUNT=500
 ```
 
-Logs go to `build/logs/`. One build takes about 1.5 minutes with `JOBS=2`.
+Logs go to `build/logs/`. One build takes about 2 minutes with `JOBS=2` (1 min 52 s on 2026-12-06).
 
 | Knob | Default | Effect |
 |---|---:|---|
@@ -177,3 +177,4 @@ checked with `rst_n` high. `lanes ok` counts the runs of a program that ended as
 | 2026-12-05 | Memory-map model, scoreboard, 8 tests, assertions | 8 of 8 tests passed (`make regress`, seed 1), 0 mismatches, 0 assertion errors, 110 of 110 runs ended as they must. `cpu_closure_test` reached 100% of 5 covergroups. Planted bugs not run yet |
 | 2026-12-05 | Planted bugs | 7 of 7 caught by both of their tests (`make mutants`, seed 1), each with scoreboard mismatches. Mismatch counts in the table above. A bug that stops a run's end (`0000010`, `1000000`) runs to `MAX_CLOCKS`: up to 184 s per test |
 | 2026-12-05 | Final, from a clean tree | `make regress` seeds 1 and 2: 8 of 8 tests passed each, 0 mismatches, 0 assertion errors, 110 of 110 runs ended as they must, `cpu_closure_test` 100%. `make mutants`: 7 of 7 caught by both tests, the same counts. `make perf` gives the clocks per instruction in `src/components/cpu/README.md` |
+| 2026-12-06 | Input stream: stream agent, model of `IN_DATA` and `IN_STATUS`, 3 tests, 3 assertions, 2 covergroups, 2 planted bugs | 11 of 11 tests passed (`make regress`, seed 1), 0 mismatches, 0 assertion errors, 69 of 69 runs ended as they must, `cpu_closure_test` 100% of 7 covergroups. `make mutants` (seed 1): 9 of 9 caught by both tests, counts in the table above. `cpu_stream_reset_test` on `010000000` runs 3 times to `MAX_CLOCKS` (no read ever waits, so the reset point is never found): 91 s |

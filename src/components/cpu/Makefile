@@ -111,7 +111,10 @@ MUT_000001000 := cpu_status_test cpu_smoke_test
 MUT_000010000 := cpu_fault_test cpu_ram_test
 MUT_000100000 := cpu_ram_test cpu_fault_test
 MUT_001000000 := cpu_fault_test cpu_reset_test
-MUTANTS     ?= 000000001 000000010 000000100 000001000 000010000 000100000 001000000
+MUT_010000000 := cpu_stream_test cpu_stream_reset_test
+MUT_100000000 := cpu_stream_test cpu_stream_ext_test
+MUTANTS     ?= 000000001 000000010 000000100 000001000 000010000 000100000 001000000 010000000 \
+  100000000
 
 .PHONY: mutants mutant-one
 mutants: progs ## the cpu with each planted bug in turn; two tests must catch each one

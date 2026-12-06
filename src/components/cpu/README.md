@@ -157,18 +157,19 @@ options in [Decisions](#decisions), no planted bug), with the input stream port.
 | Clock speed, placed and routed (estimate) | 97.7 MHz (seed 1), 99.1 MHz (seed 2); 99.4, 95.4 MHz with seeds 3, 4 | `make fmax`: nextpnr, ECP5-85, speed grade 8, no I/O pads. Seeds 3, 4: `SEEDS="3 4" make fmax` |
 | Slowest path, seed 1 | The RAM's read data, through the read-data mux, into the core's load result register (`reg_out`): 10.24 ns | `make fmax` |
 | Cost of the input stream port | +176 `LUT4` (1,609 without it), no flip-flop. Clock speed 95.4 to 99.4 MHz over seeds 1 to 4, against 102.4 to 106.8 MHz without it (about 6% lower) | The same commands on the tree before the port, 2026-12-06 |
-| Simulation speed | About 72,000 clocks/s (`cpu_closure_test`: 1,863,698 clocks in 25.8 s) | `make regress`, Verilator 5, one thread |
+| Simulation speed | About 72,000 clocks/s (`cpu_closure_test`: 1,924,994 clocks in 26.9 s, 2026-12-06) | `make regress`, Verilator 5, one thread |
 
 The clock speed comes from nextpnr for a Lattice ECP5-85 (speed grade 8) with no I/O pads, so
 paths to and from the ports are not counted. It is the tool's estimate, not a measurement on a
 board.
 
 Clocks per instruction, from the first clock of one instruction to the first clock of the next,
-with every answer at once (RAM, status registers, an external bus with 0 waits). Measured in
-simulation on 2026-12-05 with `uvm/prog/cpu_perf.S` (32 instructions of one class per block, the
-cost of the block's marker subtracted), by `make perf` (`cpu_perf_test`). `make perf
-CORE_OPTS="-GBARREL_SHIFTER=0"` gives the core's default shifts, 5 clocks by 1 and 14 by 31, as in
-the option table below.
+with every answer at once (RAM, status registers, `IN_DATA` with the words back to back, an
+external bus with 0 waits). Measured in simulation on 2026-12-06 with `uvm/prog/cpu_perf.S` (32
+instructions of one class per block, the cost of the block's marker subtracted), by `make perf`
+(`cpu_perf_test`). The rows that existed before the input stream port gave the same clocks before
+and after it. `make perf CORE_OPTS="-GBARREL_SHIFTER=0"` gave the core's default shifts, 5 clocks
+by 1 and 14 by 31, as in the option table below (2026-12-05; not run again).
 
 | Class | Clocks |
 |---|---:|
@@ -180,6 +181,8 @@ the option table below.
 | `jalr` | 6 |
 | Load or store, any width, RAM, status register or external bus with 0 waits | 5 |
 | External load or store with n waits | 5 + n |
+| Load of `IN_DATA` with the word offered, any width; load of `IN_STATUS` | 5 |
+| Load of `IN_DATA` from a source that leaves 8 clocks after each take | 8.88 (9 = 1 + 8 for every word but the first: the source sets the rate) |
 
 ## Run it
 
@@ -227,7 +230,7 @@ upstream's code and is never edited, so its warnings are switched off for that f
 | External bus | The core's request passed through, no register | No clock lost per external transfer |
 | Core timing options | `BARREL_SHIFTER` = 1; `TWO_CYCLE_ALU`, `TWO_CYCLE_COMPARE` = 0; dual-port register file; `TWO_STAGE_SHIFT` = 1 (no effect with the barrel shifter) | Measured below: the most instructions per second, at 117 `LUT4` (8%) more than the core's defaults |
 | `LATCHED_MEM_RDATA` | 0 | `bus_rdata` is valid only in the clock of `bus_ready`, so the core must latch it |
-| Input stream: `in_ready` | Combinational: `in_ready` = `rst_n` and the core's request is a read of `IN_DATA`. No register in the stream's path | The core's request comes from registers and is held until the answer, like the bus. A register for `in_ready` or `in_data` would cost a clock per word or a buffer. With it a read of `IN_DATA` costs what a RAM load costs when a word is offered: 5 clocks, and 5 + n when the word comes n clocks late (to be measured, [Numbers](#numbers)) |
+| Input stream: `in_ready` | Combinational: `in_ready` = `rst_n` and the core's request is a read of `IN_DATA`. No register in the stream's path | The core's request comes from registers and is held until the answer, like the bus. A register for `in_ready` or `in_data` would cost a clock per word or a buffer. With it a read of `IN_DATA` costs what a RAM load costs when a word is offered: 5 clocks, measured; a word that comes n clocks after the request adds n ([Numbers](#numbers)). The cost is about 6% of clock speed and 176 `LUT4` |
 
 The input stream's choice creates these paths, all combinational inside `cpu_map`:
 
@@ -296,4 +299,4 @@ What the table shows:
 - [x] 4. Tests and assertions
 - [x] 5. Coverage closure, planted bugs caught
 - [x] 6. Measurements written into this page
-- [ ] 7. Input stream port: specification, RTL, tests, planted bugs, measurements
+- [x] 7. Input stream port: specification, RTL, tests, planted bugs, measurements

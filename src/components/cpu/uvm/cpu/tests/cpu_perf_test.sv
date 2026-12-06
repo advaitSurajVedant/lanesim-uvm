@@ -21,20 +21,21 @@ class cpu_perf_test extends cpu_base_test;
   endfunction
 
   function void report_phase(uvm_phase phase);
-    string names [21] = '{"", "marker", "ALU, register and immediate (addi)",
+    string names [23] = '{"", "marker", "ALU, register and immediate (addi)",
       "ALU, two registers (add)", "lui", "compare, two registers (sltu)", "shift by 1 (slli)",
       "shift by 31 (slli)", "branch not taken (bne)", "branch taken (beq)", "jal",
       "auipc + jalr", "auipc", "load word, RAM", "load byte, RAM", "store word, RAM",
       "store byte, RAM", "load word, external bus", "store word, external bus",
-      "load, status register", "store, status register"};
+      "load, status register", "store, status register", "load word, IN_DATA",
+      "load, IN_STATUS"};
     string s = "\n";
     for (int r = 0; r < 2; r++) begin
       longint base = block(vs.first[r], 1);
-      s = {s, $sformatf("  run %0d: external bus with %0d waits; marker %0d clocks\n", r + 1,
-                        r == 0 ? 0 : 3, base)};
-      for (int unsigned id = 2; id <= 20; id++) begin
+      s = {s, $sformatf("  run %0d: external bus with %0d waits, stream gap %0d clocks; marker %0d clocks\n",
+                        r + 1, r == 0 ? 0 : 3, r == 0 ? 0 : 8, base)};
+      for (int unsigned id = 2; id <= 22; id++) begin
         longint c = block(vs.first[r], id);
-        if (r == 1 && !(id inside {17, 18})) continue;
+        if (r == 1 && !(id inside {17, 18, 21})) continue;
         s = {s, $sformatf("    %-40s %6.2f clocks\n", names[id],
                           c < 0 || base < 0 ? -1.0 : real'(c - base) / 32.0)};
       end
