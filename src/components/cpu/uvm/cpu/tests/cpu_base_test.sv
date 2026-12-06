@@ -2,7 +2,7 @@
 //
 //   +WAIT_MIN=n, +WAIT_MAX=n   clocks the bus responder waits before bus_ready
 //   +P_WAIT=p                  % of transfers that wait at all
-//   +GAP_MIN=n, +GAP_MAX=n     clocks the stream driver leaves in_valid low before each word
+//   +GAP_MIN=n, +GAP_MAX=n     clocks of in_valid low cpu_stream_seq gives each word
 //   +P_GAP=p                   % of words with a gap at all
 //   +COUNT=n                   the program's work per run, where the test uses it
 //   +MAX_CLOCKS=n              a run that has not ended after n clocks is stuck

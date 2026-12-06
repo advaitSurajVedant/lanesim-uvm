@@ -150,14 +150,12 @@ class cpu_vseq_base extends uvm_sequence;
     stream_check(mode);
   endtask
 
-  // In reset: the driver's new words, the mailbox, the program's store area marked.
+  // In reset: the stream's new words, the mailbox, the program's store area marked.
   task stream_start(logic [31:0] mode, int unsigned n);
     stream_words.delete();
     stream_words.push_back(n);
     repeat (n) stream_words.push_back($urandom);
-    p_sequencer.strm.flush();
-    @(negedge vif().clk);
-    p_sequencer.strm.send(stream_words);
+    stream_send(stream_words);
     for (int unsigned i = 0; i <= n; i++)
       p_sequencer.resp.poke(STREAM_ECHO + 4 * i, 32'hdead_0000 | i);
     mailbox(mode, 0, n);
@@ -167,8 +165,31 @@ class cpu_vseq_base extends uvm_sequence;
     logic [31:0] echo[$];
     for (int unsigned i = 0; i < stream_words.size(); i++)
       echo.push_back(p_sequencer.resp.peek(STREAM_ECHO + 4 * i));
-    p_sequencer.sb.check_stream(stream_words, p_sequencer.strm.taken, echo, mode);
+    p_sequencer.sb.check_stream(stream_words, echo, mode);
   endfunction
+
+  // In reset: drop the words of the stream sequences before (cfg.stream_flush, see
+  // cpu_stream_driver), then start a cpu_stream_seq with these words and the gap knobs on the
+  // stream sequencer. It runs on beside this sequence; the scoreboard's record of the words taken
+  // starts again.
+  task stream_send(logic [31:0] words[$]);
+    cpu_stream_seq s;
+    if (vif().rst_n === 1'b1) `uvm_fatal("STREAM", "stream_send() outside reset")
+    p_sequencer.cfg.stream_flush = 1'b1;
+    while (cpu_stream_seq::running > 0) @(negedge vif().clk);
+    @(negedge vif().clk);
+    p_sequencer.cfg.stream_flush = 1'b0;
+    p_sequencer.sb.stream_restart();
+    s = cpu_stream_seq::type_id::create("stream");
+    s.words   = words;
+    s.cfg     = p_sequencer.cfg;
+    s.gap_min = p_sequencer.cfg.gap_min;
+    s.gap_max = p_sequencer.cfg.gap_max;
+    s.p_gap   = p_sequencer.cfg.p_gap;
+    fork
+      s.start(p_sequencer.strm);
+    join_none
+  endtask
 
   // Knobs of the stream driver.
   function void gaps(int unsigned min, int unsigned max, int unsigned p = 100);

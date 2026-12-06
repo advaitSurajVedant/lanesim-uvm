@@ -26,7 +26,7 @@ class cpu_stream_reset_vseq extends cpu_vseq_base;
                 vif().core_wstrb == 4'b0000;
       waited  = in_read && vif().core_ready !== 1'b1 ? waited + 1 : 0;
       if (r == MAP_IN_DATA && waited >= 2) break;
-      if (r == MAP_RAM && p_sequencer.strm.taken.size() >= min_takes && !in_read &&
+      if (r == MAP_RAM && p_sequencer.sb.stream_taken.size() >= min_takes && !in_read &&
           vif().core_valid === 1'b1 && cpu_model::region(vif().core_addr) == MAP_RAM) break;
       if (n > p_sequencer.cfg.max_clocks) begin
         `uvm_error("STUCK", $sformatf("no %s request seen in %0d clocks", r.name(), n))

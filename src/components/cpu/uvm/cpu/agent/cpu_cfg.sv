@@ -10,11 +10,13 @@ class cpu_cfg extends uvm_object;
   int unsigned wait_max   = 0;
   int unsigned p_wait     = 100;
 
-  // stream driver: in_valid stays low gap_min to gap_max clocks before each word, or 0 clocks
+  // stream (cpu_stream_seq): in_valid stays low gap_min to gap_max clocks before each word, or 0 clocks
   // (back to back) with chance (100 - p_gap) %
   int unsigned gap_min    = 0;
   int unsigned gap_max    = 0;
   int unsigned p_gap      = 100;
+  // set by a sequence, in reset only: drop the stream's words not yet taken (cpu_stream_driver)
+  bit          stream_flush = 1'b0;
 
   // programs: <prog_dir>/<name>.hex, built by the Makefile
   string       prog_dir   = "build/prog";

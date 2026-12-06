@@ -9,7 +9,7 @@
 //
 //                 +-------------------------------------------------------------------+
 //                 | cpu_env                                                           |
-//   test          |                  +-------+ <--- stream --- stream driver, monitor  |
+//   test          |                  +-------+ <--- stream --- stream agent            |
 //    |            |   program  ----> |  cpu  | <--- bus ---> bus responder            |
 //    v            |   (RAM, in reset)+-------+                 pin monitor            |
 //  vseq --> vsqr -|                      | probe                   |                  |
@@ -74,6 +74,8 @@ package cpu_uvm_pkg;
   `include "uvm/cpu/agent/cpu_bus_responder.sv"
   `include "uvm/cpu/agent/cpu_pin_monitor.sv"
   `include "uvm/cpu/agent/cpu_bus_agent.sv"
+  `include "uvm/cpu/agent/cpu_stream_item.sv"
+  typedef uvm_sequencer #(cpu_stream_item) cpu_stream_sequencer;
   `include "uvm/cpu/agent/cpu_stream_driver.sv"
   `include "uvm/cpu/agent/cpu_stream_monitor.sv"
   `include "uvm/cpu/agent/cpu_stream_agent.sv"
@@ -84,6 +86,7 @@ package cpu_uvm_pkg;
   `include "uvm/cpu/env/cpu_vsqr.sv"
   `include "uvm/cpu/env/cpu_env.sv"
   `include "uvm/cpu/env/cpu_skip_name_check.sv"
+  `include "uvm/cpu/seq/cpu_stream_seq.sv"
   `include "uvm/cpu/seq/cpu_vseq_base.sv"
 
 endpackage

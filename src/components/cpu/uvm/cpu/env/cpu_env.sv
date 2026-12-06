@@ -27,13 +27,13 @@ class cpu_env extends uvm_env;
 
   function void connect_phase(uvm_phase phase);
     bus.mon.ap.connect(sb.imp);
-    strm.mon.ap.connect(sb.imp);
+    strm.ap.connect(sb.imp);
     core.ap.connect(sb.imp);
     sb.resp   = bus.resp;
     sb.cov    = cov;
     vsqr.cfg  = cfg;
     vsqr.resp = bus.resp;
-    vsqr.strm = strm.drv;
+    vsqr.strm = strm.sqr;
     vsqr.sb   = sb;
   endfunction
 endclass

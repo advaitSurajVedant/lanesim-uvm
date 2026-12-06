@@ -20,9 +20,10 @@
 //               after the edge before
 //
 // An edge with rst_n low: every pin, bus_valid and in_ready must be low; the model's registers
-// clear, its RAM stays. Every difference is a mismatch. check_stream() compares, at the end of a
-// run of prog/cpu_stream.c, the words taken and the words the program stored on the bus with the
-// words a sequence offered.
+// clear, its RAM stays. Every difference is a mismatch. The words taken from the stream, as the
+// stream monitor saw them, go into stream_taken (cleared by stream_restart()). check_stream()
+// compares, at the end of a run of prog/cpu_stream.c, those words and the words the program
+// stored on the bus with the words a sequence offered.
 class cpu_scoreboard extends uvm_component;
   `uvm_component_utils(cpu_scoreboard)
   uvm_analysis_imp #(cpu_obs, cpu_scoreboard) imp;
@@ -40,6 +41,7 @@ class cpu_scoreboard extends uvm_component;
   int unsigned messages = 0, max_messages = 20;
   bit          prev_trap = 1'b0;
   int unsigned in_waited = 0;              // clocks the read of IN_DATA in progress has waited
+  logic [31:0] stream_taken[$];            // words taken since stream_restart(), from the monitor
 
   // value as the pins showed it, and the clock it changed (cpu_perf_test reads these)
   logic [31:0] value_seen[$];
@@ -125,7 +127,10 @@ class cpu_scoreboard extends uvm_component;
     if (s.in_ready !== in_read)
       mismatch($sformatf("clock %0d: in_ready %0d, expected %0d (request %0d, address %h, strobes %b)",
                          p.cyc, s.in_ready, in_read, c.valid, c.addr, c.wstrb));
-    if (s.take) takes++;
+    if (s.take) begin
+      takes++;
+      stream_taken.push_back(s.in_data);
+    end
 
     if (!c.valid) begin
       if (p.bus_valid)
@@ -185,12 +190,18 @@ class cpu_scoreboard extends uvm_component;
     prev_trap = c.trap;
   endfunction
 
-  // The end of a run of prog/cpu_stream.c: the driver offered words (the length, then the words);
-  // taken is what it saw taken, echo the n + 1 words the program stored at STREAM_ECHO. mode is the
-  // program's MBOX_MODE: a byte or half-word load keeps only part of its word.
-  function void check_stream(logic [31:0] words[$], logic [31:0] taken[$], logic [31:0] echo[$],
-                             logic [31:0] mode);
+  // A new stream starts (in reset): forget the words taken before.
+  function void stream_restart();
+    stream_taken.delete();
+  endfunction
+
+  // The end of a run of prog/cpu_stream.c: a sequence offered words (the length, then the
+  // words); echo holds the n + 1 words the program stored at STREAM_ECHO. mode is the program's
+  // MBOX_MODE: a byte or half-word load keeps only part of its word. The words taken are the
+  // monitor's (stream_taken).
+  function void check_stream(logic [31:0] words[$], logic [31:0] echo[$], logic [31:0] mode);
     int unsigned n = words[0];
+    logic [31:0] taken[$] = stream_taken;
     if (taken.size() != words.size())
       mismatch($sformatf("the stream: %0d words taken, the program reads %0d", taken.size(), words.size()));
     foreach (words[k])

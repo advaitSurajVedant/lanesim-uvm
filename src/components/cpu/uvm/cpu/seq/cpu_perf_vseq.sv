@@ -29,8 +29,7 @@ class cpu_perf_vseq extends cpu_vseq_base;
       clocks(3);
     end
     repeat (32) words.push_back($urandom);
-    p_sequencer.strm.flush();
-    p_sequencer.strm.send(words);
+    stream_send(words);
     mailbox(0, 0, 0);
     run(END_PASS);
   endtask
