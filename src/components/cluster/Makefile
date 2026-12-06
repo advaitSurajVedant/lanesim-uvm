@@ -102,9 +102,9 @@ mutant-one:
 # table for the files of rtl/cluster.f. A second coverage build has 16 tile responders, the most
 # the cluster has, so tile numbers use all 4 bits; it runs the tests that need no tile number at or
 # above TILES (COV16_TESTS: not rows_missing_test and rows_closure_test; rows_error_test leaves
-# out its causes that need one; not rows_count_test, which does not depend on TILES). Every point must be hit or listed with its
-# reason in uvm/coverage_exclude.txt: a point that is neither (build/cov/holes.txt), a stale
-# exclusion or a failed build or test fails the target.
+# out its causes that need one; not rows_count_test, which does not depend on TILES). Every point
+# must be hit or listed with its reason in uvm/coverage_exclude.txt: a point that is neither
+# (build/cov/holes.txt), a stale exclusion or a failed build or test fails the target.
 COV_FLAGS := --coverage-line --coverage-toggle
 COV_DIR   := build/cov
 COV_BIN   := $(COV_DIR)/rows$(TILES)/uvm/Vtb_rows_top
