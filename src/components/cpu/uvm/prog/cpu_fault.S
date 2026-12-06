@@ -89,7 +89,7 @@ modes:
 	.word	m_none, m_read, m_write, m_illegal, m_ebreak, m_lw2, m_sh1, m_sw1, m_jump2
 	.word	m_jump_unmapped
 unmapped:
-	.word	0x00004000, 0x20000000, 0x3ffffffc, 0x40000008, 0x7ffffffc
+	.word	0x00004000, 0x20000000, 0x3ffffffc, 0x40000010, 0x7ffffffc
 
 	.data
 	.align	2

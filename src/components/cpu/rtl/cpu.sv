@@ -1,5 +1,6 @@
 // cpu: the soft CPU that runs the controller's program. The PicoRV32 core (vendor/picorv32,
-// unmodified, not this repository's work) with a RAM, the address decode and the status pins.
+// unmodified, not this repository's work) with a RAM, the address decode, the status pins and
+// the input stream.
 //
 // src/components/cpu/README.md is the specification: the ports, the memory map and the core's configuration.
 // This file only connects the blocks; each module's header says what it does.
@@ -7,7 +8,7 @@
 //   block    module     does
 //   -------  ---------  ------------------------------------------------------------------
 //   u_core   picorv32   the RV32I core, native memory interface and look-ahead read
-//   u_map    cpu_map    address decode: RAM, status registers, external bus, unmapped
+//   u_map    cpu_map    address decode: RAM, status registers, input stream, external bus, unmapped
 //   u_ram    cpu_ram    RAM_WORDS words, byte enables, synchronous read
 //   u_regs   cpu_regs   status, value, fault
 module cpu
@@ -25,6 +26,11 @@ module cpu
 ) (
   input  logic        clk,
   input  logic        rst_n,          // active low, released in step with clk
+
+  // input stream: a word is taken on a clock where in_valid and in_ready are both high
+  input  logic        in_valid,
+  output logic        in_ready,
+  input  logic [31:0] in_data,
 
   // external bus: 0x8000_0000 and above
   output logic        bus_valid,
@@ -138,6 +144,7 @@ module cpu
     .core_la_read, .core_la_addr,
     .map_ram_re, .map_ram_raddr, .map_ram_wstrb, .map_ram_waddr, .ram_rdata,
     .map_status_we, .map_value_we, .map_unmapped, .regs_status, .regs_value,
+    .in_valid, .in_ready, .in_data,
     .bus_valid, .bus_ready, .bus_addr, .bus_wdata, .bus_wstrb, .bus_rdata
   );
 

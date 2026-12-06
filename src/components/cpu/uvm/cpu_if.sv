@@ -16,6 +16,11 @@ interface cpu_if;
   logic [3:0]  bus_wstrb;
   logic [31:0] bus_rdata;
 
+  // input stream
+  logic        in_valid;
+  logic        in_ready;
+  logic [31:0] in_data;
+
   // status pins
   logic        done;
   logic        pass;

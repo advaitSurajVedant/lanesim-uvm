@@ -1,5 +1,5 @@
 // cpu_map: the address decode between the core's memory interface and the RAM, the status
-// registers and the external bus (the memory map in cpu_pkg).
+// registers, the input stream and the external bus (the memory map in cpu_pkg).
 //
 //   RAM        read: the core's look-ahead read (core_la_read, core_la_addr) starts the RAM's
 //              read one clock before core_valid, so the word is there in the clock of the
@@ -7,11 +7,15 @@
 //   status     cpu_regs holds them; write strobes go there. Answers at once.
 //   external   bus_valid = core_valid for an external address; the core holds the address, data
 //              and byte enables until bus_ready, which is the core's ready. No register between.
+//   IN_DATA    read: in_ready = the core's request, the core's ready = in_valid, read data =
+//              in_data. So the word is taken on the edge that ends the read, once per read.
+//              write: ignored, answers at once.
+//   IN_STATUS  read: {31'b0, in_valid}, at once. write: ignored, answers at once.
 //   unmapped   answers at once with 0 and pulses map_unmapped.
 //
-// Everything is combinational from the core's registered outputs (one register exists only
-// for a planted bug). While rst_n is low nothing is
-// written and bus_valid is low, also between the fall of rst_n and the next clock edge.
+// Everything is combinational from the core's registered outputs (two registers exist only
+// for planted bugs). While rst_n is low nothing is written and bus_valid and in_ready are low,
+// also between the fall of rst_n and the next clock edge.
 module cpu_map
   import cpu_pkg::*;
 #(
@@ -47,6 +51,11 @@ module cpu_map
   input  logic [31:0]                  regs_status,
   input  logic [31:0]                  regs_value,
 
+  // input stream
+  input  logic                         in_valid,
+  output logic                         in_ready,
+  input  logic [31:0]                  in_data,
+
   // external bus
   output logic                         bus_valid,
   input  logic                         bus_ready,
@@ -61,6 +70,9 @@ module cpu_map
   logic    req;           // a request, outside reset
   logic    waited;        // the request was there and not answered in the clock before
                           // (BUG_VALID_DROP only; no logic is left of it without the bug)
+  logic    in_read;       // a read of IN_DATA, outside reset
+  logic    in_took;       // a word was taken in the clock before
+                          // (BUG_IN_TWICE only; no logic is left of it without the bug)
 
   always_comb begin
     region = region_of(core_addr, RAM_WORDS);
@@ -70,8 +82,13 @@ module cpu_map
   assign req = rst_n && core_valid;
 
   always_ff @(posedge clk or negedge rst_n) begin
-    if (!rst_n) waited <= 1'b0;
-    else        waited <= core_valid && !map_ready;
+    if (!rst_n) begin
+      waited  <= 1'b0;
+      in_took <= 1'b0;
+    end else begin
+      waited  <= core_valid && !map_ready;
+      in_took <= in_read && in_valid;
+    end
   end
 
   // RAM
@@ -95,15 +112,25 @@ module cpu_map
   assign bus_wdata = core_wdata;
   assign bus_wstrb = core_wstrb;
 
+  // input stream: in_ready during a read of IN_DATA; the word is taken when the read ends
+  assign in_read  = req && region == REGION_IN_DATA && core_wstrb == 4'b0000;
+  assign in_ready = in_read || (BUGS[BUG_IN_TWICE] && in_took);
+
   // answer and read data
   always_comb begin
-    map_ready = region == REGION_EXT ? bus_ready : 1'b1;
     case (region)
-      REGION_RAM:    map_rdata = ram_rdata;
-      REGION_STATUS: map_rdata = regs_status;
-      REGION_VALUE:  map_rdata = regs_value;
-      REGION_EXT:    map_rdata = BUGS[BUG_EXT_RDATA] ? ram_rdata : bus_rdata;
-      default:       map_rdata = '0;
+      REGION_EXT:     map_ready = bus_ready;
+      REGION_IN_DATA: map_ready = core_wstrb != 4'b0000 || BUGS[BUG_IN_NOWAIT] || in_valid;
+      default:        map_ready = 1'b1;
+    endcase
+    case (region)
+      REGION_RAM:       map_rdata = ram_rdata;
+      REGION_STATUS:    map_rdata = regs_status;
+      REGION_VALUE:     map_rdata = regs_value;
+      REGION_EXT:       map_rdata = BUGS[BUG_EXT_RDATA] ? ram_rdata : bus_rdata;
+      REGION_IN_DATA:   map_rdata = in_data;
+      REGION_IN_STATUS: map_rdata = {31'b0, in_valid};
+      default:          map_rdata = '0;
     endcase
   end
 endmodule

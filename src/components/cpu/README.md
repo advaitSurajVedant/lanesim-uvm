@@ -147,15 +147,16 @@ and read data. See [Decisions](#decisions).
 
 ## Numbers
 
-Measured on 2026-12-05 with the defaults (`RAM_WORDS` = 4,096, the core options in
-[Decisions](#decisions), no planted bug).
+Size and clock speed measured on 2026-12-06 with the defaults (`RAM_WORDS` = 4,096, the core
+options in [Decisions](#decisions), no planted bug), with the input stream port.
 
 | | Value | From |
 |---|---|---|
-| Size, AMD 7 series | 1,238 LUTs, 469 flip-flops, 12 LUTRAM (the core's registers), 4 `RAMB36` (the RAM) | `make synth` (Yosys `synth_xilinx`) |
-| Size, Lattice ECP5 | 1,609 `LUT4`, 553 flip-flops, 32 `TRELLIS_DPR16X4` (registers), 8 `DP16KD` (the RAM) | `make fmax` (Yosys `synth_ecp5`) |
-| Clock speed, placed and routed (estimate) | 106.8 MHz (seed 1), 102.4 MHz (seed 2) | `make fmax`: nextpnr, ECP5-85, speed grade 8, no I/O pads |
-| Slowest path, seed 1 | The RAM's read data, through the read-data mux, into the core's instruction decode (`instr_jalr`): 9.36 ns | `make fmax` |
+| Size, AMD 7 series | 1,188 LUTs, 469 flip-flops, 12 LUTRAM (the core's registers), 4 `RAMB36` (the RAM) | `make synth` (Yosys `synth_xilinx`) |
+| Size, Lattice ECP5 | 1,785 `LUT4`, 553 flip-flops, 32 `TRELLIS_DPR16X4` (registers), 8 `DP16KD` (the RAM) | `make fmax` (Yosys `synth_ecp5`) |
+| Clock speed, placed and routed (estimate) | 97.7 MHz (seed 1), 99.1 MHz (seed 2); 99.4, 95.4 MHz with seeds 3, 4 | `make fmax`: nextpnr, ECP5-85, speed grade 8, no I/O pads. Seeds 3, 4: `SEEDS="3 4" make fmax` |
+| Slowest path, seed 1 | The RAM's read data, through the read-data mux, into the core's load result register (`reg_out`): 10.24 ns | `make fmax` |
+| Cost of the input stream port | +176 `LUT4` (1,609 without it), no flip-flop. Clock speed 95.4 to 99.4 MHz over seeds 1 to 4, against 102.4 to 106.8 MHz without it (about 6% lower) | The same commands on the tree before the port, 2026-12-06 |
 | Simulation speed | About 72,000 clocks/s (`cpu_closure_test`: 1,863,698 clocks in 25.8 s) | `make regress`, Verilator 5, one thread |
 
 The clock speed comes from nextpnr for a Lattice ECP5-85 (speed grade 8) with no I/O pads, so
@@ -244,7 +245,7 @@ in its number.
 
 ### The core's timing options, measured
 
-2026-12-05. Size and clock speed: `make fmax FMAX_ARGS="-G <option>=<value> ..."` (ECP5-85,
+2026-12-05, before the input stream port was added. Size and clock speed: `make fmax FMAX_ARGS="-G <option>=<value> ..."` (ECP5-85,
 2 seeds, an estimate). Clocks per instruction: the scratch bench of [Numbers](#numbers). MIPS is
 the lower clock speed of the two seeds divided by the mean clocks per instruction of an assumed
 mix, not a measured program: 20% ALU with an immediate, 15% ALU with two registers, 5% shifts,
