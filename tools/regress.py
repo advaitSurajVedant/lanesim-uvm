@@ -23,7 +23,9 @@ flip the meaning, for runs that are supposed to find a problem:
   --expect-bug       the DUT still matches the reference (no mismatch) but the design's checks
                      fire: the design is wrong and the tests caught it
   --expect-mismatch  the DUT disagrees with the reference: the program or the DUT is wrong and
-                     the scoreboard caught it
+                     the scoreboard caught it. The run must end with UVM's report and no fatal
+                     error; it need not have checked a cycle, since a planted bug can stop the
+                     DUT before the first one
 """
 import argparse
 import os
@@ -83,12 +85,13 @@ def main():
         dt = time.time() - t0
         with open(log_path) as f:
             r = parse(f.read())
-        ran = r['uvm_errors'] >= 0 and r['uvm_fatals'] == 0 and (r['cycles'] > 0 or r['judged'] > 0)
+        finished = r['uvm_errors'] >= 0 and r['uvm_fatals'] == 0
+        ran = finished and (r['cycles'] > 0 or r['judged'] > 0)
         if args.expect_bug:
             ok = ran and r['mismatches'] == 0 and (r['check_fails'] > 0 or r['sva'] > 0)
             verdict = 'BUG CAUGHT' if ok else 'NOT CAUGHT'
         elif args.expect_mismatch:
-            ok = ran and r['mismatches'] > 0
+            ok = finished and r['mismatches'] > 0
             verdict = 'FAULT CAUGHT' if ok else 'NOT CAUGHT'
         else:
             ok = ran and r['uvm_errors'] == 0
@@ -101,7 +104,7 @@ def main():
               f'{dt:>5.1f}s  {verdict}')
         if r['failing'] and (args.expect_bug or args.expect_mismatch or not ok):
             print(f'    failing lanes, as lane(lane test@first bad cycle): {r["failing"]}')
-        if not ran:
+        if not (finished if args.expect_mismatch else ran):
             print(f'    the run did not finish cleanly; see {log_path}')
     print(f'logs in {args.logs}/')
     return 0 if all_ok else 1
