@@ -2,10 +2,12 @@
 """regress.py: run UVM tests on a built testbench and print one line per test.
 
     tools/regress.py --bin <simulator binary> [--prog <program file>] [--logs <folder>]
-                     [--test-args <test>=<argument> ...] <test> ...
+                     [--seed <n>[,<n>...]] [--test-args <test>=<argument> ...] <test> ...
     tools/regress.py --bin src/components/tile/build/isa/uvm/Vtb_isa_top isa_bypass_test isa_random_test
 
 Each test runs as `<binary> +UVM_TESTNAME=<test> +SEED=<seed>` and its full log goes to --logs.
+With several seeds (`--seed 1,2,3`) every test runs once per seed, the log is
+`<test>_s<seed>.log`, and every run must pass (or, with a flag below, be caught).
 The table is read from the log, so a testbench that wants a column filled prints the line for it:
 
     column      line in the log (printed by the testbench's scoreboard, coverage or driver)
@@ -66,7 +68,7 @@ def main():
     ap.add_argument('--bin', required=True)
     ap.add_argument('--prog', help='program file (design-level tests only)')
     ap.add_argument('--logs', default='build/logs')
-    ap.add_argument('--seed', default='1')
+    ap.add_argument('--seed', default='1', help='one seed, or several separated by commas')
     ap.add_argument('--expect-bug', action='store_true')
     ap.add_argument('--expect-mismatch', action='store_true')
     ap.add_argument('--test-args', action='append', default=[], metavar='TEST=ARG',
@@ -76,17 +78,22 @@ def main():
     for ta in args.test_args:
         test, arg = ta.split('=', 1)
         extra.setdefault(test, []).append(arg)
+    seeds = [x for x in args.seed.split(',') if x]
+    if not seeds or not all(x.isdigit() for x in seeds):
+        ap.error(f'--seed takes a number or numbers separated by commas, not "{args.seed}"')
     os.makedirs(args.logs, exist_ok=True)
 
     print(f'{"test":<18} {"cycles":>6} {"lanes ok":>8} {"mismatch":>8} {"checks":>6} '
           f'{"SVA":>5} {"cov":>6} {"clk/cycle":>9} {"time":>6}  result')
     all_ok = True
-    for test in args.tests:
-        log_path = os.path.join(args.logs, f'{test}.log')
+    for seed, test in [(x, t) for x in seeds for t in args.tests]:
+        if len(seeds) > 1 and test == args.tests[0]:
+            print(f'seed {seed}:')
+        log_path = os.path.join(args.logs, f'{test}.log' if len(seeds) == 1 else f'{test}_s{seed}.log')
         t0 = time.time()
         with open(log_path, 'w') as f:
-            cmd = [args.bin, f'+UVM_TESTNAME={test}', f'+SEED={args.seed}',
-                   f'+verilator+seed+{args.seed}']
+            cmd = [args.bin, f'+UVM_TESTNAME={test}', f'+SEED={seed}',
+                   f'+verilator+seed+{seed}']
             if args.prog:
                 cmd.append(f'+PROG={args.prog}')
             cmd += extra.get(test, [])

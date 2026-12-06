@@ -155,7 +155,7 @@ mutants: progs ## the cpu with each planted bug in turn; two tests must catch ea
 
 MUT_DIR := build/mut_$(MUT_MASK)
 
-mutant-one:
+mutant-one: progs
 	@echo "planted bug mask $(MUT_MASK):"
 	$(call uvm_build,$(MUT_DIR)/uvm,"+define+CPU_BUGS=9'b$(MUT_MASK)")
 	@$(PYTHON) ../../../tools/regress.py --expect-mismatch --bin $(MUT_DIR)/uvm/Vtb_cpu_top \

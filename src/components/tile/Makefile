@@ -112,7 +112,8 @@ isa-regress: $(ISA_BIN) ## run every instruction-level test (MIN_DIST=n: a tile 
 # Planted bugs (tile_pkg, parameter BUGS of tile), one build each, the tile's default MIN_DIST.
 # Bit 1: no forwarding 4 slots back. Bit 2: none 5 slots back. Bit 3: a read closer than MIN_DIST
 # does not set error. Bit 0: the row port answers a read one clock early. The tests named for
-# each must report mismatches.
+# each must report mismatches. Each build (about 700 MB) is deleted once its tests have run; the
+# logs stay in build/isa_mut_<bugs>/logs.
 MUT_TESTS_0010 := isa_bypass_test isa_hazard_test
 MUT_TESTS_0100 := isa_bypass_test isa_hazard_test
 MUT_TESTS_1000 := isa_bypass_test isa_dist_test
@@ -130,7 +131,7 @@ mutant-one:
 	@echo "planted bugs $(MUT_BUGS):"
 	$(call isa_build,$(MUT_DIR)/uvm,"+define+TILE_BUGS=4'b$(MUT_BUGS)")
 	@$(PYTHON) ../../../tools/regress.py --expect-mismatch --bin $(MUT_DIR)/uvm/Vtb_isa_top \
-	  --logs $(MUT_DIR)/logs --seed $(SEED) $(MUT_TESTS_$(MUT_BUGS))
+	  --logs $(MUT_DIR)/logs --seed $(SEED) $(MUT_TESTS_$(MUT_BUGS)); r=$$?; rm -rf $(MUT_DIR)/uvm; exit $$r
 
 # ---- Planted bug in a design: its checks must catch it, and the tile must still match the RTL --
 .PHONY: bug-demo
