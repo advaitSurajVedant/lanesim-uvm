@@ -6,6 +6,8 @@
 
 Writes only files that do not exist yet. Afterwards: fill in <name>/README.md, add the component to
 the Components table of the top-level README, and run tools/check_repo.py.
+
+Not for the top level: src/rtl/, src/fw/ (the firmware of lanesim) and src/uvm/ are not components.
 """
 import argparse
 import pathlib

@@ -262,23 +262,49 @@ The pin scoreboard reads only what the pin monitor saw. The firmware's report co
 | # | The machine must | Test | Checked by |
 |---|---|---|---|
 | L1 | Load the `acc2` image and run 8 steps of 1 cycle | `ls_smoke_test` (also on `acc3` with 3 tiles) | `done`, `pass`, no `fault` |
-| L2 | Run 8 steps of 1 to 16 cycles | `ls_run_test` | `done`, `pass`, no `fault` |
-| L3 | Give the same `value` for the same stream after a reset, whatever the gaps; another for another seed | `ls_again_test`: the smoke stream; a reset and the same stream with other gaps; a reset and another seed | `value` of the three ends |
+| L2 | Run 8 steps of 1 to 16 cycles, the stream with gaps | `ls_run_test`: gaps of 1 to 200 clocks before 20 % of the words | `done`, `pass`, no `fault` |
+| L3 | Give the same `value` for the same stream after a reset, whatever the gaps; another for another seed | `ls_again_test`: 8 steps of 1 to 4 cycles back to back; a reset and the same stream with gaps of 1 to 200 clocks before 30 % of the words; a reset and another seed | `value` of the three ends |
 | L4 | Refuse a changed image | `ls_image_test` (a): one instruction bit of tile 0 flipped | `done`, `fail`, code 1, detail 8 (the sum) |
-| L5 | Report a `RUN` error | `ls_image_test` (b): the `acc3` image on 2 tiles | `done`, `fail`, code 3 |
+| L5 | Report a `RUN` error | `ls_image_test` (b): the `acc3` image on 2 tiles; then (c) the good image passes | `done`, `fail`, code 3, step 1; then `done`, `pass` |
 | L6 | Bring a design's own check to the pins | `ls_design_bug_test`: the image of `acc_checked` around `designs/acc_bug/acc.v`, split over 2 tiles | `done`, `fail`, code 4 |
 
 ### Planted wiring bugs
 
 Bits 5 to 8 of `BUGS` ([rtl/README.md](../rtl/README.md#planted-wiring-bugs)): each must be caught by
-at least 2 tests (`make ls-mutants`). Not run yet.
+at least 2 tests (`make ls-mutants`). 2026-12-06, seed 1, one build each:
+
+| Bit | Bug | Caught by | The ends seen |
+|---:|---|---|---|
+| 5 | `bus_ready` tied high | 5 of 5 | Code 3, step 1, in every run: a `RUN` result read before it came |
+| 6 | `bus_addr[4]` tied low | 5 of 5 | Code 3, step 1, in every run: `RSP0` and `RSP1` land on `CMD0` and `CMD1` |
+| 7 | `in_valid` tied high | `ls_run_test`, `ls_again_test` (2 listed). Not by `ls_smoke_test`, `ls_image_test`, `ls_design_bug_test` | Code 1 with detail 2 or 3 in the runs with long gaps: the cpu read a word during a gap |
+| 8 | `pass` and `fail` swapped | 5 of 5 | Every end with the wrong pin |
+
+Bit 7 shows only when the cpu reads `IN_DATA` while no word is offered. Between two reads the
+firmware sends the word on (3 bus stores for a `LOAD`), so a back-to-back stream, or gaps of up
+to 5 clocks (the first version of these tests), always has the next word ready: 0 of 5 tests
+caught it. The gaps of up to 200 clocks in L2 and L3 catch it.
 
 ### Counters
 
 `ls_run_test` prints, from the passive monitors: for every output bit, the lanes read as 0 and
 as 1; for input bits 0 and 1 (`rst` and `en` of the accumulator), the lanes and steps with each of
 their 4 values, which are the conditions of `fail[0]` (`rst`), `fail[1]` (neither) and `fail[2]`
-(`en` alone). No coverage classes yet. Not run yet.
+(`en` alone). No coverage classes yet.
+
+`ls_run_test`, 2026-12-06, seed 1, 8 steps, 75 simulated cycles, 512 lane-steps:
+
+| Output bit | Lanes read as 0 | As 1 |
+|---|---:|---:|
+| 0 to 4 (`sum[3:0]`, `carry`) | 428 to 477 | 35 to 84 |
+| 5 to 7 (`fail[2:0]`, checks) | 512 | 0 |
+
+| `en`, `rst` | 00 | 01 | 10 | 11 |
+|---|---:|---:|---:|---:|
+| Lanes | 132 | 139 | 128 | 113 |
+| Steps with one or more | 8 | 8 | 8 | 8 |
+
+The counts are per step: a lane's inputs hold for every cycle of its `RUN`.
 
 ### Stage 2, not built
 
@@ -295,22 +321,27 @@ their 4 values, which are the conditions of `fail[0]` (`rst`), `fail[1]` (neithe
 From the main directory of the repository:
 
 ```bash
-make regress                                   # rows-regress, design-regress, sys-regress
+make regress                                   # rows-regress, design-regress, sys-regress, ls-regress
 make rows-regress                              # tiles + cluster, row level, 3 tiles
 make rows-sim ROWS_TEST=rows_stall_test        # one of them
 make design-regress                            # tiles + cluster, design level, acc2 and acc3
 make design-sim SPLIT=2 DESIGN_TEST=acc_random_test
 make sys-regress                               # through the hostlink, acc2 and acc3
 make sim TEST=sys_ratio_test SPLIT=3 SEED=7    # one of them
-make mutants                                   # 5 planted wiring bugs, one build each, and a changed exchange entry
+make fw ls-images ls-regress                   # the machine, pin level, 2 tiles
+make ls-sim LS_TEST=ls_again_test SEED=3       # one of them
+make ls-sim LS_TILES=3                         # ls_smoke_test on lanesim with 3 tiles and acc3
+make mutants                                   # 9 planted wiring bugs, one build each, and a changed exchange entry
+make ls-mutants                                # only lanesim's 4
 make fault-demo SPLIT=2                        # only the changed exchange entry
 make perf                                      # the measurements
 ./build/acc2/uvm/Vtb_system_top +UVM_TESTNAME=sys_random_test +PROG=build/acc2 \
   +HOST_NS=10 +CLUSTER_NS=13.7 +PHASE_NS=2.9
 ```
 
-Logs go to `build/rows3/logs/`, `build/acc<SPLIT>/design-logs/` and `build/acc<SPLIT>/logs/`.
-One build takes about 3 minutes.
+Logs go to `build/rows3/logs/`, `build/acc<SPLIT>/design-logs/`, `build/acc<SPLIT>/logs/` and
+`build/lanesim<LS_TILES>/logs/`. One build takes about 3 minutes; the `lanesim` build 1.5 minutes
+with `JOBS=4`.
 
 | Knob | Default | Effect |
 |---|---:|---|
@@ -321,6 +352,14 @@ One build takes about 3 minutes.
 | `+RUN_MIN=n`, `+RUN_MAX=n` | 1, 1 | N of the `RUN` per simulated cycle |
 | `+WATCHDOG_US=n` | 500 | If no command, result or `done` moves for this long, the test reports the link stuck and ends |
 | `SEED=n` | 1 | Lane stimulus and every random choice |
+
+The pin-level tests take `+SEED=n` (the plan's seed), `+GAP=p`, `+GAP_MIN=n`, `+GAP_MAX=n` (the
+stream's gaps), `+MAX_CLOCKS=n` (host clocks per run, default 400,000), `+HOST_NS`, `+CLUSTER_NS`,
+`+PHASE_NS` (default 10, 7.3, 1.1), `+FW=file` and `+IMG_DIR=dir`.
+
+At the pin level `tools/regress.py`'s `cycles` is the simulated cycles the firmware ran, not
+compared ones, and `mismatches` counts ends that were not as expected; a run counts as ran when
+it judged an end (`judged`).
 
 `tools/regress.py` reads `cycles` as compared simulated cycles, and `mismatches` as wrong design
 bits plus wrong, lost or extra link results.
@@ -334,6 +373,7 @@ bits plus wrong, lost or extra link results.
 | 2026-12-05 | Tiles taken out of the cluster: `system_cluster` wires them; the cluster's row-level tests reused here on real tiles, its design-level tests moved here; `system_cluster_sva`; 2 more planted bugs | `make regress`, seed 1: row level 9 of 9 on 3 tiles, closure 100.0% (104 runs); design level 5 of 5 on `acc2` and `acc3`, 64/64 lanes; sys 9 of 9 on `acc2` and `acc3`, closure 100.0%; 0 mismatches, 0 assertion errors. `make mutants`: 5 of 5 planted bugs caught by 3 of 3 tests each, and the changed exchange entry on both splits. `make perf`: direct 92 and 100; hostlink 75.0, 78.0, 83.0, 87.0; inside a `RUN` of 100: 53.99 and 61.99, unchanged. `make fmax`: `system` `cluster_clk` 146.0 / 148.8 MHz, `system_cluster` 153.8 / 161.9 MHz. `make depth`: 10 gates |
 | 2026-12-05 | Row level: the cluster's tests with `a_tile_error_seen` and 2 counted cover points; `rows_random_test` starts every other set's runs right after the inputs | Clean tree (`git clean -xfdq`). `make rows-regress`, seed 1: 9 of 9 on 3 real tiles, 0 mismatches, 0 assertion errors, closure 100.0% (108 runs), cover hits 30 and 3. Design level and sys level not rerun: their code did not change |
 | 2026-12-05 | Row level: `c_tile_error_at_done` counted, required only with the tile responder; directed tile-error clocks in `rows_error_test` (responder only) | Clean tree (`git clean -xfdq`). `make rows-regress`, seed 1: 9 of 9 on 3 real tiles, 0 mismatches, 0 assertion errors, closure 100.0% (108 runs); cover hits: `c_tile_access_before_start` 30, `c_tile_error_in_run` 3, `c_tile_error_at_done` 0. `make mutant-sc` for bits 3 and 4, seed 1: caught by 3 of 3 tests each, numbers in the table above. Bits 0 to 2 and `make fault-demo` not rerun: they do not use `rows_random_test` |
+| 2026-12-06 | `lanesim` and its pin-level tests (`lanesim/`), firmware (`src/fw/`), images from the compiler | `make ls-regress`, seeds 1 and 2: 5 of 5 on 2 tiles, every end as expected, 0 assertion errors. `make ls-sim LS_TILES=3`: `ls_smoke_test` passes on 3 tiles with `acc3`, `value` `e19949f2`, the same as `acc2` on 2 tiles. `make ls-mutants`: 4 of 4 planted bugs caught, by 5, 5, 2 and 5 tests. Question 1 is not yet answered at this level; the machine is checked only by its own pins |
 
 The hostlink's cluster monitor cleared its `READ`s in flight only on a clock edge with `rst_n`
 low. A pulse of half a cluster clock falls between two edges. It still resets the real cluster

@@ -8,7 +8,8 @@
 Levels, each a superset of the one before:
 
     quick    tools/check_repo.py; `make lint` in every component and in the main directory;
-             the pytest of every software component (a component with tests/ and no Makefile)
+             the pytest of every software component (a component with tests/ and no Makefile);
+             `make fw` in the main directory (the firmware of lanesim, src/fw/)
     default  quick, plus `make regress` and every `make <x>-regress` of each component, and
              `make regress` in the main directory
     full     default, plus `make mutants`, then `make perf`, `synth`, `depth`, `fmax`
@@ -85,11 +86,14 @@ def build_steps(jobs, seed):
             continue
         add(f'{name}-lint', 'quick', make_cmd('lint'), folder,
             skip=None if 'lint' in targets else 'no lint target')
+        if folder == ROOT:
+            add('main-fw', 'quick', make_cmd('fw'), folder,
+                skip=None if 'fw' in targets else 'no fw target')
     for name, folder in folders:                          # regress targets
         targets = make_targets(folder)
         if targets is None:
             continue
-        # In the main directory `regress` runs the three sets; their own targets are inside it.
+        # In the main directory `regress` runs the four sets; their own targets are inside it.
         extra = [] if folder == ROOT else sorted(t for t in targets if t.endswith('-regress'))
         for t in ['regress'] + extra:
             add(f'{name}-{t}', 'default', make_cmd(t), folder, heavy=True,

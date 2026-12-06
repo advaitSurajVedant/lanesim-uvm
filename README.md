@@ -68,9 +68,9 @@ The table of everything in `src/` is [src/README.md](src/README.md).
 
 | Folder | What it holds | State |
 |---|---|---|
-| [`src/rtl/`](src/rtl/README.md) | The components wired together: `system_cluster` (the cluster and its tiles), `system` (the hostlink and `system_cluster`) and `lanesim` (the CPU, the hostlink's registers and `system`: the whole machine) | `system_cluster`, `system`: RTL, placed and routed with 2 tiles (estimate). `lanesim`: RTL, lint clean, not yet simulated |
+| [`src/rtl/`](src/rtl/README.md) | The components wired together: `system_cluster` (the cluster and its tiles), `system` (the hostlink and `system_cluster`) and `lanesim` (the CPU, the hostlink's registers and `system`: the whole machine) | `system_cluster`, `system`: RTL, placed and routed with 2 tiles (estimate). `lanesim`: RTL, lint clean, placed and routed with 2 tiles (estimate), simulated with the firmware |
 | [`src/fw/`](src/fw/README.md) | The firmware the CPU runs in `lanesim`: takes the image, loads it, runs the steps, reports | Built (`make fw`): text 1,976 B, bss 2,060 B |
-| [`src/uvm/`](src/uvm/README.md) | Tests of the components together | UVM, three levels. Tiles + cluster: the cluster's 9 row-level tests on real tiles, and the design split over 2 and 3 tiles against its RTL. System: a controller runs the design through the hostlink, 9 tests. 5 planted wiring bugs caught. `lanesim`: tests that judge by the pins only, specified, not built. Question 1 is not yet answered at the `lanesim` level |
+| [`src/uvm/`](src/uvm/README.md) | Tests of the components together | UVM, four levels. Tiles + cluster: the cluster's 9 row-level tests on real tiles, and the design split over 2 and 3 tiles against its RTL. System: a controller runs the design through the hostlink, 9 tests. 5 planted wiring bugs caught. Machine: `lanesim` with the firmware, 5 tests that judge by the pins only, 4 more planted wiring bugs caught. Question 1 is not yet answered at this level; the machine is checked only by its own pins |
 
 ## Numbers so far
 
@@ -83,6 +83,8 @@ The table of everything in `src/` is [src/README.md](src/README.md).
 | Clocks per simulated cycle of the test design, host through the hostlink | 65: 48 running, 17 for host I/O. With the host on the tile's ports: 74, of them 26 for host I/O. The hostlink against a model of the cluster | UVM simulation (`make perf` in `src/components/hostlink/`) |
 | Clocks per simulated cycle of the test design split over 2 tiles, host through the hostlink on the real cluster | 75: 53 running, 22 for host I/O. With the host on the cluster's ports (`system_cluster`): 92, of them 39 for host I/O. Inside one `RUN` of 100: 54 | UVM simulation (`make perf` in the main directory) |
 | Clock speed of the system, 2 tiles | `cluster_clk` 152 to 153 MHz, `host_clk` 197 to 221 MHz, same method | nextpnr (`make fmax-system` in the main directory) |
+| Clock speed of the whole machine, `lanesim`, 2 tiles | `cluster_clk` 160 to 163 MHz, `host_clk` 88 to 93 MHz (the CPU sets it), same method | nextpnr (`make fmax-lanesim` in the main directory) |
+| The machine loads `acc2` (224 words) and runs 8 steps of 1 cycle | 52,432 host clocks from reset to `done` | UVM simulation (`make ls-sim` in the main directory) |
 
 Not known yet: how fast it runs on a board. The clock speeds are place-and-route estimates, so
 there is no speed comparison with a software simulator.
@@ -129,7 +131,7 @@ The script is `tools/run_checks.py`.
 
 | Level | Runs |
 |---|---|
-| quick | `tools/check_repo.py`; `make lint` in every component and in the main directory; the compiler's pytest |
+| quick | `tools/check_repo.py`; `make lint` in every component and in the main directory; the compiler's pytest; `make fw` |
 | default | quick, plus `make regress` (and `isa-regress` for the tile) in every component and `make regress` in the main directory |
 | full | default, plus `make mutants` everywhere, then `perf`, `synth`, `depth`, `fmax` where a component has them |
 

@@ -278,12 +278,15 @@ ls-regress: $(LS_BIN) $(FW_HEX) $(LS_IMAGES) ## the machine: the 5 pin-level tes
 	@echo "the machine, pin level, lanesim with $(LS_TILES) tiles:"
 	@$(PYTHON) tools/regress.py --bin $(LS_BIN) --logs $(LS_DIR)/logs --seed $(SEED) $(LS_TESTS)
 
-# Bits 5 to 8 (lanesim's own wiring): one build each, on 2 tiles, every pin-level test must see a
-# wrong end. Each build is deleted after its run; the logs stay.
+# Bits 5 to 8 (lanesim's own wiring): one build each, on 2 tiles; each listed test must see a wrong
+# end. Bit 7 (in_valid tied high) shows only when the cpu reads during a gap of the stream, so only
+# the two tests with long gaps are listed for it. Each build is deleted after its run; the logs stay.
 LS_MUTANTS ?= 000100000 001000000 010000000 100000000
 LS_MUT_DIR := $(LS_DIR)_mut_$(MUT_MASK)
+LS_MUT_TESTS_010000000 := ls_run_test ls_again_test
+LS_MUT_TESTS = $(or $(LS_MUT_TESTS_$(MUT_MASK)),$(LS_TESTS))
 
-ls-mutants: ## lanesim's 4 planted wiring bugs (BUGS bits 5 to 8), each against the 5 pin-level tests
+ls-mutants: ## lanesim's 4 planted wiring bugs (BUGS bits 5 to 8), each against the pin-level tests
 	@for m in $(LS_MUTANTS); do \
 	  $(MAKE) --no-print-directory mutant-ls MUT_MASK=$$m || exit 1; \
 	done
@@ -292,7 +295,7 @@ mutant-ls: $(FW_HEX) $(LS_IMAGES)
 	@echo "planted bug mask $(MUT_MASK), lanesim:"
 	$(call ls_build,$(LS_MUT_DIR)/uvm,"+define+LANESIM_BUGS=9'b$(MUT_MASK)")
 	@$(PYTHON) tools/regress.py --expect-mismatch --bin $(LS_MUT_DIR)/uvm/Vtb_lanesim_top \
-	  --logs $(LS_MUT_DIR)/logs --seed $(SEED) $(LS_TESTS)
+	  --logs $(LS_MUT_DIR)/logs --seed $(SEED) $(LS_MUT_TESTS)
 	@rm -r $(LS_MUT_DIR)/uvm
 
 # ---- Measurements -----------------------------------------------------------------------------

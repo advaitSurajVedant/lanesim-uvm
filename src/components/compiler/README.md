@@ -82,7 +82,9 @@ The image is the compiled design and nothing else: the tile programs, the exchan
 starting rows and the map of input and output rows. No test vectors, no expected values, no
 checks added to the design ([README](../../../README.md#two-questions)). The CPU in `lanesim`
 takes it word by word from its input stream and passes it on to the tiles
-([fw/README.md](../../fw/README.md)).
+([fw/README.md](../../fw/README.md)). Tested here by `tests/test_image.py` (C25 to C28) and streamed into
+`lanesim` by its pin-level tests ([uvm/README.md](../../uvm/README.md#machine-lanesim-pin-level-tests)).
+Question 1 is not yet answered at this level; the machine is checked only by its own pins.
 
 `image.hex` holds one 32-bit word per line as 8 hex digits, in stream order. The code is
 [`lanesim/image.py`](lanesim/image.py).

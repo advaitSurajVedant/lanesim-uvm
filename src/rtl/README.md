@@ -16,7 +16,7 @@ are tested together in the top-level `src/uvm/`.
 **State: `system_cluster` and `system`: RTL and a UVM testbench at two levels, `system_cluster`
 driven directly on the cluster's ports, and `system` with a controller that runs the accumulator
 design through the hostlink, both compared with the design's own RTL. Placed and routed by an
-open tool as an estimate; not run on a board. `lanesim`: RTL, lint clean; not yet simulated.** What is tested,
+open tool as an estimate; not run on a board. `lanesim`: RTL, lint clean, placed and routed as an estimate, simulated with the firmware in 5 pin-level tests. Question 1 is not yet answered at this level; the machine is checked only by its own pins.** What is tested,
 and how, is in [uvm/README.md](../uvm/README.md).
 
 ## Why
@@ -217,7 +217,23 @@ a plain wire. Only testbenches change it. `lanesim` passes its `BUGS` down to `s
 
 ## Numbers
 
-**lanesim**: not measured yet.
+**lanesim**, 2 tiles, no planted bug, 2026-12-06. The clock speeds are estimates: placed and
+routed, no timing constraints between the clocks.
+
+| | Value | From |
+|---|---:|---|
+| Clock speed, `cluster_clk` | 160.4 to 162.9 MHz | `make fmax-lanesim`, seeds 1 and 2 |
+| Clock speed, `host_clk` | 87.8 to 92.5 MHz | `make fmax-lanesim`, seeds 1 and 2 |
+| Slowest path, `host_clk`, seed 1 | 11.39 ns (3.08 ns logic, 8.31 ns routing): the core's `mem_valid`, the cpu's address decode (`cpu_map`), `hostlink_regs`' ready from its result FIFO, the core's `mem_xfer`, its state, into `mem_wordsize`. It goes through the bus: 5.2 ns of it before the core's `mem_xfer` | `make fmax-lanesim` (nextpnr report) |
+| Cells, Lattice ECP5 | 8,243 LUT4, 5,411 flip-flops, 36 block RAMs (DP16KD), 88 LUT RAMs (DPR16X4) | `make fmax-lanesim` (Yosys `synth_ecp5`) |
+| Cells, AMD 7-series | 4,570 LUTs, 4,438 flip-flops, 50 LUT RAMs, 13 RAMB36, 10 RAMB18, 85 SRLs | `make synth` (Yosys `synth_xilinx`) |
+| Longest path between registers | 38 gates, into the core's `mem_wordsize`; the cpu's RAM and the tiles' RAMs as stubs | `make depth-lanesim` |
+| Simulation, `ls_smoke_test` (224-word image of `acc2`, 8 steps of 1 cycle) | 52,432 host clocks from reset to `done` | `make ls-sim`, seed 1 |
+
+`host_clk` is 2.2 to 2.4 times slower in `lanesim` than in `system` (197 to 221 MHz): the cpu, not the
+hostlink, sets it. The slowest path is the PicoRV32 core's own (vendored, unchanged) memory
+handshake, with the bus ready of `hostlink_regs` in it.
+
 
 Measured on 2026-12-05, the clock speeds, slowest paths and cell counts on 2026-12-06. No planted bug. `make` commands run in the main directory. The design
 is the tile's accumulator, `acc_checked`, split over 2 tiles (`acc2`) and 3 tiles (`acc3`) by the
@@ -329,7 +345,7 @@ make help                 # every target
 `lanesim`:
 
 - [x] 0. Specification
-- [ ] 1. RTL, lint, synthesis, clock speed
+- [x] 1. RTL, lint, synthesis, clock speed
 - [x] 2. Firmware
-- [ ] 3. Pin-level tests, planted wiring bugs
+- [x] 3. Pin-level tests, planted wiring bugs
 - [ ] 4. The UVM judge (stage 2): Verilator beside the machine, row by row
