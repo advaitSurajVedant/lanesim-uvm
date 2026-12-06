@@ -70,6 +70,8 @@ class ClusterProgram:
     inputs: list = field(default_factory=list)    # (name, [[(tile, (addr, nb)), ...] per bit])
     outputs: list = field(default_factory=list)   # (name, [(tile, (addr, nb)) per bit])
     init: list = field(default_factory=list)      # ((tile, (addr, nb)), value)
+    flops: list = field(default_factory=list)     # per design flip-flop: compile.flop_entry()
+    mailboxes: list = field(default_factory=list) # every mailbox copy: compile.mailbox_entry()
 
     def longest(self):
         return max(len(p.prog.words) for p in self.parts)
@@ -129,7 +131,8 @@ class _Splitter:
         mailboxes = sorted(self.flop_of_q[n] for n in read
                            if n in self.flop_of_q and self.flop_of_q[n] not in own)
 
-        sub = Netlist(top=f'{nl.top}_tile{index}', clock=nl.clock, names=nl.names)
+        sub = Netlist(top=f'{nl.top}_tile{index}', clock=nl.clock, names=nl.names,
+                      rtl_names=nl.rtl_names)
         for port in nl.inputs:
             bits = [n for n in port.bits if n in read and n in self.inputs]
             if bits:
@@ -209,6 +212,7 @@ def split(nl, tiles, rows=isa.ROWS, instr=1024, latency=comp.DEFAULT_LATENCY):
                         latency=latency)
     _make_map(nl, cp)
     cp.entries = order_entries(_entries(nl, cp, owner))
+    _make_flops(nl, cp, owner)
     cp.stalls = count_stalls(cp.entries)
     return cp
 
@@ -271,6 +275,18 @@ def _entries(nl, cp, owner):
         for k, f in zip(p.mailboxes, fields):
             out.append(Entry(owner[k], (at[k], 0), p.index, f, flop=k))
     return out
+
+
+def _make_flops(nl, cp, owner):
+    """Every flip-flop on the tile that owns it, and every mailbox copy of it on another tile."""
+    rows = {p.index: flop_rows(p.prog, len(p.flops)) for p in cp.parts}
+    at = {k: rows[p.index][j] for p in cp.parts for j, k in enumerate(p.flops)}
+    cp.flops = [comp.flop_entry(nl, k, owner[k], at[k]) for k in range(len(nl.flops))]
+    cp.mailboxes = []
+    for p in cp.parts:
+        if p.mailboxes:
+            fields = p.prog.inputs[-1][1]          # the mailbox port is the last input port
+            cp.mailboxes += [comp.mailbox_entry(k, p.index, f[0]) for k, f in zip(p.mailboxes, fields)]
 
 
 # ---- 5. The table ------------------------------------------------------------------------------
@@ -415,11 +431,13 @@ def write_all(cp, out_dir, srcs):
         'init': [[t, a, nb, v] for (t, (a, nb)), v in cp.init],
         'xchg': [[e.src_tile, e.src[0], e.src[1], e.dst_tile, e.dst[0], e.dst[1]] for e in cp.entries],
         'stalls': cp.stalls,
+        'flops': emit.flops_json(cp.flops),
+        'mailboxes': cp.mailboxes,
     }
     with open(os.path.join(out_dir, 'map.json'), 'w') as f:
         json.dump(meta, f, indent=2)
     _write_cluster_map_pkg(cp, os.path.join(out_dir, 'cluster_map_pkg.sv'), srcs)
-    view = SimpleNamespace(top=cp.top, clock=cp.clock,
+    view = SimpleNamespace(top=cp.top, clock=cp.clock, flops=cp.flops,
                            inputs=[(n, bits) for n, bits in cp.inputs],
                            outputs=[(n, fs) for n, fs in cp.outputs])
     emit._write_ref_lanes(view, os.path.join(out_dir, 'ref_lanes.sv'))
@@ -493,7 +511,9 @@ def _write_cluster_map_pkg(cp, path, srcs):
           '  function automatic bit out_bit_is_check(int k);']
     checks = [k for k, (_, _, n) in enumerate(outs) if n.startswith('fail')]
     L.append(f'    return k inside {{{", ".join(map(str, checks))}}};' if checks else "    return 1'b0;")
-    L += ['  endfunction', 'endpackage', '',
+    L += ['  endfunction']
+    L += emit.flop_lines(cp.flops, cp.mailboxes)
+    L += ['endpackage', '',
           '// The lane-level names (N_IN, N_OUT, port positions, bit names) under the name that',
           '// ref_lanes.sv and the design-level testbench classes import.',
           'package design_map_pkg;',

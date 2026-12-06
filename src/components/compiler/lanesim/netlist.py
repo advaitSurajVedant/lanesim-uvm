@@ -62,6 +62,7 @@ class Netlist:
     luts: list = field(default_factory=list)
     flops: list = field(default_factory=list)
     names: dict = field(default_factory=dict)      # net -> readable name
+    rtl_names: dict = field(default_factory=dict)  # net -> its public name with the RTL's index
 
 
 def find_yosys():
@@ -104,16 +105,22 @@ def load(json_path, top):
         mod = json.load(f)['modules'][top]
     nl = Netlist(top=top)
 
-    # Readable names: prefer public wires (no '$') and keep bit indices.
+    # Readable names: prefer public wires (no '$') and keep bit indices. rtl_names gives the
+    # same public name with the index the RTL declares: Yosys counts bits from 0 at the LSB, so
+    # `reg [7:4] r` has bit 0 = r[4] (offset 4) and `reg [0:3] u` has bit 0 = u[3] (upto).
     for name, info in mod['netnames'].items():
         public = not name.startswith('$')
         bits = info['bits']
+        offset, upto = info.get('offset', 0), info.get('upto', 0)
         for i, b in enumerate(bits):
             if isinstance(b, str):
                 continue
             label = name if len(bits) == 1 else f'{name}[{i}]'
             if b not in nl.names or (public and nl.names[b].startswith('$')):
                 nl.names[b] = label
+                if public:
+                    index = offset + (len(bits) - 1 - i if upto else i)
+                    nl.rtl_names[b] = name if len(bits) == 1 else f'{name}[{index}]'
 
     # Initial values live on the Q wires as an 'init' attribute, MSB first.
     init = {}

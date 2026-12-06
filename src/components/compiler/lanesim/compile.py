@@ -27,6 +27,7 @@ Outputs are read by the host after EDGE, but they must show the values before th
 (what a testbench sees at the edge). EDGE flips which row of a pair is current, so for outputs
 that live in flip-flop rows the read field uses the other bank: nb_read = nb ^ 1.
 """
+import re
 from dataclasses import dataclass, field
 from . import isa
 from .netlist import CompileError
@@ -64,6 +65,28 @@ class Program:
     n_bank_copies: int = 0                        # copy LUTs added to keep the bank rule
     steps: list = field(default_factory=list)     # the program as data, one dict per instruction
     rows: list = field(default_factory=list)      # what lives in each used row
+    flops: list = field(default_factory=list)     # per flip-flop, netlist order: flop_entry()
+    mailboxes: list = field(default_factory=list) # mailbox copies (none on one tile): mailbox_entry()
+
+
+# A flip-flop name a testbench can use as a hierarchical reference into the RTL: public, made of
+# identifier characters, dots and [index] (src/components/compiler/README.md, Flip-flops by name).
+REF_NAME = re.compile(r'[A-Za-z_][A-Za-z0-9_$]*(\[\d+\])*(\.[A-Za-z_][A-Za-z0-9_$]*(\[\d+\])*)*\Z')
+
+
+def flop_entry(nl, k, tile, row):
+    """Flip-flop k of nl as the map lists it: its name, its reference name in the RTL (None if it
+    has none: not compared), home tile, the first row of its pair, and its starting value."""
+    f = nl.flops[k]
+    rtl = nl.rtl_names.get(f.q)
+    return {'name': rtl or nl.names.get(f.q, f'flop{k}'),
+            'ref': rtl if rtl and REF_NAME.match(rtl) else None,
+            'tile': tile, 'row': row, 'init': f.init}
+
+
+def mailbox_entry(k, tile, row):
+    """A mailbox copy of flip-flop k: row `row` (a plain row) of tile `tile`."""
+    return {'flop': k, 'tile': tile, 'row': row}
 
 
 def bank_of(addr):
@@ -222,6 +245,7 @@ def compile_netlist(nl, prog_depth=1024, latency=DEFAULT_LATENCY, banks=4):
         addr = ff_base + 2 * pair_at[k]
         prog.init += [((addr, 0), f.init), ((addr, 1), f.init)]
 
+    prog.flops = [flop_entry(nl, k, 0, ff_base + 2 * pair_at[k]) for k in range(len(nl.flops))]
     prog.steps = steps
     input_nets = {net for p in nl.inputs for net in p.bits}
     rows = {a: {'addr': a, 'role': 'const', 'name': str(a & 1)} for a in range(n_const)}

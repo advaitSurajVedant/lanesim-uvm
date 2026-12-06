@@ -57,6 +57,7 @@ def main():
           + f', latency {prog.latency}: {prog.n_nops} NOPs'
           + f', {prog.n_bank_copies} bank copies')
     print(f'lsc: yosys {t1 - t0:.1f} s, compile {(t2 - t1) * 1000:.0f} ms, wrote {args.out}/')
+    print_flops(prog.flops)
 
     bad = comp.bank_violations(prog.words)
     if bad:
@@ -74,6 +75,15 @@ def main():
         print(f'lsc: check passed: program matches the netlist for {args.check_cycles} random '
               f'cycles on 64 lanes')
     return 0
+
+
+def print_flops(flops):
+    """How many flip-flops ref_lanes.sv has by name, and the names of those it has not."""
+    left = emit.not_compared(flops)
+    line = f'lsc: flip-flops by name in ref_lanes.sv: {len(flops) - len(left)} of {len(flops)}'
+    if left:
+        line += f'; {len(left)} not compared: ' + ', '.join(left[:8]) + (' ...' if len(left) > 8 else '')
+    print(line)
 
 
 def netlist_rows():
@@ -104,6 +114,7 @@ def main_split(args):
               f'instructions, {p.prog.rows_used} rows (ff_base {p.prog.ff_base})')
     print(f'lsc: exchange: {len(cp.entries)} entries, {cp.stalls} stalls')
     print(f'lsc: yosys {t1 - t0:.1f} s, split and compile {(t2 - t1) * 1000:.0f} ms, wrote {args.out}/')
+    print_flops(cp.flops)
 
     bad = [(p.index, b) for p in cp.parts for b in comp.bank_violations(p.prog.words)]
     if bad:
