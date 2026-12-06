@@ -84,6 +84,37 @@ sim-regs: $(REGS_BIN) ## run one test of the register front-end level: make sim-
 regress-regs: $(REGS_BIN) ## run the tests of the register front-end level only
 	@$(PYTHON) ../../../tools/regress.py --bin $(REGS_BIN) --logs build/logs_regs --seed $(SEED) $(REGS_TESTS)
 
+# ---- Code coverage of the RTL: lines and toggles, both levels ----------------------------------
+# Separate builds of both testbenches with Verilator's line and toggle coverage in build/cov/
+# (coverage slows the simulation, so the normal builds stay without it). Every test of `make
+# regress` runs once on SEED and writes one data file into build/cov/data/; tools/coverage.py
+# merges them and prints the table for the files of rtl/hostlink.f. The points never hit are
+# listed in build/cov/holes.txt. A failed build or test fails the target; holes do not.
+COV_FLAGS := --coverage-line --coverage-toggle
+COV_DIR   := build/cov
+COV_BIN   := $(COV_DIR)/uvm/Vtb_hostlink_top
+COV_REGS  := $(COV_DIR)/uvm_regs/Vtb_hostlink_regs_top
+# $(1) = tests: one data file per test and seed, build/cov/data/<test>_s<seed>.dat
+cov_args   = $(foreach t,$(1),--test-args $(t)=+verilator+coverage+file+$(COV_DIR)/data/$(t)_s{seed}.dat)
+
+.PHONY: coverage
+coverage: $(COV_BIN) $(COV_REGS) ## line and toggle coverage of the RTL over every regress test, both levels (build/cov/)
+	@rm -rf $(COV_DIR)/data && mkdir -p $(COV_DIR)/data
+	@echo "link level (tb_hostlink_top), coverage build:"
+	@$(PYTHON) ../../../tools/regress.py --bin $(COV_BIN) --logs $(COV_DIR)/logs --seed $(SEED) \
+	  $(call cov_args,$(TESTS)) $(TESTS)
+	@echo "register front-end level (tb_hostlink_regs_top), coverage build:"
+	@$(PYTHON) ../../../tools/regress.py --bin $(COV_REGS) --logs $(COV_DIR)/logs_regs --seed $(SEED) \
+	  $(call cov_args,$(REGS_TESTS)) $(REGS_TESTS)
+	@$(PYTHON) ../../../tools/coverage.py --flist rtl/hostlink.f --out $(COV_DIR) \
+	  --title "hostlink, regress (link and register front-end levels), SEED=$(SEED)" $(COV_DIR)/data/*.dat
+
+$(COV_BIN): $(RTL) $(TB_SRCS) $(shell find uvm -name "*.sv")
+	$(call uvm_build,$(COV_DIR)/uvm,$(COV_FLAGS))
+
+$(COV_REGS): $(RTL) $(REGS_SRCS) $(shell find uvm -name "*.sv")
+	$(call uvm_build,$(COV_DIR)/uvm_regs,$(COV_FLAGS),tb_hostlink_regs_top,$(REGS_SRCS))
+
 # Measurements: hostlink_perf_test at host:cluster clock periods (ns) 10:10, 40:10, 10:40, 10:13.7.
 PERF_CLOCKS ?= 10:10 40:10 10:40 10:13.7
 

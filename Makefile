@@ -353,6 +353,55 @@ ls-design-bug: $(FW_HEX) $(LS_IMAGES) ## accbug2: 0 mismatches against the refer
 	@$(PYTHON) tools/regress.py --expect-bug --bin build/ls_accbug2/uvm/Vtb_lanesim_top \
 	  --logs build/ls_accbug2/bug-logs --seed $(SEED) ls_design_bug_test
 
+# ---- Code coverage of the RTL: lines and toggles ----------------------------------------------
+# Separate builds with Verilator's line and toggle coverage in build/cov/ (coverage slows the
+# simulation, so the normal builds stay without it), one design: acc2. Through the hostlink: every
+# sys test on system, table for src/rtl/system.f, in build/cov/sys_acc2/. The machine: every ls
+# test of acc2 on lanesim, table for src/rtl/lanesim.f, in build/cov/ls_acc2/; the PicoRV32 core
+# (the cpu's vendor/) is third-party code, its row is marked as vendored and its holes are not
+# listed. Each test runs once on SEED and writes one data file into data/; tools/coverage.py
+# merges them. The points never hit are listed in holes.txt. A failed build or test fails the
+# target; holes do not.
+COV_FLAGS := --coverage-line --coverage-toggle
+COV_SYS   := build/cov/sys_acc$(SPLIT)
+COV_LS    := build/cov/ls_$(LS_DESIGN)
+# Verilator 5.055 rejects a function call in a sensitivity list (`@(posedge vif().clk)` in the
+# cpu's testbench) once line coverage puts a counter in the function. So the coverage builds
+# switch coverage off for the testbench and UVM files (tb_off.vlt); the RTL keeps it.
+# $(1) = folder
+cov_vlt    = mkdir -p $(1) && printf '`verilator_config\ncoverage_off -file "*uvm/*"\ncoverage_off -file "$(UVM_HOME)/*"\n' > $(1)/tb_off.vlt
+# $(1) = folder, $(2) = tests: one data file per test and seed, <folder>/data/<test>_s<seed>.dat
+cov_args   = $(foreach t,$(2),--test-args $(t)=+verilator+coverage+file+$(1)/data/$(t)_s{seed}.dat)
+
+.PHONY: coverage cov-sys cov-ls
+coverage: ## line and toggle coverage of the RTL over the sys and ls tests on acc2 (build/cov/)
+	@$(MAKE) --no-print-directory cov-sys SPLIT=2
+	@$(MAKE) --no-print-directory cov-ls LS_DESIGN=acc2
+
+cov-sys: $(COV_SYS)/uvm/Vtb_system_top
+	@rm -rf $(COV_SYS)/data && mkdir -p $(COV_SYS)/data
+	@echo "through the hostlink, acc$(SPLIT), coverage build:"
+	@$(PYTHON) tools/regress.py --bin $(COV_SYS)/uvm/Vtb_system_top --prog $(DBUILD) --logs $(COV_SYS)/logs \
+	  --seed $(SEED) $(call cov_args,$(COV_SYS),$(TESTS)) $(TESTS)
+	@$(PYTHON) tools/coverage.py --flist src/rtl/system.f --out $(COV_SYS) \
+	  --title "system, sys tests on acc$(SPLIT), SEED=$(SEED)" $(COV_SYS)/data/*.dat
+
+$(COV_SYS)/uvm/Vtb_system_top: $(DBUILD)/xchg.hex $(RTL) $(TB_DEPS)
+	@$(call cov_vlt,$(COV_SYS))
+	$(call uvm_build,$(COV_SYS)/uvm,$(COV_FLAGS) $(COV_SYS)/tb_off.vlt)
+
+cov-ls: $(COV_LS)/uvm/Vtb_lanesim_top $(FW_HEX) $(LS_FAULT_HEX) $(LS_IMAGES)
+	@rm -rf $(COV_LS)/data && mkdir -p $(COV_LS)/data
+	@echo "the machine, $(LS_DESIGN) on lanesim with $(LS_TILES) tiles, coverage build:"
+	@$(PYTHON) tools/regress.py --bin $(COV_LS)/uvm/Vtb_lanesim_top --logs $(COV_LS)/logs --seed $(SEED) \
+	  $(LS_ARGS) $(call cov_args,$(COV_LS),$(LS_TESTS)) $(LS_TESTS)
+	@$(PYTHON) tools/coverage.py --flist src/rtl/lanesim.f --vendored '*vendor/*' --out $(COV_LS) \
+	  --title "lanesim, ls tests on $(LS_DESIGN), SEED=$(SEED)" $(COV_LS)/data/*.dat
+
+$(COV_LS)/uvm/Vtb_lanesim_top: $(LS_DEPS) $(LS_RTL) build/$(LS_DESIGN)/image.hex
+	@$(call cov_vlt,$(COV_LS))
+	$(call ls_build,$(COV_LS)/uvm,$(COV_FLAGS) $(COV_LS)/tb_off.vlt)
+
 # ---- Measurements -----------------------------------------------------------------------------
 # Per split: acc_random_test driven directly on system_cluster (the driver's clock count), then
 # sys_perf_test through the hostlink at host:cluster clock periods (ns) 10:10 and 30:10.

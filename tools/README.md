@@ -6,15 +6,16 @@ binary as an argument). A script that knows one component's details stays in tha
 | Tool | What it does | Input | Output |
 |---|---|---|---|
 | `setup_tools.sh` | Installs Yosys, Verilator (OSS CAD Suite) and the UVM 2017-1.0 sources into `~/tools`. No sudo. Says how to install `riscv64-unknown-elf-gcc`, which only the cpu's tests need | nothing | `~/tools/` |
-| `regress.py` | Runs UVM tests on a built testbench and prints one line per test: pass or fail, mismatches, assertion errors, coverage. `--seed 1,2,3` runs every test once per seed. `--test-args TEST=ARG` gives one test one more argument (`ls_fault_test` its `+FW`). | simulator binary, test names | table on stdout, one log per test |
+| `regress.py` | Runs UVM tests on a built testbench and prints one line per test: pass or fail, mismatches, assertion errors, coverage. `--seed 1,2,3` runs every test once per seed. `--test-args TEST=ARG` gives one test one more argument (`ls_fault_test` its `+FW`); `{seed}` in it is the run's seed. | simulator binary, test names | table on stdout, one log per test |
 | `synth.sh` | Synthesizes one module for an AMD 7-series FPGA with Yosys and counts LUTs, flip-flops and block RAMs. No timing. | top module, `.f` file list | one line on stdout, `<top>_stat.txt` |
 | `fmax.sh` | Places and routes one module for a Lattice ECP5-85 FPGA with nextpnr and prints its clock speed per clock and seed, its slowest path and its cell counts. No I/O pads, so paths to and from ports are not timed. An estimate. | top module, `.f` file list, optional `read_slang` arguments | a few lines on stdout, `<top>_stat.txt`, one `pnr_s<seed>.log` per seed |
 | `draw.py` | Draws a block diagram from a short text description, always in the same colors. `--all` redraws every figure in the repository. | `docs/img/<name>.toml` | `docs/img/<name>.svg` |
 | `new_component.py` | Creates the folder of a new component from `templates/`: specification, test plan, interface diagram, RTL file list. | component name | `src/components/<component>/` |
 | `check_repo.py` | Checks the layout rules: every component has a specification and a test plan, file lists match the files (also `src/rtl/system.f` and `src/rtl/lanesim.f` of the top level), every figure has its source, links resolve, no old names. Reads files only. | nothing | list of problems |
+| `coverage.py` | Line and toggle coverage of RTL from Verilator's coverage data (`--coverage-line --coverage-toggle`, one data file per test). Merges the files, keeps only the RTL files given, prints hit / total per file, lists every point never hit. Vendored files get their own row. An optional exclusion file; `--strict` fails on a point neither hit nor excluded. | data files, `.f` file list | table on stdout and `summary.txt`, `holes.txt`, `merged.dat`, annotated sources |
 | `depth.py` | Counts gates on the longest path into every register (unit delay). Shows where the critical paths of a pipeline are. Not timing. | top module, `.f` file list, optional RAM stub | table on stdout, `depth.json` |
 
-Each component's `Makefile` calls these, so the usual way to run them is `make regress`, `make synth`,
+Each component's `Makefile` calls these, so the usual way to run them is `make regress`, `make coverage`, `make synth`,
 `make depth` and `make fmax` inside the component's folder. The header of each script has the full usage.
 
 ## Diagram colors

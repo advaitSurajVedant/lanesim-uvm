@@ -86,6 +86,36 @@ sim: $(UVM_BIN) progs ## run one UVM test: make sim TEST=cpu_ext_test SEED=7
 regress: $(UVM_BIN) progs ## run every UVM test
 	@$(PYTHON) ../../../tools/regress.py --bin $(UVM_BIN) --logs build/logs --seed $(SEED) $(TESTS)
 
+# ---- Code coverage of the RTL: lines and toggles --------------------------------------------------
+# A separate build with Verilator's line and toggle coverage in build/cov/ (coverage slows the
+# simulation, so the normal build stays without it). Every test of `make regress` runs once on SEED
+# and writes one data file into build/cov/data/; tools/coverage.py merges them and prints the
+# table for the files of rtl/cpu.f. The PicoRV32 core (vendor/) is third-party code: its row is
+# marked as vendored and its holes are not listed. The points never hit are listed in
+# build/cov/holes.txt. A failed build or test fails the target; holes do not.
+COV_FLAGS := --coverage-line --coverage-toggle
+COV_DIR   := build/cov
+COV_BIN   := $(COV_DIR)/uvm/Vtb_cpu_top
+# Verilator 5.055 rejects a function call in a sensitivity list (`@(posedge vif().clk)` in the
+# testbench) once line coverage puts a counter in the function. So the coverage build switches
+# coverage off for the testbench and UVM files (build/cov/tb_off.vlt); the RTL keeps it.
+COV_VLT   := $(COV_DIR)/tb_off.vlt
+# $(1) = tests: one data file per test and seed, build/cov/data/<test>_s<seed>.dat
+cov_args   = $(foreach t,$(1),--test-args $(t)=+verilator+coverage+file+$(COV_DIR)/data/$(t)_s{seed}.dat)
+
+.PHONY: coverage
+coverage: $(COV_BIN) progs ## line and toggle coverage of the RTL over every regress test (build/cov/)
+	@rm -rf $(COV_DIR)/data && mkdir -p $(COV_DIR)/data
+	@$(PYTHON) ../../../tools/regress.py --bin $(COV_BIN) --logs $(COV_DIR)/logs --seed $(SEED) \
+	  $(call cov_args,$(TESTS)) $(TESTS)
+	@$(PYTHON) ../../../tools/coverage.py --flist rtl/cpu.f --vendored '*vendor/*' --out $(COV_DIR) \
+	  --title "cpu, regress, SEED=$(SEED)" $(COV_DIR)/data/*.dat
+
+$(COV_BIN): $(RTL) $(TB_SRCS) $(shell find uvm -name "*.sv")
+	@mkdir -p $(COV_DIR)
+	@printf '`verilator_config\ncoverage_off -file "*uvm/*"\ncoverage_off -file "$(UVM_HOME)/*"\n' > $(COV_VLT)
+	$(call uvm_build,$(COV_DIR)/uvm,$(COV_FLAGS) $(COV_VLT))
+
 # Clocks per instruction, by class (cpu_perf_test). CORE_OPTS measures another set of the core's
 # options in its own build: make perf CORE_OPTS="-GBARREL_SHIFTER=0"
 PERF_BIN := $(if $(CORE_OPTS),build/perf_uvm/Vtb_cpu_top,$(UVM_BIN))

@@ -217,6 +217,35 @@ prints them after each test. A zero means the stimulus never reached that case.
 | LUTs, flip-flops, block RAM | `make synth` | Yosys. Not available from simulation |
 | Gates on the longest path | `make depth` | Yosys netlist. Not available from simulation |
 
+## Code coverage
+
+What the covergroups cannot show: which RTL lines and which signal bits the tests never exercise.
+`make coverage` builds both testbenches again with Verilator's `--coverage-line --coverage-toggle`
+in `build/cov/` (the normal builds stay without it, since coverage slows the simulation), runs
+every test of `make isa-regress` and of `make regress` once on `SEED`, and merges the 16 data
+files with [`tools/coverage.py`](../../../../tools/coverage.py). A line point is one block of
+statements. A toggle point is one bit in one direction, so a bit has two. The tool's header has
+the details.
+
+Measured 2026-12-06 from a clean tree (`git clean -xfdq`), `SEED=1`, `JOBS=2`: 362 s,
+`build/cov/` 1.6 GB.
+
+| RTL file | Line points hit / total | % | Toggle points hit / total | % |
+|---|---:|---:|---:|---:|
+| `tile_pkg.sv` | 0 / 0 | - | 0 / 0 | - |
+| `tile_sdp_ram.sv` | 7 / 7 | 100.0 | 488 / 496 | 98.4 |
+| `tile_ctrl.sv` | 15 / 15 | 100.0 | 124 / 256 | 48.4 |
+| `tile_fetch.sv` | 10 / 10 | 100.0 | 349 / 370 | 94.3 |
+| `tile_decode.sv` | 14 / 14 | 100.0 | 739 / 846 | 87.4 |
+| `tile_state.sv` | 16 / 16 | 100.0 | 2,164 / 2,244 | 96.4 |
+| `tile_read.sv` | 13 / 22 | 59.1 | 3,174 / 3,270 | 97.1 |
+| `tile_execute.sv` | 8 / 8 | 100.0 | 2,446 / 2,462 | 99.4 |
+| `tile.sv` | 0 / 0 | - | 2,606 / 2,806 | 92.9 |
+| Total | 83 / 92 | 90.2 | 12,090 / 12,750 | 94.8 |
+
+The 669 points never hit are listed in `build/cov/holes.txt`. They are not yet closed by a test
+or excluded with a reason.
+
 ## Run it
 
 ```bash
@@ -228,6 +257,7 @@ make sim TEST=acc_random_test SEED=7          # one of them
 make mutants                                  # planted bugs, one build each
 make bug-demo
 make fault-demo
+make coverage                                 # line and toggle coverage of the RTL, both levels
 ```
 
 Logs go to `build/isa/logs/` and `build/<design>/logs/`. The first build takes a few minutes.
