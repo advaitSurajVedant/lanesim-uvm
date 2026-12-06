@@ -32,11 +32,13 @@ Assertions (`sva/tile_sva.sv`) are bound into the tile and run in every test at 
 | T3 | Run programs shorter than the pipeline | `isa_short_test` | Run length 1, 2-5, 6-40, 41+ | Model, `a_run_length` |
 | T4 | Swap every flip-flop at `EDGE`, over many cycles | `isa_ff_test` | `bank` at start x run length | Model, `a_edge_flips_bank` |
 | T5 | Let the host write and read every row, with either value of `bank` | `isa_host_test` | Directed: all 1,024 rows | Model, `a_read_latency` |
-| T6 | Set `error` for an unknown opcode, a source outside its memory bank, and a program with no `EDGE` | `isa_error_test` | Unknown opcode; ran off the end; error flag; `c_bad_bank` | Model, `a_bad_bank_flagged` |
-| T7 | Reach 100% of the coverage model, for the `MIN_DIST` it is built with | `isa_closure_test` | All four covergroups | The test fails below 100% |
+| T6 | Set `error` for an unknown opcode, a source outside its memory bank, and a program with no `EDGE`, and run the next program normally | `isa_error_test` | Unknown opcode; ran off the end; error flag; `c_bad_bank` | Model, `a_bad_bank_flagged` |
+| T7 | Reach 100% of the coverage model, for the `MIN_DIST` it is built with | `isa_closure_test` | All five covergroups | The test fails below 100% |
 | T8 | Run a compiled design exactly as its RTL does, in 64 lanes | `acc_smoke_test`, `acc_random_test`, `acc_mixed_test`, `acc_corner_test`, `acc_reset_test` | Accumulator events | Verilator reference, design assertions |
 | T9 | Keep the host protocol and the run length (N + 9 clocks) | Every test | | Assertions |
 | T10 | Use the right `bank` for a row access in the clock before `start` and in the first clock after `busy` falls, and return a row written in the clock before its read | `isa_port_test` | `cg_port`: write and read before start, write and read after done, read after write | Model, `a_row_port_no_clash` |
+| T11 | Swap the flip-flop rows for every legal `cfg_ff_base`: bits 9:5 any value, bits 4:0 any even value | `isa_ffbase_test` | `cg_ff_base`: 32 values of bits 9:5, 16 of bits 4:1 | Model |
+| T12 | Count `EDGE`s in `cycles` past 2^16 | `isa_count_test` | Code coverage: `cycles` bits 0 to 15 both ways | Model (`cycles` after every run) |
 
 ## Do the tests fail when they should?
 
@@ -102,8 +104,10 @@ programs and the coverage for n, in `build/isa_md<n>/`. Without it, the tile's d
 | `isa_host_test` | Every row written and read, across 2 `EDGE`s | Host port and the `bank` bit |
 | `isa_port_test` | 4 flip-flop pairs, 6 rounds: current rows written in the clock before `start` and read in the first clock after `busy` falls; reads in the clock before `start`; a write after `done` and its read in the next clock | The row port at both edges of a run |
 | `isa_dist_test` | 60 random programs with reads 1 to `MIN_DIST` - 1 slots after their write planted in random source slots (at least one per program), 2 runs, a reset before and after each | `error` for a read too soon, predicted by the model; the run still ends with `done` |
-| `isa_error_test` | A source outside its memory bank; an unknown opcode; 1,024 LUTs and no `EDGE` | `error`; stopping at the end of program memory |
-| `isa_closure_test` | All of the above in one simulation | Coverage closure |
+| `isa_ffbase_test` | 33 random, 2 runs each. `ff_base` bits 9:5 walk 0 to 31 and bits 4:0 walk every even value (`ff_walk`) | Flip-flop rows at every legal `cfg_ff_base` |
+| `isa_count_test` | 1 random program of 1 slot, run 65,540 times back to back (14 s), then every row read back. `+RUNS=n` | `cycles` past 2^16 |
+| `isa_error_test` | 4 LUTs, each with source k in bank 3 - k; unknown opcodes 7 to 15; 1,024 LUTs and no `EDGE`; then a normal program | `error`; stopping at the end of program memory; the next program after it |
+| `isa_closure_test` | All of the above in one simulation, but `isa_count_test` (`ff_walk` with 1 run per program) | Coverage closure |
 
 `+PROGS=n` and `+RUNS=n` scale the random tests. `SEED=n` changes every random choice.
 
@@ -115,9 +119,10 @@ programs and the coverage for n, in `build/isa_md<n>/`. Without it, the tile's d
 | `cg_instr` | Opcode (`NOP`, `LUT`, `EDGE`, unknown). Source kind. Destination (row, flip-flop next). Table (all 0, all 1, copy, other) | |
 | `cg_run` | `bank` at start. Length (1, 2-5, 6-40, 41+, all 1,024). Ended by `EDGE` or ran off the end. `error` | `bank` x length |
 | `cg_port` | Row write before start, row read before start, write after done, read after done, read after write | |
+| `cg_ff_base` | `cfg_ff_base` bits 9:5 (32 bins). Bits 4:1 (16 bins): bit 0 is 0 by the specification | |
 
 Single tests stay below 100% by design: only `isa_error_test` can run off the end.
-`isa_closure_test` runs everything and must reach 100% on all four groups.
+`isa_closure_test` runs everything and must reach 100% on all five groups.
 
 ## Assertions (`sva/tile_sva.sv`)
 
@@ -220,31 +225,43 @@ prints them after each test. A zero means the stimulus never reached that case.
 ## Code coverage
 
 What the covergroups cannot show: which RTL lines and which signal bits the tests never exercise.
-`make coverage` builds both testbenches again with Verilator's `--coverage-line --coverage-toggle`
-in `build/cov/` (the normal builds stay without it, since coverage slows the simulation), runs
-every test of `make isa-regress` and of `make regress` once on `SEED`, and merges the 16 data
-files with [`tools/coverage.py`](../../../../tools/coverage.py). A line point is one block of
-statements. A toggle point is one bit in one direction, so a bit has two. The tool's header has
-the details.
+`make coverage` builds the testbenches again with Verilator's `--coverage-line --coverage-toggle`
+in `build/cov/` (the normal builds stay without it, since coverage slows the simulation). It merges
+four builds: the instruction level at the default `MIN_DIST` (4), running every test of `make
+isa-regress` (13); the instruction level at `MIN_DIST` 1 (every distance forwarded) and at 6
+(none forwarded, every distance checked), each running those tests but `isa_count_test`, which
+does not depend on `MIN_DIST` (12 each); and the design level, running every test of `make
+regress` (5). Each test runs once on `SEED`; [`tools/coverage.py`](../../../../tools/coverage.py)
+merges the 42 data files. A line point is one block of statements. A toggle point is one bit in
+one direction, so a bit has two. The tool's header has the details.
 
-Measured 2026-12-06 from a clean tree (`git clean -xfdq`), `SEED=1`, `JOBS=2`: 362 s,
-`build/cov/` 1.6 GB.
+Every point is hit by a test or listed with its reason in
+[`coverage_exclude.txt`](coverage_exclude.txt). `make coverage` runs `tools/coverage.py --strict`:
+it fails on a point neither hit nor excluded, on an exclusion that excludes nothing and on one
+that matches a hit point.
 
-| RTL file | Line points hit / total | % | Toggle points hit / total | % |
-|---|---:|---:|---:|---:|
-| `tile_pkg.sv` | 0 / 0 | - | 0 / 0 | - |
-| `tile_sdp_ram.sv` | 7 / 7 | 100.0 | 488 / 496 | 98.4 |
-| `tile_ctrl.sv` | 15 / 15 | 100.0 | 124 / 256 | 48.4 |
-| `tile_fetch.sv` | 10 / 10 | 100.0 | 349 / 370 | 94.3 |
-| `tile_decode.sv` | 14 / 14 | 100.0 | 739 / 846 | 87.4 |
-| `tile_state.sv` | 16 / 16 | 100.0 | 2,164 / 2,244 | 96.4 |
-| `tile_read.sv` | 13 / 22 | 59.1 | 3,174 / 3,270 | 97.1 |
-| `tile_execute.sv` | 8 / 8 | 100.0 | 2,446 / 2,462 | 99.4 |
-| `tile.sv` | 0 / 0 | - | 2,606 / 2,806 | 92.9 |
-| Total | 83 / 92 | 90.2 | 12,090 / 12,750 | 94.8 |
+Measured 2026-12-06 from a clean tree (`git clean -xfdq`), `JOBS=2`: `SEED=1` 727 s with all four
+builds, `build/cov/` 3.2 GB. The same numbers on seeds 2, 3 and 4 (191 s to 197 s each, builds
+reused).
 
-The 669 points never hit are listed in `build/cov/holes.txt`. They are not yet closed by a test
-or excluded with a reason.
+| RTL file | Line hit | Line excluded | Line total | Toggle hit | Toggle excluded | Toggle total |
+|---|---:|---:|---:|---:|---:|---:|
+| `tile_pkg.sv` | 0 | 0 | 0 | 0 | 0 | 0 |
+| `tile_sdp_ram.sv` | 7 | 0 | 7 | 496 | 0 | 496 |
+| `tile_ctrl.sv` | 15 | 0 | 15 | 183 | 73 | 256 |
+| `tile_fetch.sv` | 10 | 0 | 10 | 370 | 0 | 370 |
+| `tile_decode.sv` | 14 | 0 | 14 | 840 | 6 | 846 |
+| `tile_state.sv` | 16 | 0 | 16 | 2,240 | 4 | 2,244 |
+| `tile_read.sv` | 14 | 8 | 22 | 3,270 | 0 | 3,270 |
+| `tile_execute.sv` | 8 | 0 | 8 | 2,462 | 0 | 2,462 |
+| `tile.sv` | 0 | 0 | 0 | 2,741 | 65 | 2,806 |
+| Total | 84 | 8 | 92 | 12,602 | 148 | 12,750 |
+
+| Exclusion reason | Points | What |
+|---|---:|---|
+| Constant by construction | 8 line, 9 toggle | `fwd_paths()` and `chk_paths()` in `tile_read` (8 line): they only compute the localparams `FWD` and `CHK`, at build time. Compare-table entry `dec_gt_hi_tab[0]` (0 > x, always 0) and the fall of `dec_ge_lo_tab[31]` (31 >= x, always 1 once loaded) |
+| Forbidden by the specification | 7 | Bit 0 of `cfg_ff_base` and the fall of `dec_ge_lo_tab[30]` (false only for an odd `cfg_ff_base`): `cfg_ff_base` is even ([specification](../README.md), ports) |
+| Counter bits a simulation cannot reach | 132 | `cycles` bits 16 to 31 (bit 16 rises, only its fall is excluded); bits 18 to 31 of `cycles_next` and 18 to 24 of `cycles_n2`, its adder worked out one byte per clock. `isa_count_test` takes `cycles` bits 0 to 15 up and down in 65,540 runs, 14 s |
 
 ## Run it
 
@@ -295,6 +312,7 @@ Logs go to `build/isa/logs/` and `build/<design>/logs/`. The first build takes a
 | 2026-12-04 | The tile split into one module per group of stages | 9 of 9 instruction-level tests passed with 100% coverage. 5 of 5 design-level tests passed. 6 of 6 mutants caught. Also proven equivalent to the unsplit tile with Yosys (2,852 compare points) |
 | 2026-12-05 | Two register stages on the row port, `ROW_RD_LAT` = 4 | 10 of 10 instruction-level tests passed, closure at 100% on all four groups (723 runs). 5 of 5 design-level tests passed, 48 + 26 clocks per simulated cycle. 7 of 7 mutants caught |
 | 2026-12-05 | `MIN_DIST` = 4, the read-after-write check, programs compiled with latency 4 | `make isa-regress`: 11 of 11 passed, closure at 100% on all four groups (811 runs). `make isa-regress MIN_DIST=1`: 11 of 11, closure 100% (843 runs). `make isa-regress MIN_DIST=6`: 11 of 11, closure 100% (787 runs). `make regress`: 5 of 5, 48 + 26 clocks per simulated cycle, `error` low after every run. `make mutants`: 4 of 4 caught (table below) |
+| 2026-12-06 | Code coverage closed: coverage builds at `MIN_DIST` 1 and 6; `isa_ffbase_test` and `cg_ff_base`; `isa_count_test`; `isa_error_test` with every source slot outside its bank, opcodes 7 to 15 and a program after the one with no `EDGE`; `coverage_exclude.txt`, `make coverage` strict | `make coverage` from a clean tree, `JOBS=2`, seeds 1, 2, 3, 4 each by itself: passed, every point hit or excluded (table above) |
 
 Mutants, 2026-12-05 (`make mutants`, `SEED=1`, mismatches / SVA errors):
 
