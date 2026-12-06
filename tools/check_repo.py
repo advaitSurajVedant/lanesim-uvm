@@ -94,7 +94,7 @@ def main():
         problem(SRC, 'no README.md')
     check_rtl(SRC / 'rtl', TOP)
     if not (SRC / 'uvm/README.md').exists():
-        problem(SRC / 'uvm', 'no test plan uvm/README.md')
+        problem(SRC / 'uvm', 'no test plan src/uvm/README.md')
     for page in ('src/rtl/README.md', 'src/uvm/README.md'):
         if f']({page})' not in top:
             bad.append(f'README.md: does not link {page}')

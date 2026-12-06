@@ -1,4 +1,4 @@
-// Coverage, sampled from what the monitors saw (uvm/README.md, Coverage model): the hostlink's
+// Coverage, sampled from what the monitors saw (src/uvm/README.md, Coverage model): the hostlink's
 // command, result and cluster monitors (hostlink_obs), the boundary monitor (system_boundary_obs)
 // and the controller's link-level checks (system_link_item).
 class system_coverage extends uvm_component;
@@ -10,7 +10,7 @@ class system_coverage extends uvm_component;
 
   // Bits of cycles a simulation of this length can toggle both ways: cycles[CYCLES_BITS-1:0].
   // sys_closure_test runs one RUN of 2 ** (CYCLES_BITS - 1) and then resets. The rest would need
-  // more runs than a simulation can afford (uvm/README.md).
+  // more runs than a simulation can afford (src/uvm/README.md).
   localparam int CYCLES_BITS = 14;
   localparam int N_BITS      = system_boundary_obs::N_BITS;
   localparam int N_COUNTED   = N_BITS - (32 - CYCLES_BITS);   // cycles is the top field

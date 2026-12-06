@@ -73,7 +73,7 @@ all 9 tests, 3 tiles, seed 1. Only a cluster with the planted bug `5'b00100` cou
 The tile's `isa_gen_pkg`, `isa_model` and `isa_skip_name_check` are compiled in from
 `../../tile/uvm/isa/`, not copied.
 
-**Reuse at the top level.** `uvm/system_cluster/tb_system_cluster_rows_top.sv` compiles this
+**Reuse at the top level.** `src/uvm/system_cluster/tb_system_cluster_rows_top.sv` compiles this
 environment unchanged on `system_cluster`, the cluster wired to real tiles. Only the top module
 is new. It sets `tile_responder` = 0, so the real tiles answer.
 

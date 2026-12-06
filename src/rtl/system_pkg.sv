@@ -1,10 +1,10 @@
-// system_pkg: the planted wiring bugs of system and system_cluster. rtl/README.md is the
+// system_pkg: the planted wiring bugs of system and system_cluster. src/rtl/README.md is the
 // specification.
 //
 // Bit k of the BUGS parameter switches bug k on. Bits 0 to 2 are in system (between the hostlink
 // and the cluster), bits 3 and 4 in system_cluster (between the cluster and the tiles); system
 // passes its BUGS down. BUGS = 0 (the default) is the system as specified. Only testbenches change
-// it (uvm/README.md).
+// it (src/uvm/README.md).
 package system_pkg;
 
   localparam int BUG_TILE_SWAP  = 0;  // row_tile[1] and row_tile[0] swapped on the way to the cluster

@@ -1,7 +1,7 @@
 // system: the hostlink and system_cluster (the cluster and its tiles) wired together. A host on
 // its own clock queues commands and collects results; the tiles run the compiled design.
 //
-// rtl/README.md is the specification. This file only connects the blocks; each module's
+// src/rtl/README.md is the specification. This file only connects the blocks; each module's
 // header, and the README of its component, says what it does.
 //
 //   block        module          clock          does
