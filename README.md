@@ -60,10 +60,10 @@ The table of everything in `src/` is [src/README.md](src/README.md).
 | One tile | 1,378 LUTs, 1,715 flip-flops, 9 block RAMs on an AMD 7-series FPGA | Yosys (`make synth` in `src/components/tile/`) |
 | Longest path in the tile | 6 gates between registers | Yosys netlist (`make depth` in `src/components/tile/`) |
 | Clock speed of the tile | 164 to 165 MHz on a Lattice ECP5-85, placed and routed, an estimate | nextpnr (`make fmax` in `src/components/tile/`) |
-| Clock speed of the cluster wired to 2 tiles (`system_cluster`) | 154 to 162 MHz, same method | nextpnr (`make fmax-system-cluster` in the main directory) |
+| Clock speed of the cluster wired to 2 tiles (`system_cluster`) | 152 to 156 MHz, same method | nextpnr (`make fmax-system-cluster` in the main directory) |
 | Clocks per simulated cycle of the test design, host through the hostlink | 65: 48 running, 17 for host I/O. With the host on the tile's ports: 74, of them 26 for host I/O. The hostlink against a model of the cluster | UVM simulation (`make perf` in `src/components/hostlink/`) |
 | Clocks per simulated cycle of the test design split over 2 tiles, host through the hostlink on the real cluster | 75: 53 running, 22 for host I/O. With the host on the cluster's ports (`system_cluster`): 92, of them 39 for host I/O. Inside one `RUN` of 100: 54 | UVM simulation (`make perf` in the main directory) |
-| Clock speed of the system, 2 tiles | `cluster_clk` 146 to 149 MHz, `host_clk` 206 to 216 MHz, same method | nextpnr (`make fmax-system` in the main directory) |
+| Clock speed of the system, 2 tiles | `cluster_clk` 152 to 153 MHz, `host_clk` 197 to 221 MHz, same method | nextpnr (`make fmax-system` in the main directory) |
 
 Not known yet: how fast it runs on a board. The clock speeds are place-and-route estimates, so
 there is no speed comparison with a software simulator.

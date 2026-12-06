@@ -187,15 +187,15 @@ passes the same 5 stages; when it leaves, every write is done and `done` pulses.
 
 ## Numbers
 
-The cluster alone, without tiles, `TILES` = 2. Measured on 2026-12-05 in this folder.
+The cluster alone, without tiles, `TILES` = 2. Measured on 2026-12-05 in this folder, the `make fmax` rows on 2026-12-06.
 
 | | Value | From |
 |---|---|---|
 | LUTs, flip-flops, block RAM | 292 (+ 23 SRL), 269, 1 RAMB36 | `make synth` (Yosys `synth_xilinx`, AMD 7 series) |
 | Longest path between registers | 10 gates | `make depth` (unit delay per gate, not timing) |
-| Clock speed, placed and routed (estimate) | 179.3 to 180.5 MHz | `make fmax`, 2 seeds (nextpnr, Lattice ECP5-85) |
-| Slowest path, seed 1 | 5.54 ns: the exchange table's block RAM output to the holding register (`xr_entry`) | `make fmax` |
-| Cells | 393 LUT4, 447 flip-flops, 2 block RAMs (DP16KD) | `make fmax` (Yosys `synth_ecp5`) |
+| Clock speed, placed and routed (estimate) | 169.9 MHz on both seeds | `make fmax`, 2 seeds (nextpnr, Lattice ECP5-85), 2026-12-06 |
+| Slowest path, seed 1 | 5.89 ns: the exchange table's block RAM output to the holding register (`xr_entry`) | `make fmax`, 2026-12-06 |
+| Cells | 392 LUT4, 447 flip-flops, 2 block RAMs (DP16KD) | `make fmax` (Yosys `synth_ecp5`), 2026-12-06 |
 | With tiles: clocks per simulated cycle, clock speed, longest path | See `system_cluster` in [rtl/README.md](../../rtl/README.md#numbers) | `make perf`, `make fmax`, `make depth` in the main directory |
 
 The clock speed has no I/O pads, so paths that start or end at a port are not timed. Alone, every
@@ -234,7 +234,7 @@ Tests with real tiles, and the split designs, run in the main directory ([uvm/RE
 | How many tiles | `TILES`, 1 to 16 | 4 bits name a tile |
 | How a design is split | By flip-flop, tiles filled in order. See the [compiler](../compiler/README.md) | The simplest split that keeps the mailbox rule |
 | Start and end | One `start` and one `done` for the whole cluster | The host sees one machine |
-| Registers between the exchange table and the tiles | A holding register on the table output; the tile's row port in two stages. `XCHG_LAG` = 5, C = 7 | Cost: 2 clocks per run and 2 of host I/O, 88 → 92 clocks per simulated cycle on `acc2`, 96 → 100 on `acc3`. Benefit: 83 → 148 to 157 MHz with 2 tiles (`make fmax` with the tiles inside the cluster, 2026-12-05; 154 to 162 MHz for `system_cluster` with 2 tiles) |
+| Registers between the exchange table and the tiles | A holding register on the table output; the tile's row port in two stages. `XCHG_LAG` = 5, C = 7 | Cost: 2 clocks per run and 2 of host I/O, 88 → 92 clocks per simulated cycle on `acc2`, 96 → 100 on `acc3`. Benefit: 83 → 148 to 157 MHz with 2 tiles (`make fmax` with the tiles inside the cluster, 2026-12-05; 152 to 156 MHz for `system_cluster` with 2 tiles, 2026-12-06) |
 | A row read of a tile at or above `TILES` | Answered with 0, and `error` is set | A host that waits for every `row_rvalid` never hangs |
 | Where the tiles are | Outside the cluster. The cluster has a tile side; `system_cluster` at the [top level](../../rtl/README.md) wires `TILES` tiles to it | Each component compiles and is tested alone. Every connection between components lives at the top level |
 
