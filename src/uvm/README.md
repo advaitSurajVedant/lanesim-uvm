@@ -387,7 +387,7 @@ are not listed.
 | `cg_mailbox` | Cycle monitor | A mailbox row that differs from its value in the cycle before. Not built when `N_MBOX` = 0 |
 | `cg_bug` | Pin and result monitors | Code 4; any check output read as 1. Built only on `accbug2` |
 
-Verilator 5.055 builds both forms the review allowed for the outputs: an array of covergroups
+Verilator 5.055 builds two forms for the outputs: an array of covergroups
 (one per output bit, declared in a package) and one covergroup with a `with` clause. It refuses a
 covergroup argument in a bin's values ("Non-constant expression in bin range"), so the array
 would need two covergroup types, with and without the bin for 1. The one covergroup needs none.
