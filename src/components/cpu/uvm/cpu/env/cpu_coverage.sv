@@ -30,14 +30,14 @@ class cpu_coverage extends uvm_component;
     x_waits_dir: cross cp_waits, cp_dir;
   endgroup
 
-  // Instruction fetch or data access, per region. A fetch from the status registers is not a
-  // case anyone needs.
+  // Instruction fetch or data access, per region. A fetch from the status registers or the input
+  // stream's registers is not a case anyone needs.
   covergroup cg_fetch with function sample(map_region_e r, bit instr);
     option.per_instance = 1;
     cp_region: coverpoint r;
     cp_instr: coverpoint instr { bins data = {0}; bins fetch = {1}; }
     x_region_instr: cross cp_region, cp_instr {
-      ignore_bins status_fetch = binsof(cp_region) intersect {MAP_STATUS, MAP_VALUE} &&
+      ignore_bins status_fetch = binsof(cp_region) intersect {MAP_STATUS, MAP_VALUE, MAP_IN_DATA, MAP_IN_STATUS} &&
                                  binsof(cp_instr) intersect {1};
     }
   endgroup
@@ -69,6 +69,14 @@ class cpu_coverage extends uvm_component;
     cg_fetch.sample(r, instr);
     if (r == MAP_EXT) cg_wait.sample(waits, wstrb != '0);
     if (r == MAP_NONE) cg_fault.sample(wstrb == '0 ? CAUSE_UNMAPPED_READ : CAUSE_UNMAPPED_WRITE);
+  endfunction
+
+  // A read of IN_DATA that ended with a take: the clocks it waited, back to back or not.
+  function void sample_take(int unsigned waited, bit b2b);
+  endfunction
+
+  // A read of IN_STATUS: what it showed.
+  function void sample_poll(bit full);
   endfunction
 
   function void sample_trap(cause_e c);

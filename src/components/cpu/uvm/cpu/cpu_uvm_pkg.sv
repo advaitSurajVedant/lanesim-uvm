@@ -1,13 +1,15 @@
 // cpu_uvm_pkg: a UVM environment that checks the cpu's wrapper clock by clock.
 //
-// The bus responder plays the external bus. The core monitor reports, every clock, the request
+// The bus responder plays the external bus; the stream driver plays the source of the input
+// stream. The core monitor reports, every clock, the request
 // the core makes on its memory interface and the answer the wrapper gives it (probes inside the
-// cpu). The pin monitor reports the external bus and the status pins. The scoreboard's model of
+// cpu). The pin monitor reports the external bus and the status pins, the stream monitor the
+// input stream. The scoreboard's model of
 // the memory map predicts from the core's requests what the wrapper must do, and compares.
 //
 //                 +-------------------------------------------------------------------+
 //                 | cpu_env                                                           |
-//   test          |                  +-------+                                        |
+//   test          |                  +-------+ <--- stream --- stream driver, monitor  |
 //    |            |   program  ----> |  cpu  | <--- bus ---> bus responder            |
 //    v            |   (RAM, in reset)+-------+                 pin monitor            |
 //  vseq --> vsqr -|                      | probe                   |                  |
@@ -15,7 +17,8 @@
 //                 |                                   cpu_coverage                    |
 //                 +-------------------------------------------------------------------+
 //
-// The model is written from src/components/cpu/README.md (memory map, transfers, reset, faults) and knows
+// The model is written from src/components/cpu/README.md (memory map, transfers, input stream,
+// reset, faults) and knows
 // nothing about the wrapper's RTL. The core itself is not modelled.
 package cpu_uvm_pkg;
   import uvm_pkg::*;
@@ -28,16 +31,19 @@ package cpu_uvm_pkg;
   localparam logic [31:0] MBOX_MODE  = 32'h8000_0000;
   localparam logic [31:0] MBOX_SEED  = 32'h8000_0004;
   localparam logic [31:0] MBOX_COUNT = 32'h8000_0008;
+  // prog/cpu_stream.c stores the words it read from the input stream here: the count, then the words
+  localparam logic [31:0] STREAM_ECHO = 32'h8000_4000;
 
   // One thing a monitor saw.
   typedef enum {
     OBS_CORE,           // every clock: the core's request and the wrapper's answer (probes)
     OBS_PINS,           // every clock: the external bus and the status pins
+    OBS_STREAM,         // every clock: the input stream
     OBS_RESET           // rst_n went low: what the core was doing (coverage)
   } obs_kind_e;
 
   // The regions of the memory map (src/components/cpu/README.md), as the model decodes them.
-  typedef enum {MAP_RAM, MAP_STATUS, MAP_VALUE, MAP_EXT, MAP_NONE} map_region_e;
+  typedef enum {MAP_RAM, MAP_STATUS, MAP_VALUE, MAP_IN_DATA, MAP_IN_STATUS, MAP_EXT, MAP_NONE} map_region_e;
 
   // What a run of a program must end in.
   typedef enum {
@@ -68,6 +74,9 @@ package cpu_uvm_pkg;
   `include "uvm/cpu/agent/cpu_bus_responder.sv"
   `include "uvm/cpu/agent/cpu_pin_monitor.sv"
   `include "uvm/cpu/agent/cpu_bus_agent.sv"
+  `include "uvm/cpu/agent/cpu_stream_driver.sv"
+  `include "uvm/cpu/agent/cpu_stream_monitor.sv"
+  `include "uvm/cpu/agent/cpu_stream_agent.sv"
   `include "uvm/cpu/agent/cpu_core_monitor.sv"
   `include "uvm/cpu/env/cpu_model.sv"
   `include "uvm/cpu/env/cpu_coverage.sv"

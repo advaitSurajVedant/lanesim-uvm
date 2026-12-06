@@ -30,8 +30,6 @@ module tb_cpu_top #(
   initial begin
     cif.clk   = 1'b0;
     cif.rst_n = 1'b0;
-    cif.in_valid = 1'b0;
-    cif.in_data  = '0;
     forever #5 cif.clk = ~cif.clk;
   end
 
