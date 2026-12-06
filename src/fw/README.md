@@ -9,7 +9,7 @@ linked in, it arrives in the stream. What any program for this CPU needs (the st
 linker script, the register addresses) is the cpu's, in
 [`components/cpu/sw/`](../components/cpu/README.md#software).
 
-**State: built (`make fw`); runs in the pin-level tests of [`src/uvm/`](../uvm/README.md). Question 1 is not yet answered at this level; the machine is checked only by its own pins.**
+**State: built (`make fw`); runs in the machine's tests of [`src/uvm/`](../uvm/README.md), which judge `lanesim` against the design's RTL in Verilator (stage 2, 2026-12-06).**
 
 ## What it does
 

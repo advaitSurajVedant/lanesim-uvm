@@ -10,9 +10,10 @@
 #                   accumulator split over SPLIT tiles (2 and 3), driven on the cluster's ports
 #   sys-regress     through the hostlink (src/uvm/system/): the same split design, run by a
 #                   controller through the hostlink on system
-#   ls-regress      the machine, pin level (src/uvm/lanesim/): lanesim with the firmware, fed
-#                   images of the accumulator; judged by the firmware's report on the pins
-# One build per set and split, under build/rows<TILES>/, build/acc<SPLIT>/ and build/lanesim<LS_TILES>/.
+#   ls-regress      the machine (src/uvm/lanesim/): lanesim with the firmware, fed images of the
+#                   accumulator, judged against the design's RTL in Verilator (checks K0 to K5)
+# One build per set and split or design, under build/rows<TILES>/, build/acc<SPLIT>/ and
+# build/ls_<LS_DESIGN>/.
 
 SEED      ?= 1
 TILES     ?= 3

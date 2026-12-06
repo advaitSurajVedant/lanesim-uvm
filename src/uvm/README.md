@@ -232,9 +232,9 @@ Results are in [../rtl/README.md](../rtl/README.md#numbers).
 
 ## Machine: `lanesim` (`lanesim/`)
 
-**State: specification of stage 2, not built yet.** Stage 1 judged the machine by its pins only.
-Stage 2 makes the UVM testbench the judge: it runs the design's original Verilog in Verilator,
-64 copies, beside the machine, and compares row by row.
+**State: stage 2 built and run (2026-12-06).** The UVM testbench is the judge: it runs the
+design's original Verilog in Verilator, 64 copies, beside the machine, and compares row by row.
+Stage 1 judged the machine by its pins only. Results are in [Status](#status).
 
 The image is the compiled design only. The firmware writes random inputs, runs, reads the
 outputs and reports ([fw/README.md](../fw/README.md)); it holds no expected values. The
@@ -405,6 +405,19 @@ and `tile_sva` stay bound in.
 `make mutants` runs them all, after the planted bugs of the levels above, which still run where
 stage 1 caught them.
 
+### Decisions the specification left open
+
+| Decision | Choice | Why |
+|---|---|---|
+| Where the backdoor objects live | In `lanesim_cfg` (`tile_probe[$]`, `cluster_probe`), made in `tb_lanesim_top`; the probe interface carries `start`, `done`, the clock and `rst_n` only | A class with hierarchical paths must be declared in the top module. An interface cannot hold it |
+| When the cycle monitor reads rows | 3 cluster clocks after `start` or `done` (`+SETTLE=n`) | The last exchange entry lands 1 clock after `done`. With 0, K2 shows 8 false mismatches on `acc2`; 1 and 2 give 0. Reads are forked, so a `start` inside the wait is still seen |
+| A field named `design` | `lanesim_cfg.dname` | `design` is a keyword in Verilator 5 |
+| The cut "with `READ`s in flight" | A reset at the first host clock where the oldest result to come is a `READ`'s | The specification names no count. The log line `CUT` gives the results still to come |
+| "A check output read as 1" | One bin: any check output read as 1, required on `accbug2` only | `accbug2` breaks the reset rule only: `fail[1]` and `fail[2]` never fire there |
+| `ls_image_test`'s order | The other tile count first, then the flipped bit, the bad plans, the good image | The 3-tile case needs a machine fresh from power-on (see above) |
+| `ls_closure_test` | 2 compared runs with the bins' stimuli, then the refused images and the resets | Fewest runs that reach 100 % on `acc2` and `accbug2` |
+| The perf numbers | The same definitions as `system_perf`: per cycle `start` to the next `start`; inside a `RUN` of 100 first `start` to last `done`, over 100 | Comparable with the system level |
+
 ### Measurements
 
 | Number | Run | Source |
@@ -412,6 +425,62 @@ stage 1 caught them.
 | Host clocks and cluster clocks per simulated cycle with `RUN` of 1 per step, and inside a `RUN` of 100, `acc2` and `acc3`, host and cluster clock 10 ns | `make perf` (`ls_perf_test`) | `lanesim_perf`, from the command and cycle monitors. The plan for the `RUN` of 100 is 1 step with `run_max` 128 and the first seed whose N is 100 |
 | What the CPU as the controller costs per step | Same | Against the system level's 75 cluster clocks |
 | Simulation time of each test and of `make regress` | `make regress` | `tools/regress.py`'s time column, wall clock |
+
+Results, clean tree, 2026-12-06, seed 1, host and cluster clock 10 ns:
+
+| Number | `acc2` | `acc3` |
+|---|---:|---:|
+| Cluster clocks per simulated cycle, `RUN` of 1 per step (16 steps) | 3,542.00 | 3,550.00 |
+| Same, inside one `RUN` of 100 | 53.99 | 61.99 |
+| The system level, host on the hostlink, `RUN` of 1 | 75.0 | 83.0 |
+| What the CPU as the controller costs per step, over the system level | 3,467 | 3,467 |
+
+Host clocks equal cluster clocks here (both 10 ns). The firmware's step is about 47 times the
+system level's: the cost is the CPU's bus accesses, not the cluster. Inside a `RUN` of N the CPU
+waits, so the machine runs at the system level's speed.
+
+| Test | `acc2` | `acc3` | `accbug2` | Simulated cycles compared, `acc2` |
+|---|---:|---:|---:|---:|
+| `ls_smoke_test` | 3.6 s | 5.1 s | | 8 |
+| `ls_run_test` | 18.7 s | 21.7 s | | 617 |
+| `ls_long_test` | 8.0 s | 10.2 s | | 1,239 |
+| `ls_again_test` | 11.9 s | | | 52 |
+| `ls_image_test` | 10.8 s | 12.1 s | | 19 |
+| `ls_reset_test` | 18.8 s | | | 76 |
+| `ls_ratio_test` | 11.4 s | | | 98 |
+| `ls_closure_test` | 19.4 s | | 14.3 s | 707 |
+| `ls_fault_test` | under 0.1 s | | | 0 |
+| `ls_design_bug_test` | | | 2.3 s | 5 (`accbug2`) |
+| Build of the testbench, `JOBS=2` | 172 s | 190 s | 178 s | |
+
+Times are wall clock from `tools/regress.py`; build times from Verilator's report and the build
+log's timestamps. `make check JOBS=2` took 2,440 s, of it 1,574 s for `make regress`.
+
+### Planted problems, results
+
+Clean tree, 2026-12-06, seed 1, one build each (`make mutants`). Every listed test failed with
+`FAULT CAUGHT`; the testbench without a planted problem passes them all. Checks are those with at
+least one mismatch; numbers are wrong of compared in `ls_smoke_test`.
+
+| Planted | Caught by | Checks | `ls_smoke_test` |
+|---|---|---|---|
+| Bit 0, tile numbers swapped | 7 of 7 | K2, K3, K4, K5 | K2 2 of 68, K3 1 of 1, K4 1 of 1, K5 2 of 4 |
+| Bit 1, `load_sel[1]` low | 7 of 7 | K0, K2, K3, K4 | K0 32 of 57, K2 265 of 334, K3 34 of 72, K4 1 of 1 |
+| Bit 2, `done` from `busy` | 7 of 7 | K3, K4, K5 | K3 1 of 1, K4 1 of 1, K5 2 of 4 |
+| Bit 3, row read data swapped | 7 of 7 | K2, K3, K4 | K2 143 of 334, K3 35 of 72, K4 1 of 1 |
+| Bit 4, one first flip-flop row | 7 of 7 | K0, K2, K3, K4, K5 | K0 1 of 57, K2 8 of 106, K3 4 of 18, K4 1 of 1, K5 2 of 4 |
+| Bit 5, `bus_ready` high | 7 of 7 | K4, K5 | K4 1 of 1, K5 3 of 4 |
+| Bit 6, `bus_addr[4]` low | 7 of 7 | K4, K5 | K4 1 of 1, K5 3 of 4 |
+| Bit 7, `in_valid` high | 2 of 2 (`ls_run_test`, `ls_again_test`) | K1, K4, K5 | Not run. `ls_run_test`: K1 15 of 20, K4 1 of 1, K5 3 of 4 |
+| Bit 8, `pass` and `fail` swapped | 7 of 7 | K4 | K4 1 of 1 |
+| `acc2`'s image, exchange entry 0 bit 0 changed, sum made right (`make ls-fault-image`) | 2 of 2 (`ls_smoke_test`, `ls_run_test`) | K2, K3, K4, K5 | K2 9 of 144, K3 2 of 27, K4 1 of 1, K5 2 of 4. K0 0 of 57: it compares with the image |
+| `accbug2`, a bug in the design (`make ls-design-bug`) | Not a mismatch: 0 of 0 wrong in every check | None | `ls_design_bug_test`: code 4, 6 check bits read as 1 |
+
+The 7 tests are `ls_smoke_test`, `ls_run_test`, `ls_long_test`, `ls_again_test`,
+`ls_image_test`, `ls_reset_test` and `ls_ratio_test`. Bit 7 runs only the 2 tests with long
+gaps (see below). K1 shows only bit 7: the other bugs change no command the firmware sends
+before the end. Bits 5, 6 and 8 end the run before any result is compared, so only K4 and K5
+show them.
 
 ### Planted wiring bugs, stage 1 (pin level)
 
@@ -447,6 +516,9 @@ make ls-sim LS_TEST=ls_again_test SEED=3       # one of them, on acc2
 make ls-sim LS_DESIGN=acc3 LS_TEST=ls_run_test # on acc3 (3 tiles)
 make mutants                                   # every planted bug of every level, one build each
 make ls-mutants                                # the 9 wiring bugs against the judge of lanesim
+make ls-fault-image                            # acc2's image with one exchange entry changed
+make ls-design-bug                             # accbug2: 0 mismatches, code 4
+make ls-perf                                   # the machine's clocks per simulated cycle
 make fault-demo SPLIT=2                        # only the changed exchange entry
 make perf                                      # the measurements
 ./build/acc2/uvm/Vtb_system_top +UVM_TESTNAME=sys_random_test +PROG=build/acc2 \
@@ -454,8 +526,8 @@ make perf                                      # the measurements
 ```
 
 Logs go to `build/rows3/logs/`, `build/acc<SPLIT>/design-logs/`, `build/acc<SPLIT>/logs/` and
-`build/ls_<LS_DESIGN>/logs/`. One build takes about 3 minutes; the `lanesim` build 1.5 minutes
-with `JOBS=4`.
+`build/ls_<LS_DESIGN>/logs/`. One build takes about 3 minutes (estimate); a `lanesim` build
+172 to 190 s with `JOBS=2` (measured).
 
 | Knob | Default | Effect |
 |---|---:|---|
@@ -469,7 +541,9 @@ with `JOBS=4`.
 
 The machine's tests take `+SEED=n` (the plan's seed), `+GAP=p`, `+GAP_MIN=n`, `+GAP_MAX=n` (the
 stream's gaps), `+MAX_CLOCKS=n` (host clocks per run, default 400,000), `+HOST_NS`, `+CLUSTER_NS`,
-`+PHASE_NS` (default 10, 7.3, 1.1), `+FW=file` and `+IMG_DIR=dir`.
+`+PHASE_NS` (default 10, 7.3, 1.1), `+FW=file`, `+IMG_DIR=dir`, `+SETTLE=n` (cluster clocks
+before the cycle monitor reads rows, default 3) and `+MAX_MSGS=n` (mismatch messages printed per
+check, default 10; every mismatch is counted).
 
 `tools/regress.py` reads `cycles` as compared simulated cycles, and `mismatches` as wrong design
 bits plus wrong, lost or extra link results; for the machine, as K0 to K5 together.
@@ -484,6 +558,7 @@ bits plus wrong, lost or extra link results; for the machine, as K0 to K5 togeth
 | 2026-12-05 | Row level: the cluster's tests with `a_tile_error_seen` and 2 counted cover points; `rows_random_test` starts every other set's runs right after the inputs | Clean tree (`git clean -xfdq`). `make rows-regress`, seed 1: 9 of 9 on 3 real tiles, 0 mismatches, 0 assertion errors, closure 100.0% (108 runs), cover hits 30 and 3. Design level and sys level not rerun: their code did not change |
 | 2026-12-05 | Row level: `c_tile_error_at_done` counted, required only with the tile responder; directed tile-error clocks in `rows_error_test` (responder only) | Clean tree (`git clean -xfdq`). `make rows-regress`, seed 1: 9 of 9 on 3 real tiles, 0 mismatches, 0 assertion errors, closure 100.0% (108 runs); cover hits: `c_tile_access_before_start` 30, `c_tile_error_in_run` 3, `c_tile_error_at_done` 0. `make mutant-sc` for bits 3 and 4, seed 1: caught by 3 of 3 tests each, numbers in the table above. Bits 0 to 2 and `make fault-demo` not rerun: they do not use `rows_random_test` |
 | 2026-12-06 | `lanesim` and its pin-level tests (`lanesim/`), firmware (`src/fw/`), images from the compiler | `make ls-regress`, seeds 1 and 2: 5 of 5 on 2 tiles, every end as expected, 0 assertion errors. `make ls-sim LS_TILES=3`: `ls_smoke_test` passes on 3 tiles with `acc3`, `value` `e19949f2`, the same as `acc2` on 2 tiles. `make ls-mutants`: 4 of 4 planted bugs caught, by 5, 5, 2 and 5 tests. Question 1 is not yet answered at this level; the machine is checked only by its own pins |
+| 2026-12-06 | Stage 2: the judge. Reference agent with `REF_COPIES` fresh Verilator copies, plan model, cycle monitor, scoreboard K0 to K5, coverage, `lanesim_sva`, 10 tests and `ls_perf_test`; compiler gives flip-flops and mailboxes by name | Clean tree (`git clean -xfdq`). `make check JOBS=2`: 14 of 14 steps pass, 2,440 s; compiler 599 passed, 5 skipped. `make ls-regress`, seeds 1 and 2: `acc2` 9 of 9, `acc3` 4 of 4, `accbug2` 2 of 2, 0 mismatches, 0 assertion errors, closure 100.0% on `acc2` and `accbug2`. `ls_smoke_test` `value` `e19949f2` on `acc2` and `acc3`. `make mutants`: 9 of 9 wiring bugs caught on `lanesim` by every test run (7, or 2 for bit 7), the changed image by 2 of 2, `accbug2` 0 mismatches and code 4. `make perf`: 3,542.00 and 3,550.00 cluster clocks per simulated cycle, 53.99 and 61.99 inside a `RUN` of 100. No mismatch on the unchanged machine |
 
 The hostlink's cluster monitor cleared its `READ`s in flight only on a clock edge with `rst_n`
 low. A pulse of half a cluster clock falls between two edges. It still resets the real cluster
@@ -492,5 +567,5 @@ low. A pulse of half a cluster clock falls between two edges. It still resets th
 already did. The hostlink's own tests use such short pulses only with the cluster on its own
 reset, so their results do not change.
 
-Not run: a real soft CPU as the controller at the `system` level (`lanesim` has one, judged by its pins only); timing of the paths between the two clocks (no
+Not run: a real soft CPU as the controller at the `system` level (`lanesim` has one); timing of the paths between the two clocks (no
 constraints written).

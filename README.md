@@ -70,7 +70,7 @@ The table of everything in `src/` is [src/README.md](src/README.md).
 |---|---|---|
 | [`src/rtl/`](src/rtl/README.md) | The components wired together: `system_cluster` (the cluster and its tiles), `system` (the hostlink and `system_cluster`) and `lanesim` (the CPU, the hostlink's registers and `system`: the whole machine) | `system_cluster`, `system`: RTL, placed and routed with 2 tiles (estimate). `lanesim`: RTL, lint clean, placed and routed with 2 tiles (estimate), simulated with the firmware |
 | [`src/fw/`](src/fw/README.md) | The firmware the CPU runs in `lanesim`: takes the image, loads it, runs the steps, reports | Built (`make fw`): text 1,976 B, bss 2,060 B |
-| [`src/uvm/`](src/uvm/README.md) | Tests of the components together | UVM, four levels. Tiles + cluster: the cluster's 9 row-level tests on real tiles, and the design split over 2 and 3 tiles against its RTL. System: a controller runs the design through the hostlink, 9 tests. 5 planted wiring bugs caught. Machine: `lanesim` with the firmware, 5 tests that judge by the pins only, 4 more planted wiring bugs caught. Question 1 is not yet answered at this level; the machine is checked only by its own pins |
+| [`src/uvm/`](src/uvm/README.md) | Tests of the components together | UVM, four levels. Tiles + cluster: the cluster's 9 row-level tests on real tiles, and the design split over 2 and 3 tiles against its RTL. System: a controller runs the design through the hostlink, 9 tests. 5 planted wiring bugs caught. Machine: `lanesim` with the firmware, judged against the design's RTL in Verilator (64 lanes), row by row: 9 tests on `acc2`, 4 on `acc3`, 2 on `accbug2`, 0 mismatches. Question 1 is answered for these 3 designs |
 
 ## Numbers so far
 
@@ -85,6 +85,7 @@ The table of everything in `src/` is [src/README.md](src/README.md).
 | Clock speed of the system, 2 tiles | `cluster_clk` 152 to 153 MHz, `host_clk` 197 to 221 MHz, same method | nextpnr (`make fmax-system` in the main directory) |
 | Clock speed of the whole machine, `lanesim`, 2 tiles | `cluster_clk` 160 to 163 MHz, `host_clk` 88 to 93 MHz (the CPU sets it), same method | nextpnr (`make fmax-lanesim` in the main directory) |
 | The machine loads `acc2` (224 words) and runs 8 steps of 1 cycle | 52,432 host clocks from reset to `done` | UVM simulation (`make ls-sim` in the main directory) |
+| Clocks per simulated cycle of the whole machine, the CPU as the controller, `acc2` | 3,542 with a `RUN` of 1 per step; 54 inside one `RUN` of 100. Host and cluster clock 10 ns | UVM simulation (`make perf` in the main directory), 2026-12-06 |
 
 Not known yet: how fast it runs on a board. The clock speeds are place-and-route estimates, so
 there is no speed comparison with a software simulator.
