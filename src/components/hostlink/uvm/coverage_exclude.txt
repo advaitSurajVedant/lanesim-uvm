@@ -9,12 +9,3 @@ rtl/hostlink_regs.sv  late_ack     constant by construction: set only with BUG b
 # ---- forbidden by the specification ----
 rtl/hostlink_exec.sv  rd_cnt[3]*   forbidden by the specification: the cluster answers every row_re HOST_RD_LAT = 5 clocks later (README rule 2), so at most 6 READs are in flight and rd_cnt never reaches 8; a slower cluster is illegal input
 
-# ---- counter bits a simulation cannot reach ----
-# cycles is the cluster's 32-bit count of simulated cycles, an input of hostlink and hostlink_exec.
-# hostlink_cycles_test runs 65,540 cycles, so bits 0 to 15 rise and fall.
-rtl/hostlink*.sv      cycles[16]:1->0  counter bits a simulation cannot reach: bit 16 rises at 2^16 counts (hit) and first falls after 2^17
-rtl/hostlink*.sv      cycles[17]*  counter bits a simulation cannot reach: bit 17 first rises after 2^17 counts
-rtl/hostlink*.sv      cycles[18]*  counter bits a simulation cannot reach: bit 18 first rises after 2^18 counts
-rtl/hostlink*.sv      cycles[19]*  counter bits a simulation cannot reach: bit 19 first rises after 2^19 counts
-rtl/hostlink*.sv      cycles[2?]*  counter bits a simulation cannot reach: bits 20 to 29, bit N first rises after 2^N counts
-rtl/hostlink*.sv      cycles[3?]*  counter bits a simulation cannot reach: bits 30 and 31, bit N first rises after 2^N counts

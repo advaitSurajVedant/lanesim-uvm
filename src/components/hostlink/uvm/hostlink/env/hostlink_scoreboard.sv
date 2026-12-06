@@ -12,8 +12,9 @@
 //                       reaches the head: it has no port action.
 //   result taken     -> must be the head of exp_rsp.
 //   reset            -> both queues are flushed (queued commands and results are gone, as the
-//                       specification says). error and cycles of the reference restart at 0 if
-//                       the reset reaches the cluster (cfg.cluster_reset).
+//                       specification says). error of the reference restarts at 0 and cycles at
+//                       cfg.cycles_at_reset (0 by default) if the reset reaches the cluster
+//                       (cfg.cluster_reset).
 //
 // The reference's error also goes high at a start whose cycles count is in cfg.err_cycles, the
 // knob that makes the cluster model's error go high in that run.
@@ -77,6 +78,11 @@ class hostlink_scoreboard extends uvm_component;
       `uvm_fatal("NOCFG", "hostlink_cfg not set")
   endfunction
 
+  // the cluster model starts its count from the knob at time 0 too
+  function void start_of_simulation_phase(uvm_phase phase);
+    ref_cycles = cfg.cycles_at_reset;
+  endfunction
+
   function void err(string id, string msg);
     if (messages++ < max_messages) `uvm_error(id, msg)
   endfunction
@@ -137,7 +143,7 @@ class hostlink_scoreboard extends uvm_component;
         exp_rsp.delete();
         if (cfg.cluster_reset) begin
           ref_error  = 1'b0;
-          ref_cycles = '0;
+          ref_cycles = cfg.cycles_at_reset;
         end else begin
           stale += rd_out;
         end

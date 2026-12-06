@@ -17,7 +17,8 @@
 //              tile's error would
 //
 // It reports a check failure when it is touched while busy, or started while busy. Its rows and
-// load words stay over a reset (they are memories). busy, done, error, cycles and pending reads
+// load words stay over a reset (they are memories). cycles starts from cfg.cycles_at_reset (0 by
+// default) at each reset. busy, done, error, cycles and pending reads
 // are reset by rst_n when cfg.cluster_reset is 1; with 0 the cluster has its own reset and keeps
 // all of them over the hostlink's reset.
 class hostlink_cluster_model extends uvm_component;
@@ -62,13 +63,13 @@ class hostlink_cluster_model extends uvm_component;
 
   task clear();
     error     = 1'b0;
-    cycles    = '0;
+    cycles    = cfg.cycles_at_reset;
     busy_left = 0;
     foreach (pipe[i]) pipe[i] = '0;
     v.busy       <= 1'b0;
     v.done       <= 1'b0;
     v.error      <= 1'b0;
-    v.cycles     <= '0;
+    v.cycles     <= cfg.cycles_at_reset;
     v.row_rvalid <= 1'b0;
     v.row_rdata  <= '0;
   endtask

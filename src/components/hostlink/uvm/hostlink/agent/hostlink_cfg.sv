@@ -18,6 +18,9 @@ class hostlink_cfg extends uvm_object;
   // 1: rst_n resets the cluster too. 0: the cluster has its own reset and keeps running, busy,
   // error, cycles and the reads in flight over the hostlink's reset
   bit          cluster_reset = 1'b1;
+  // the value the cluster's cycles count takes at the cluster's reset (and at time 0). The
+  // cluster counts from 0; legal stimulus at this level may put any value on the cycles input
+  logic [31:0] cycles_at_reset = '0;
 
   function new(string name = "hostlink_cfg");
     super.new(name);
