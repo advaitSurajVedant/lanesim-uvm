@@ -8,8 +8,8 @@ python3 -m pytest            # everything
 python3 -m pytest -k banks   # one file or one test by name
 ```
 
-Status, 2026-12-05: 505 of 505 tests passed (`python3 -m pytest -q`, Yosys 0.71). `--tiles 1`
-writes the same 10 files, byte for byte, as the compiler without the split: the accumulator
+Status, 2026-12-06: 507 of 507 tests passed (`python3 -m pytest -q`, Yosys 0.71). Checked on
+2026-12-05: `--tiles 1` writes the same 10 files, byte for byte, as the compiler without the split: the accumulator
 built by both into `src/components/tile/build/cmp`, then `diff -r build/cmp_before build/cmp` printed nothing.
 
 ## Why pytest and not UVM
@@ -47,6 +47,7 @@ programs on the tile ([`../../tile/uvm/README.md`](../../tile/uvm/README.md)).
 | C21 | Count stalls by the cluster's rule and order the table so it has no more stalls than before, keeping every entry | `test_split.py`: `test_stalls_follow_the_rule_a_read_waits_for_a_write_to_its_tile`, `test_ordering_never_adds_stalls_and_keeps_every_entry` (40 random tables), `test_ordering_puts_a_lone_entry_where_it_costs_least` | no |
 | C22 | Split so that the cluster (every tile's program, then the exchange) matches the netlist, every tile keeps the bank rule and its limits, and the table keeps both table rules | `test_split.py`: 120 random netlists on tiles of 64 to 96 rows and 32 to 64 instructions (room for the NOPs of latency 4), 20 cycles each; `test_most_random_netlists_are_split_over_several_tiles`; `test_designs.py`: `test_design_split_over_tiles_matches_its_netlist` (the accumulator over 2 and 3 tiles, 200 cycles) | for the designs |
 | C23 | Write the cluster's files in the documented format, with the latency used, and work from the command line with `--tiles` | `test_designs.py`: `test_split_output_files`, `test_command_line_split` | yes |
+| C24 | Measure how large a design splits over the cluster: two copies of `mac` on two tiles with rows copied and the clocks per simulated cycle, and the compiler's reason when a design does not fit | `test_scale.py`: `test_two_copies_split_and_copy_rows`, `test_too_large_says_why` | yes |
 
 ## How the tests are built
 

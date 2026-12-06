@@ -177,6 +177,7 @@ tile's design-level testbench classes compile unchanged against a split design.
 ../tools/setup_tools.sh        # once: Yosys into ~/tools
 cd ../tile && make compile     # the tile's test design, into src/components/tile/build/acc/
 cd ../compiler && python3 -m pytest
+python3 scale.py               # how large a design splits over 16 tiles (Limits, Measured size)
 ```
 
 ## Limits
@@ -188,3 +189,30 @@ cd ../compiler && python3 -m pytest
   fewest mailboxes or the least logic computed twice.
 - **Memory banks are not balanced.** A row takes the lowest-numbered bank that no row read with
   it uses, so a design can run out of rows before the state memory is full.
+- **A RAM becomes flip-flops.** Yosys maps every memory to flip-flops and LUTs. A RAM of 16
+  words of 4 bits compiles to 68 flip-flops and 131 LUTs in 416 rows (measured 2026-12-06).
+
+### Measured size
+
+N copies of the multiply-accumulate test design (`mac` with 12-bit operands) side by side,
+split over 16 tiles. `python3 scale.py --copies 1 2 4 8 12 16`, 2026-12-06. Nothing is simulated.
+
+| Copies | LUTs | Flip-flops | Tiles | LUTs per tile | LUTs run on all tiles | Rows copied per cycle | Clocks per simulated cycle | Split and compile |
+|---:|---:|---:|---:|---|---:|---:|---:|---:|
+| 1 | 463 | 28 | 1 | 463 | 463 | 0 | 480 | 1.4 s |
+| 2 | 927 | 56 | 2 | 435 to 707 | 1,142 | 13 | 737 | 4.4 s |
+| 4 | 1,868 | 112 | 4 | 440 to 641 | 2,340 | 35 | 701 | 8.5 s |
+| 8 | 3,723 | 224 | 12 | 406 to 737 | 7,077 | 203 | 957 | 23.8 s |
+| 12 | 5,575 | 336 | 17 needed | | | | | Refused |
+| 16 | 7,442 | 448 | 20 needed | | | | | Refused |
+
+Clocks per simulated cycle are the cluster's [formula](../cluster/README.md#timing): the longest
+tile program + rows copied + stalls + 16.
+
+- **Rows fill a tile before instructions do.** The fullest tiles use 998 to 1,022 of 1,024 rows
+  for 641 to 737 LUTs.
+- **Logic is computed more than once.** Logic that two tiles need runs on both. At 8 copies the
+  tiles run 7,077 LUTs for a design of 3,723, 1.9 times.
+- **So the largest design of this kind that fits is between 3,723 and 5,575 LUTs**, not
+  16 x 1,024 = 16,384.
+- **The logic of one flip-flop must fit one tile.** `mac` with 24-bit operands is refused.

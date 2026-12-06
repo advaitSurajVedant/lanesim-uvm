@@ -68,6 +68,23 @@ The table of everything in `src/` is [src/README.md](src/README.md).
 Not known yet: how fast it runs on a board. The clock speeds are place-and-route estimates, so
 there is no speed comparison with a software simulator.
 
+## How large a design fits today
+
+| Limit | Today | From |
+|---|---|---|
+| Tiles | 16: a tile number is 4 bits in every command | [hostlink](src/components/hostlink/README.md#commands) |
+| One tile | 1,024 instructions and 1,024 rows | [tile](src/components/tile/README.md) |
+| Largest design measured | 3,723 LUTs and 224 flip-flops fit, on 12 tiles. 5,575 LUTs do not: they need 17 | `scale.py` in the [compiler](src/components/compiler/README.md#measured-size), 2026-12-06 |
+| Why that is below 16 x 1,024 | Rows fill a tile at 640 to 740 LUTs, and logic two tiles need runs on both: 1.9 times the design's LUTs at that size | Same |
+| Logic of one flip-flop | Must fit one tile | [compiler](src/components/compiler/README.md#limits) |
+| Clocks per simulated cycle | Longest tile program + rows copied between tiles + 16: 957 at 3,723 LUTs | [cluster](src/components/cluster/README.md#timing), `scale.py` |
+| Memory per LUT of the design | 75 bits of program and 64 bits of row, in block RAM | [tile](src/components/tile/README.md) |
+| The design | One clock. A RAM becomes flip-flops | [compiler](src/components/compiler/README.md#limits) |
+
+A larger design needs changes that are not built: wider tile and address fields, deeper tile
+memories, a split that computes less logic twice, a copy of more than one row per clock, and
+RAMs kept as RAMs.
+
 ## Try it
 
 ```bash
@@ -102,8 +119,9 @@ with 15 GB RAM:
 
 | Command | Wall-clock time |
 |---|---|
-| `make check-quick` | 20 s |
+| `make check-quick` | 23 s (2026-12-06) |
 | `make check` | 28 min (1,689 s) |
+| `python3 tools/run_checks.py --level full --jobs 4` | 1 h 42 min (6,136 s), 2026-12-06, the machine not shared: 35 steps passed, 3 skipped |
 
-The full level was run for the cluster only (`python3 tools/run_checks.py --level full --only cluster`,
-774 s, of which the planted bugs took 632 s). The whole full level has not been run or timed.
+The 3 skipped steps are targets a component does not have: `perf` in the cluster, `depth` in
+the cpu, `synth` in the main directory. The planted bugs take 4,547 s of the full level.
