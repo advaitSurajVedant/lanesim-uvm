@@ -95,6 +95,30 @@ mutant-one:
 	  $(or $(MUT_TESTS_$(MUT_BUGS)),$(MUT_TESTS))
 	@rm -r $(MUT_DIR)/uvm   # about 1 GB per build; the logs stay
 
+# ---- Code coverage of the RTL: lines and toggles --------------------------------------------------
+# A separate build with Verilator's line and toggle coverage in build/cov/ (coverage slows the
+# simulation, so the normal build stays without it). Every test of `make regress` runs once on SEED
+# and writes one data file into build/cov/data/; tools/coverage.py merges them and prints the
+# table for the files of rtl/cluster.f. The points never hit are listed in build/cov/holes.txt. A
+# failed build or test fails the target; holes do not.
+COV_FLAGS := --coverage-line --coverage-toggle
+COV_DIR   := build/cov
+COV_BIN   := $(COV_DIR)/rows$(TILES)/uvm/Vtb_rows_top
+# $(1) = tests: one data file per test, build/cov/data/<test>.dat
+cov_args   = $(foreach t,$(1),--test-args $(t)=+verilator+coverage+file+$(COV_DIR)/data/$(t).dat)
+
+.PHONY: coverage
+coverage: $(COV_BIN) ## line and toggle coverage of the RTL over every regress test (build/cov/)
+	@rm -rf $(COV_DIR)/data && mkdir -p $(COV_DIR)/data
+	@echo "row level, $(TILES) tile responders, coverage build:"
+	@$(PYTHON) ../../../tools/regress.py --bin $(COV_BIN) --logs $(COV_DIR)/rows$(TILES)/logs --seed $(SEED) \
+	  $(call cov_args,$(ROWS_TESTS)) $(ROWS_TESTS)
+	@$(PYTHON) ../../../tools/coverage.py --flist rtl/cluster.f --out $(COV_DIR) \
+	  --title "cluster, regress ($(TILES) tile responders), SEED=$(SEED)" $(COV_DIR)/data/*.dat
+
+$(COV_BIN): $(ROWS_DEPS)
+	$(call rows_build,$(COV_DIR)/rows$(TILES)/uvm,$(COV_FLAGS))
+
 # ---- Synthesis and timing: the cluster alone, TILES = 2 ----------------------------------------
 .PHONY: synth depth fmax
 synth: ## synthesize the cluster (Yosys synth_xilinx, TILES = 2) and print what it uses
