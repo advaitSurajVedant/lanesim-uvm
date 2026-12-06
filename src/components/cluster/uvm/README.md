@@ -217,28 +217,41 @@ Clocks per simulated cycle need real tiles: [rtl/README.md](../../../rtl/README.
 ## Code coverage
 
 What the covergroups cannot show: which RTL lines and which signal bits the tests never exercise.
-`make coverage` builds the testbench again with Verilator's `--coverage-line --coverage-toggle`
-in `build/cov/` (the normal build stays without it, since coverage slows the simulation), runs
-every test of `make regress` once on `SEED` with 3 tile responders, and merges the 9 data files
-with [`tools/coverage.py`](../../../../tools/coverage.py). A line point is one block of
-statements. A toggle point is one bit in one direction, so a bit has two. The tile's files are
-counted because `rtl/cluster.f` compiles them into the cluster.
+`make coverage` builds the testbench twice more with Verilator's `--coverage-line
+--coverage-toggle` in `build/cov/` (the normal build stays without it, since coverage slows the
+simulation): with 3 tile responders, where it runs every test of `make regress` (10), and with 16,
+the most the cluster has, so tile numbers use all 4 bits. With 16 there is no tile number at or
+above `TILES`, so that build runs 7 tests: not `rows_missing_test` and `rows_closure_test`, which
+need one, and not `rows_count_test`, which does not depend on `TILES`; `rows_error_test` leaves out
+its causes that need one. Each test runs once on `SEED`; [`tools/coverage.py`](../../../../tools/coverage.py)
+merges the 17 data files. A line point is one block of statements. A toggle point is one bit in one
+direction, so a bit has two. The tile's files are counted because `rtl/cluster.f` compiles them
+into the cluster. With 16 tiles the per-tile ports have more bits, so the totals are larger than
+with 3 alone.
 
-Measured 2026-12-06 from a clean tree (`git clean -xfdq`), `SEED=1`, `JOBS=2`: 178 s,
-`build/cov/` 817 MB.
+Every point is hit by a test or listed with its reason in
+[`coverage_exclude.txt`](coverage_exclude.txt). `make coverage` runs `tools/coverage.py --strict`:
+it fails on a point neither hit nor excluded, on an exclusion that excludes nothing and on one
+that matches a hit point.
 
-| RTL file | Line points hit / total | % | Toggle points hit / total | % |
-|---|---:|---:|---:|---:|
-| `../tile/rtl/tile_pkg.sv` | 0 / 0 | - | 0 / 0 | - |
-| `cluster_pkg.sv` | 0 / 0 | - | 0 / 0 | - |
-| `../tile/rtl/tile_sdp_ram.sv` | 6 / 6 | 100.0 | 216 / 226 | 95.6 |
-| `cluster_ctrl.sv` | 23 / 23 | 100.0 | 190 / 258 | 73.6 |
-| `cluster_exchange.sv` | 44 / 44 | 100.0 | 1,588 / 1,622 | 97.9 |
-| `cluster.sv` | 0 / 0 | - | 1,322 / 1,406 | 94.0 |
-| Total | 73 / 73 | 100.0 | 3,316 / 3,512 | 94.4 |
+Measured 2026-12-06 from a clean tree (`git clean -xfdq`), `JOBS=2`: `SEED=1` 429 s with both
+builds, `build/cov/` 1.6 GB. The same numbers on seeds 2, 3 and 4 (147 s to 152 s each, builds
+reused).
 
-The 196 points never hit are listed in `build/cov/holes.txt`. They are not yet closed by a test
-or excluded with a reason.
+| RTL file | Line hit | Line excluded | Line total | Toggle hit | Toggle excluded | Toggle total |
+|---|---:|---:|---:|---:|---:|---:|
+| `../tile/rtl/tile_pkg.sv` | 0 | 0 | 0 | 0 | 0 | 0 |
+| `cluster_pkg.sv` | 0 | 0 | 0 | 0 | 0 | 0 |
+| `../tile/rtl/tile_sdp_ram.sv` | 6 | 0 | 6 | 226 | 0 | 226 |
+| `cluster_ctrl.sv` | 23 | 0 | 23 | 585 | 63 | 648 |
+| `cluster_exchange.sv` | 44 | 0 | 44 | 2,038 | 0 | 2,038 |
+| `cluster.sv` | 0 | 0 | 0 | 2,019 | 63 | 2,082 |
+| Total | 73 | 0 | 73 | 4,868 | 126 | 4,994 |
+
+| Exclusion reason | Points | What |
+|---|---:|---|
+| Forbidden by the specification | 64 | Bit 0 of each tile's first flip-flop row (`ctrl_ff_base`, `tile_cfg_ff_base`): `cfg_ff_base` is even ([tile specification](../../tile/README.md), ports) |
+| Counter bits a simulation cannot reach | 62 | `cycles` bits 16 to 31, in `cluster` and `cluster_ctrl` (bit 16 rises, only its fall is excluded). `rows_count_test` takes bits 0 to 15 up and down in 65,540 runs, 28 s |
 
 ## Run it
 
@@ -266,3 +279,4 @@ the tile. Verilator has 2 states, so an `X` in the reference is 0 and is compare
 | 2026-12-05 | The cluster alone: tiles moved to `system_cluster` at the top level, tile responder, tile input rules in `cluster_sva`. Design-level tests moved to the top level | 9 of 9 tests passed with 2 and with 3 tiles, closure 100% (102 and 104 runs), 0 responder rule breaks. 4 of 4 planted RTL bugs caught by 3 of 3 tests each. Results above are from this run |
 | 2026-12-05 | The responder raises `tile_error` at a random clock of the run; `a_tile_error_seen`; `c_tile_access_before_start` and `c_tile_error_in_run` counted and required by `rows_closure_test`; `c_tile_access_at_done` removed (no correct cluster can hit it); `rows_random_test` starts every other set's runs right after the inputs; the tile error in `rows_error_test` 3 times | Clean tree (`git clean -xfdq`), `JOBS=2`. `make regress`, seeds 1 and 2: 9 of 9, 0 mismatches, 0 assertion errors, 0 responder rule breaks, closure 100.0% (108 runs); cover hits 30 and 3 on both seeds. `make regress TILES=2`, seed 1: 9 of 9, closure 100.0% (106 runs), hits 30 and 3. `make mutants`: 4 of 4 planted bugs caught by 3 of 3 tests each. `make lint` clean. `tools/check_repo.py` 0 problems |
 | 2026-12-05 | `tile_error_offset` in `cluster_agent_cfg`; `rows_error_test` raises its 3 tile errors 2 clocks after `tile_start`, at random and in the clock of `tile_done`; `c_tile_error_at_done` counted (required with the responder); planted bug `BUG_ERR_AT_DONE`, `BUGS` 5 bits, per-bug mutant tests | Clean tree (`git clean -xfdq`), `JOBS=2`. `make regress`, seeds 1 and 2: 9 of 9, 0 mismatches, 0 assertion errors, closure 100.0% (108 runs), cover hits 30, 2, 1 on both. `make regress TILES=2`, seed 1: 9 of 9, closure 100.0% (106 runs), hits 30, 2, 1. Planted bugs: 5 of 5 caught, bits 0 to 3 by 3 of 3 tests, bit 4 by 2 of 2 through `a_tile_error_seen` only. `make lint` clean. `tools/check_repo.py` 0 problems |
+| 2026-12-06 | Code coverage closed: a 16-tile coverage build; `rows_random_test` with all-ones and all-zeros program words and random first flip-flop rows; a table of 700; a tile error on every tile; `rows_count_test`; `coverage_exclude.txt`, `make coverage` strict | `make coverage` from a clean tree, `JOBS=2`, seeds 1, 2, 3, 4 each by itself: passed, every point hit or excluded (table above) |
