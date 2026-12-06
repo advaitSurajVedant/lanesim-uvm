@@ -34,7 +34,8 @@ dropped. Files matching --vendored (a glob on the path as printed) get their own
     rtl/tile.sv        cycles[3*  upper bits of the cycle counter
 
 A line or range matches the points whose line is in it (a toggle point's line is the signal's
-declaration). A signal glob matches toggle points by signal[bit], with or without the direction;
+declaration); `79:if` matches only the line points of that kind (`if`, `else`, `block`, ...), since
+an if with no else has an `if` and an `else` point on the same line. A signal glob matches toggle points by signal[bit], with or without the direction;
 brackets are literal, `*` and `?` are wildcards. `#` starts a comment. A point takes the first
 entry that matches it. Excluded points are counted apart from hit ones, and summary.txt ends with
 one line per entry: the entry, its reason, the points it excludes and the points it matches that
@@ -106,10 +107,10 @@ def excluded_by(entries, fname, p):
         if not (fnmatch.fnmatch(fname, e['file']) or
                 ('/' not in e['file'] and fnmatch.fnmatch(os.path.basename(fname), e['file']))):
             continue
-        m = re.fullmatch(r'(\d+)(?:-(\d+))?', e['what'])
+        m = re.fullmatch(r'(\d+)(?:-(\d+))?(?::(\w+))?', e['what'])
         if m:
             lo, hi = int(m.group(1)), int(m.group(2) or m.group(1))
-            hit = lo <= p['line'] <= hi
+            hit = lo <= p['line'] <= hi and (not m.group(3) or (p['kind'] == 'line' and p['name'] == m.group(3)))
         else:
             pat = e['what'].replace('[', '\x00').replace(']', '[]]').replace('\x00', '[[]')  # [ ] literal
             hit = p['kind'] == 'toggle' and (fnmatch.fnmatchcase(p['name'], pat) or
