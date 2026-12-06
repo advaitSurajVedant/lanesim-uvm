@@ -15,7 +15,7 @@ folder (`src/components/tile/uvm/`, `src/components/cluster/uvm/`, `src/componen
 | Tiles + cluster, row level | [`system_cluster`](../rtl/system_cluster.sv), 3 tiles | `system_cluster/` | The cluster's 9 row-level tests, C1 to C8, C10, C11 ([cluster/uvm/README.md](../components/cluster/uvm/README.md)) | `rows-regress` |
 | Tiles + cluster, design level | `system_cluster`, `acc2` and `acc3` | `system_cluster/design/` | 5 design-level tests, C9 below | `design-regress` |
 | System | [`system`](../rtl/system.sv): the hostlink and `system_cluster` | `system/` | 9 sys tests, S1 to S10 below | `sys-regress` |
-| Machine | `lanesim`: the cpu with the firmware, `hostlink_regs` and `system` | `lanesim/` | 5 pin-level tests, L1 to L6 [below](#machine-lanesim-pin-level-tests) | `ls-regress` |
+| Machine | `lanesim`: the cpu with the firmware, `hostlink_regs` and `system` | `lanesim/` | 10 tests, J1 to J10 [below](#machine-lanesim-lanesim), judged against the design's RTL | `ls-regress` |
 
 `make regress` runs the four in this order.
 
@@ -140,7 +140,7 @@ them every flip-flop of the accumulator holds the same value on both sides.
 
 `BUGS` is a 9-bit parameter of `lanesim`, `system` and `system_cluster`, one bit per planted
 wiring bug (`BUG_*` in [`rtl/system_pkg.sv`](../rtl/system_pkg.sv)). Bits 0 to 4 are below;
-bits 5 to 8, in `lanesim`, are in [Machine](#planted-wiring-bugs). The tables name a mask by its
+bits 5 to 8, in `lanesim`, are in [Machine](#planted-problems). The tables name a mask by its
 low bits: `001` is `9'b000000001`. `make mutants` builds each and runs
 the tests below. Each must report mismatches. Then it changes one exchange entry
 (`system_cluster/flip_entry.py`) of `acc2` and of `acc3` and runs `acc_mixed_test`
@@ -230,48 +230,193 @@ bound in, at every level. A boundary problem that breaks an inner rule is seen w
 
 Results are in [../rtl/README.md](../rtl/README.md#numbers).
 
-## Machine: `lanesim`, pin-level tests
+## Machine: `lanesim` (`lanesim/`)
 
-**Question 1 is not yet answered at this level: the machine is checked only by its own pins.**
-These tests stream an image and a plan into `lanesim` and judge the ends the firmware reports on
-`done`, `pass`, `fail`, `value` and `fault`. Nothing compares the design's rows with its RTL here;
-that is stage 2, below, not built.
+**State: specification of stage 2, not built yet.** Stage 1 judged the machine by its pins only.
+Stage 2 makes the UVM testbench the judge: it runs the design's original Verilog in Verilator,
+64 copies, beside the machine, and compares row by row.
+
+The image is the compiled design only. The firmware writes random inputs, runs, reads the
+outputs and reports ([fw/README.md](../fw/README.md)); it holds no expected values. The
+testbench computes everything it expects from the image, the plan and the reference.
+
+| | Question 1 | Question 2 |
+|---|---|---|
+| The question | Does LaneSim run the input RTL exactly as the RTL says? | Is the input RTL itself right? |
+| Answered here by | This testbench: Verilator beside LaneSim, checks K0 to K5. A bug planted in LaneSim (its RTL wiring, or the compiler's output) must show as a mismatch | The design's own checks (`fail*` outputs), which the firmware reports as code 4. LaneSim adds none |
+| A bug in the input design (`accbug2`) | LaneSim and Verilator agree: 0 mismatches | The design's check fires: code 4, at the step the reference says |
+| Shown by | `make mutants` (planted bugs) | `ls_design_bug_test` |
 
 ### How correctness is decided
 
-| What | Judged by | Why that is enough for now |
-|---|---|---|
-| The firmware loaded the image and ran every step | `done` and `pass`, no `fault` | Any lost or wrong command, result or stream word shows as code 1 or 3, a hang, or a different sum |
-| The machine is repeatable | The same image and plan give the same `value` after a reset, with other stream gaps; another seed gives another `value` | The sum covers every row read |
-| Wrong input is refused | A changed image word gives code 1; a 3-tile image on 2 tiles gives code 3 | |
-| A design's own check reaches the pins | The accumulator with a planted bug (`acc_bug`) gives code 4 | Question 2 as a user sees it |
+| # | Check | Compared | When |
+|---|---|---|---|
+| K0 | Load | Every tile's program memory and first flip-flop row (at the tile's `cfg_ff_base`), the exchange table and its length, read through the hierarchy, against the image | At the first `RUN` of a run |
+| K1 | Commands | Every command on the wires between `hostlink_regs` and the hostlink (the hostlink's passive command monitor) against the next command the image and the plan call for: op, tile, address, data. None missing at the end, none extra | Every command |
+| K2 | Rows | Every flip-flop's current row on its home tile, every mailbox copy of it on another tile, and every output row, read through the hierarchy, against the reference: 64 lanes | At the first `RUN` (flip-flops and mailboxes: the starting rows), then after every simulated cycle, inside a `RUN` of N too |
+| K3 | Results | Every `RUN` result (`error` 0, `cycles` the plan's total since reset) and every `READ` result against the reference's output at the step's end | Every result the firmware takes |
+| K4 | End | `pass` with `value` equal to the sum the testbench computes from the reference's outputs; or `fail` with code 4 and the first step at whose end the reference's `fail*` outputs show a 1; `fault` 0 | The end |
+| K5 | Counts | Simulated cycles seen in the machine equal the plan's total; every result taken; no command missing | The end |
 
-The pin scoreboard reads only what the pin monitor saw. The firmware's report codes are in
-[fw/README.md](../fw/README.md#reports).
+Every mismatch message names what differs in the design's words: the flip-flop's or output's
+name, the tile and row, the lane, both values, the simulated cycle and the step. The scoreboard
+counts each check apart and prints the sum as `mismatches` for `tools/regress.py`.
+
+K1 compares the fields the hostlink and the cluster use: `WRITE` tile, row field and
+`data[63:0]`; `RUN` `data[31:0]`; `READ` tile and row field; `LOAD` the kind and, per kind, the
+tile, address and word bits the [cluster](../components/cluster/README.md#loading) takes.
+
+A row's place in a tile comes from the image's first flip-flop row and the
+[tile's rule](../components/tile/README.md#flip-flops-and-the-bank-bit), with `bank` taken as the
+testbench's own count of simulated cycles since reset, modulo 2. The testbench never reads the
+tile's `bank` register.
+
+### The plan model
+
+`lanesim_plan`, written from [fw/README.md](../fw/README.md) (one step, the generator, the sum,
+the order of commands), not from `main.c`. Given the image and the plan (`seed`, `steps`,
+`run_max`) it gives:
+
+| Output | Used by |
+|---|---|
+| The command list the firmware must send: the image's `LOAD`s and starting-row `WRITE`s, then per step the input `WRITE`s, `RUN` N and the output `READ`s | K1 |
+| Per step: N, and the 64-bit value of every input bit. An input bit with no rows gets no draw; the reference gets 0 for it | The reference sequence, K1 |
+| From the reference's outputs: every `READ` result, the sum, the end (pass, or code 4 and its step), the total of simulated cycles | K3, K4, K5 |
+| Code 2 and its detail for a plan the firmware must refuse | K4 |
+
+The image does not say which input bit a group of input rows belongs to (a bit with no rows is
+left out). The model takes that from the compiled map, `cluster_map_pkg` (`IN_WR_*`).
+
+### The reference
+
+| Part | Does |
+|---|---|
+| `ref_lanes.sv` | The compiler's 64 copies of the original Verilog, with `ff_vec`: every flip-flop of every lane by name. It never passes through LaneSim's compiler or tiles |
+| Reference agent | Sequencer, driver and monitor, standard UVM. The driver sets one copy's inputs and makes one reference clock edge per item. The monitor samples the outputs before the edge (as the tile's `ref_monitor`: the value at the edge) and the flip-flops before and after it |
+| `lanesim_ref_seq` | Plays the plan model's steps on the reference sequencer: N items per step, the step's inputs held |
+| Timing | The reference runs on its own strobes, not on the machine's clocks, and finishes a run's plan before the machine leaves reset. The scoreboard queues what its monitor reports and compares when the machine gets there |
+
+**A reset of the machine is a power cycle of the simulated design.** A Verilator instance cannot
+be put back to its start. So `tb_lanesim_top` holds `REF_COPIES` fresh references (parameter,
+default 4, `+define+LANESIM_REF_COPIES=n`), and each compared run after a reset takes the next
+one. A test that needs more ends with a fatal error that names the parameter. A run that is not
+compared takes none.
+
+**Starting state.** A flip-flop with no initial value starts at 0 in LaneSim (its starting
+rows). The reference starts the same way only with Verilator's defaults: `--x-initial unique` at
+build time and `+verilator+rand+reset+0` at run time give every variable 0. The build must not
+use `--x-initial fast`, and a run must not pass `+verilator+rand+reset+1` or `+2`. K2 at the
+first `RUN` checks it.
+
+### The machine's side
+
+| Part | From | Job |
+|---|---|---|
+| Probe interface (`lanesim_probe_if`) | New, wired in `tb_lanesim_top` | The cluster's `start` and `done`, the cluster clock and `rst_n`, and a backdoor object per tile and for the cluster that reads memories through the hierarchy (program memory, state memory banks, `cfg_ff_base`, exchange table and length). Nothing drives a wire inside `lanesim` |
+| Cycle monitor (`lanesim_cycle_monitor`) | New, passive | Each reset; at the first `start` after a reset, the load (K0) and the starting rows; at every `done` of the cluster (every tile done, the exchange finished), the rows K2 needs |
+| Command and result monitors | [hostlink](../components/hostlink/uvm/README.md), passive, unchanged | K1, K3, K5 |
+| Pin monitor (`lanesim_pin_monitor`) | Stage 1 | K4 |
+| Stream agent (`cpu_stream_agent`) | [cpu](../components/cpu/uvm/README.md), unchanged | Drives `img_*`; its monitor feeds the coverage of gaps |
+
+### What a sequence says per run
+
+The image, the plan, the stream's gaps, and whether the run is compared. A run whose image or
+plan is refused is not compared: K4 checks the expected code alone. A run cut by a reset is not
+compared and has no end. A run whose image is not the build's design (another tile count) is not
+compared. Stage 1's `same_as` and `differs_from` stay as extra pin checks in `ls_again_test`.
+
+`tools/regress.py`: `cycles` is the simulated cycles compared (K2), `lanes ok` the lanes with no
+K2 or K3 mismatch, `mismatches` K0 to K5 together, `checks` the check-output bits read as 1.
+
+![The machine's UVM environment](../../docs/img/lanesim_tb.svg)
 
 | Class | From | Job |
 |---|---|---|
-| Stream agent (`cpu_stream_agent`, `cpu_stream_seq`) | [cpu](../components/cpu/uvm/README.md), unchanged | Drives `img_*` with the image, then the plan, with random gaps. A sequence starts a new stream in reset with `stream_flush` |
-| Pin monitor (`lanesim_pin_monitor`) | New | Every rise of `done`, with `pass`, `fail`, `value`, `fault` and the host clocks since reset; every reset |
-| Command and result monitors | [hostlink](../components/hostlink/uvm/README.md), passive | On the wires between `hostlink_regs` and the hostlink. Count simulated cycles from the `RUN`s and feed the counters below. They judge nothing |
-| Pin scoreboard (`lanesim_scoreboard`) | New | Compares each end with what the sequence expects; prints `judged`, `mismatches` |
-| Sequences (`lanesim_*_vseq`) | New | Reset, stream, wait for the end, say what end is expected |
+| `lanesim_image` | Stage 1 | The image's words and sections |
+| `lanesim_plan` | New | The plan model above |
+| `lanesim_ref_item`, `lanesim_ref_driver`, `lanesim_ref_monitor`, `lanesim_ref_agent`, `lanesim_ref_seq` | New | The reference agent and its sequence |
+| `lanesim_cycle_monitor`, `lanesim_cycle_obs` | New | The machine's side |
+| `lanesim_scoreboard` | Rewritten | K0 to K5 |
+| `lanesim_coverage` | New, replaces stage 1's counters | Subscribers on the monitors |
+| `lanesim_perf` | New | Clocks per simulated cycle (`make perf`) |
+| `lanesim_*_vseq` | Stage 1, extended | Reset, stream, reference, interrupt, expected end |
 
 ### Requirements
 
-| # | The machine must | Test | Checked by |
+One testbench build per design and tile count, because the reference is compiled in: `acc2` on 2
+tiles, `acc3` on 3 tiles, `accbug2` (the accumulator with the planted bug) on 2 tiles.
+
+| # | The machine must | Test | Builds | Checked by |
+|---|---|---|---|---|
+| J1 | Run the design exactly as its RTL: 8 steps of 1 cycle | `ls_smoke_test` | `acc2`, `acc3` | K0 to K5 |
+| J2 | The same over many steps and cycles, the stream with gaps | `ls_run_test`: 64 steps of 1 to 16 cycles, gaps of 1 to 200 clocks before 20 % of the words | `acc2`, `acc3` | K0 to K5 |
+| J3 | Long runs: every cycle inside a `RUN` of N is compared | `ls_long_test`: 12 steps of 1 to 256 cycles | `acc2`, `acc3` | K0 to K5 |
+| J4 | Give the same answer after a reset; each run compared on a fresh reference | `ls_again_test`: 3 runs, back to back, with gaps, another seed | `acc2` | K0 to K5; the same `value`, then another |
+| J5 | Refuse a changed image, a wrong tile count (both directions), a bad plan; then run the good image, compared | `ls_image_test`: one bit flipped (code 1, detail 8); the image of the other tile count (code 3, step 1); `steps` = 0 (code 2, detail 2); `run_max` = 3 (code 2, detail 3); the good image | `acc2`, `acc3` | K4; K0 to K5 on the good image |
+| J6 | Recover from a reset in the stream, in a `LOAD`, with a `RUN` in flight and with `READ`s in flight; the run after each is compared | `ls_reset_test` | `acc2` | K0 to K5 on the 4 runs after the resets |
+| J7 | Work at other clock ratios | `ls_ratio_test`: f_host : f_cluster 1:1, 1:3, 3:1 | `acc2` | K0 to K5 |
+| J8 | Show a bug in the input design as question 2 only | `ls_design_bug_test`: 0 mismatches against Verilator, code 4 at the step the reference says | `accbug2` | K0 to K5 |
+| J9 | Reach 100 % of the coverage model | `ls_closure_test`; fails below 100 % | `acc2`, `accbug2` | Coverage |
+| J10 | Show a trap on `fault` | `ls_fault_test`: a program of one illegal instruction (`lanesim/ls_fault.S`, built with the cpu's `sw/`) given by `+FW` | `acc2` | `fault` 1, `done` 0 |
+
+**An image is for one tile count.** Stage 1 measured: the `acc2` image on a 3-tile machine ends
+with code 3 at step 1, as the `acc3` image on 2 tiles does. On 2 tiles the `LOAD`s and `WRITE`s
+to tile 2 are errors. On 3 tiles tile 2 is never loaded, runs to the end of its program memory
+and sets `error`; that holds only while tile 2's program memory has no `EDGE`, so `ls_image_test`
+runs this case first, on a machine fresh from power-on. The rule is in
+[fw/README.md](../fw/README.md#limits) and the [compiler's](../components/compiler/README.md#limits).
+
+### Coverage model (`lanesim/env/lanesim_coverage.sv`)
+
+Subscribers on the monitors. The coverage is the mean of the groups.
+
+| Group | Sampled from | Bins |
+|---|---|---|
+| `cg_run_n` | Command monitor, every `RUN` | N: 1, 2 to 9, 10 to 99, 100 and more |
+| `cg_gap` | Stream monitor, every word taken | Gap before it: 0, 1 to 5, 6 and more clocks |
+| `cg_end` | Pin monitor | pass, codes 1, 2, 3; code 4 on `accbug2` only |
+| `cg_reset` | Command and result monitors, every fall of `rst_n` | In the stream (no command in progress), in a `LOAD`, a `RUN` in flight, `READ`s in flight |
+| Outputs | Result monitor, every `READ` of an output row | Every output bit read as 0 and as 1 in some lane; a check output as 0, and as 1 on `accbug2` only |
+| `cg_rst_en` | Command monitor, the input `WRITE`s of a step | The 4 values of `rst`, `en` in some lane of a step |
+| `cg_mailbox` | Cycle monitor | A mailbox row that differs from its value in the cycle before |
+
+### Assertions
+
+`sva/lanesim_sva.sv`, bound into `lanesim`. A failure is a `uvm_error` with id `LANESIM_SVA`.
+`cpu_sva`, `hostlink_regs_sva`, `hostlink_sva`, `system_sva`, `system_cluster_sva`, `cluster_sva`
+and `tile_sva` stay bound in.
+
+| Assertion | Checks |
+|---|---|
+| `a_one_end` | `pass` and `fail` are never high together |
+| `a_end_has_done` | `pass` or `fail` only with `done` |
+| `a_end_holds` | Once `done` is high, `done`, `pass`, `fail` and `value` hold until reset |
+| `a_fault_holds` | Once `fault` is high it holds until reset |
+| `a_no_take_in_reset` | `img_ready` is low while the cpu's reset is low |
+
+### Planted problems
+
+| Planted in | What | Must show as | Run by |
 |---|---|---|---|
-| L1 | Load the `acc2` image and run 8 steps of 1 cycle | `ls_smoke_test` (also on `acc3` with 3 tiles) | `done`, `pass`, no `fault` |
-| L2 | Run 8 steps of 1 to 16 cycles, the stream with gaps | `ls_run_test`: gaps of 1 to 200 clocks before 20 % of the words | `done`, `pass`, no `fault` |
-| L3 | Give the same `value` for the same stream after a reset, whatever the gaps; another for another seed | `ls_again_test`: 8 steps of 1 to 4 cycles back to back; a reset and the same stream with gaps of 1 to 200 clocks before 30 % of the words; a reset and another seed | `value` of the three ends |
-| L4 | Refuse a changed image | `ls_image_test` (a): one instruction bit of tile 0 flipped | `done`, `fail`, code 1, detail 8 (the sum) |
-| L5 | Report a `RUN` error | `ls_image_test` (b): the `acc3` image on 2 tiles; then (c) the good image passes | `done`, `fail`, code 3, step 1; then `done`, `pass` |
-| L6 | Bring a design's own check to the pins | `ls_design_bug_test`: the image of `acc_checked` around `designs/acc_bug/acc.v`, split over 2 tiles | `done`, `fail`, code 4 |
+| LaneSim's RTL | Each of the 9 wiring bugs of `system_pkg`, one build each | Mismatches (K0 to K5) in at least 2 tests each, the checks that caught each named | `make ls-mutants` |
+| The compiler's output | The `acc2` image with one exchange entry changed and its sum made right again (`system_cluster/flip_entry.py`, as `make fault-demo` does for `xchg.hex`) | K0 or K2 mismatches | `make ls-fault-image` |
+| The input design | `accbug2` | No mismatch; code 4 (J8) | `make ls-design-bug` |
 
-### Planted wiring bugs
+`make mutants` runs them all, after the planted bugs of the levels above, which still run where
+stage 1 caught them.
 
-Bits 5 to 8 of `BUGS` ([rtl/README.md](../rtl/README.md#planted-wiring-bugs)): each must be caught by
-at least 2 tests (`make ls-mutants`). 2026-12-06, seed 1, one build each:
+### Measurements
+
+| Number | Run | Source |
+|---|---|---|
+| Host clocks and cluster clocks per simulated cycle with `RUN` of 1 per step, and inside a `RUN` of 100, `acc2` and `acc3`, host and cluster clock 10 ns | `make perf` (`ls_perf_test`) | `lanesim_perf`, from the command and cycle monitors. The plan for the `RUN` of 100 is 1 step with `run_max` 128 and the first seed whose N is 100 |
+| What the CPU as the controller costs per step | Same | Against the system level's 75 cluster clocks |
+| Simulation time of each test and of `make regress` | `make regress` | `tools/regress.py`'s time column, wall clock |
+
+### Planted wiring bugs, stage 1 (pin level)
+
+Bits 5 to 8 of `BUGS` ([rtl/README.md](../rtl/README.md#planted-wiring-bugs)), judged by the pins
+only, before stage 2. 2026-12-06, seed 1, one build each:
 
 | Bit | Bug | Caught by | The ends seen |
 |---:|---|---|---|
@@ -285,37 +430,6 @@ firmware sends the word on (3 bus stores for a `LOAD`), so a back-to-back stream
 to 5 clocks (the first version of these tests), always has the next word ready: 0 of 5 tests
 caught it. The gaps of up to 200 clocks in L2 and L3 catch it.
 
-### Counters
-
-`ls_run_test` prints, from the passive monitors: for every output bit, the lanes read as 0 and
-as 1; for input bits 0 and 1 (`rst` and `en` of the accumulator), the lanes and steps with each of
-their 4 values, which are the conditions of `fail[0]` (`rst`), `fail[1]` (neither) and `fail[2]`
-(`en` alone). No coverage classes yet.
-
-`ls_run_test`, 2026-12-06, seed 1, 8 steps, 75 simulated cycles, 512 lane-steps:
-
-| Output bit | Lanes read as 0 | As 1 |
-|---|---:|---:|
-| 0 to 4 (`sum[3:0]`, `carry`) | 428 to 477 | 35 to 84 |
-| 5 to 7 (`fail[2:0]`, checks) | 512 | 0 |
-
-| `en`, `rst` | 00 | 01 | 10 | 11 |
-|---|---:|---:|---:|---:|
-| Lanes | 132 | 139 | 128 | 113 |
-| Steps with one or more | 8 | 8 | 8 | 8 |
-
-The counts are per step: a lane's inputs hold for every cycle of its `RUN`.
-
-### Stage 2, not built
-
-| Part | Will do |
-|---|---|
-| Reference | The original Verilog in Verilator beside the machine, 64 copies, never through LaneSim's compiler or tiles |
-| Input follower | Takes every input row the firmware writes, from the command monitor, into the reference's lanes |
-| Row compare | The design's flip-flop rows in the tile RAMs against the reference after every simulated cycle |
-| Result compare | Every row the firmware reads, and the sum on `value` |
-| Planted bugs | LaneSim's own bugs must show as mismatches against Verilator |
-
 ## Run it
 
 From the main directory of the repository:
@@ -328,11 +442,11 @@ make design-regress                            # tiles + cluster, design level, 
 make design-sim SPLIT=2 DESIGN_TEST=acc_random_test
 make sys-regress                               # through the hostlink, acc2 and acc3
 make sim TEST=sys_ratio_test SPLIT=3 SEED=7    # one of them
-make fw ls-images ls-regress                   # the machine, pin level, 2 tiles
-make ls-sim LS_TEST=ls_again_test SEED=3       # one of them
-make ls-sim LS_TILES=3                         # ls_smoke_test on lanesim with 3 tiles and acc3
-make mutants                                   # 9 planted wiring bugs, one build each, and a changed exchange entry
-make ls-mutants                                # only lanesim's 4
+make fw ls-images ls-regress                   # the machine: acc2, acc3, accbug2, one build each
+make ls-sim LS_TEST=ls_again_test SEED=3       # one of them, on acc2
+make ls-sim LS_DESIGN=acc3 LS_TEST=ls_run_test # on acc3 (3 tiles)
+make mutants                                   # every planted bug of every level, one build each
+make ls-mutants                                # the 9 wiring bugs against the judge of lanesim
 make fault-demo SPLIT=2                        # only the changed exchange entry
 make perf                                      # the measurements
 ./build/acc2/uvm/Vtb_system_top +UVM_TESTNAME=sys_random_test +PROG=build/acc2 \
@@ -340,7 +454,7 @@ make perf                                      # the measurements
 ```
 
 Logs go to `build/rows3/logs/`, `build/acc<SPLIT>/design-logs/`, `build/acc<SPLIT>/logs/` and
-`build/lanesim<LS_TILES>/logs/`. One build takes about 3 minutes; the `lanesim` build 1.5 minutes
+`build/ls_<LS_DESIGN>/logs/`. One build takes about 3 minutes; the `lanesim` build 1.5 minutes
 with `JOBS=4`.
 
 | Knob | Default | Effect |
@@ -353,16 +467,12 @@ with `JOBS=4`.
 | `+WATCHDOG_US=n` | 500 | If no command, result or `done` moves for this long, the test reports the link stuck and ends |
 | `SEED=n` | 1 | Lane stimulus and every random choice |
 
-The pin-level tests take `+SEED=n` (the plan's seed), `+GAP=p`, `+GAP_MIN=n`, `+GAP_MAX=n` (the
+The machine's tests take `+SEED=n` (the plan's seed), `+GAP=p`, `+GAP_MIN=n`, `+GAP_MAX=n` (the
 stream's gaps), `+MAX_CLOCKS=n` (host clocks per run, default 400,000), `+HOST_NS`, `+CLUSTER_NS`,
 `+PHASE_NS` (default 10, 7.3, 1.1), `+FW=file` and `+IMG_DIR=dir`.
 
-At the pin level `tools/regress.py`'s `cycles` is the simulated cycles the firmware ran, not
-compared ones, and `mismatches` counts ends that were not as expected; a run counts as ran when
-it judged an end (`judged`).
-
 `tools/regress.py` reads `cycles` as compared simulated cycles, and `mismatches` as wrong design
-bits plus wrong, lost or extra link results.
+bits plus wrong, lost or extra link results; for the machine, as K0 to K5 together.
 
 ## Status
 

@@ -1,0 +1,122 @@
+# The machine's UVM environment, the judge (src/uvm/lanesim). Drawn by tools/draw.py.
+grid = [186, 100]
+pad  = [16, 16]
+
+[[block]]
+id    = "seq"
+at    = [0, 1.2]
+kind  = "testbench"
+title = "sequences"
+text  = ["image, plan, reset,", "compared or not"]
+
+[[block]]
+id    = "stream"
+at    = [1.2, 1.2]
+kind  = "testbench"
+title = "stream agent"
+text  = ["(cpu): img_*"]
+
+[[block]]
+id    = "dut"
+at    = [2.4, 1.2]
+size  = [1, 1.2]
+kind  = "logic"
+title = "lanesim"
+text  = ["cpu and firmware,", "hostlink, tiles"]
+
+[[block]]
+id    = "mon"
+at    = [3.6, 1.2]
+size  = [1, 1.2]
+kind  = "testbench"
+title = "monitors"
+text  = ["commands, results,", "cycles (probes), pins"]
+
+[[block]]
+id    = "cov"
+at    = [4.8, 1.2]
+kind  = "check"
+title = "coverage, perf"
+text  = ["subscribers"]
+
+[[block]]
+id    = "plan"
+at    = [0, 2.9]
+kind  = "testbench"
+title = "plan model"
+text  = ["commands, inputs,", "sum, end"]
+
+[[block]]
+id    = "refag"
+at    = [1.2, 2.9]
+kind  = "testbench"
+title = "reference agent"
+text  = ["one edge per item"]
+
+[[block]]
+id    = "ref"
+at    = [2.4, 2.9]
+kind  = "external"
+title = "ref_lanes x 4"
+text  = ["64 copies of the RTL,", "a fresh one per run"]
+
+[[block]]
+id    = "sb"
+at    = [3.6, 2.9]
+kind  = "check"
+title = "scoreboard"
+text  = ["K0 to K5, expected", "from the plan model"]
+
+[[block]]
+id    = "sva"
+at    = [2.4, 0]
+kind  = "check"
+title = "SVA"
+text  = ["lanesim and every", "component, bound in"]
+
+[[arrow]]
+from  = "seq"
+to    = "stream"
+
+[[arrow]]
+from  = "stream"
+to    = "dut"
+kind  = "host"
+
+[[arrow]]
+from  = "dut"
+to    = "mon"
+kind  = "host"
+
+[[arrow]]
+from  = "mon"
+to    = "cov"
+
+[[arrow]]
+from  = "mon.s"
+to    = "sb.n"
+
+[[arrow]]
+from  = "seq.s"
+to    = "plan.n"
+
+[[arrow]]
+from  = "plan"
+to    = "refag"
+
+[[arrow]]
+from  = "refag"
+to    = "ref"
+both  = true
+
+[[arrow]]
+from  = "refag.s"
+to    = "sb.s"
+via   = ["y=3.95"]
+label = "outputs, flip-flops"
+
+[[arrow]]
+from  = "sva.s"
+to    = "dut.n"
+kind  = "control"
+label = "bound in"

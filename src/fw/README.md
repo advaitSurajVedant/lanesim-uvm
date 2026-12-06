@@ -139,4 +139,12 @@ RV32I, `-march=rv32i -mabi=ilp32 -ffreestanding -nostdlib`, no libgcc: the code 
 - **256 input rows and 256 output rows.** A design with more needs larger arrays (`LS_MAX_IN`,
   `LS_MAX_OUT`) or a map read again from the stream.
 - **Inputs are random, one bit per lane, about half 1.** No other distribution yet.
+- **An image is for one tile count.** The image must be compiled with `--tiles` equal to the
+  machine's `TILES` ([compiler](../components/compiler/README.md#limits)). The firmware does not
+  compare the image's tile count with the machine's: it has no way to read `TILES`. On fewer
+  tiles than the image has, the `LOAD`s to the missing tiles set the cluster's `error`; on more, a
+  tile not loaded since power-on runs to the end of its program memory and sets `error`. Either
+  way the first `RUN` comes back with `error` = 1: code 3, step 1. A tile whose program memory
+  still holds an `EDGE` from an earlier image runs that program instead, and the run is wrong
+  without a code.
 - **No timeout.** A stream that stops, or a hostlink that never answers, stops the firmware.

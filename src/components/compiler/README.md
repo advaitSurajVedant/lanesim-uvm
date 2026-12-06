@@ -43,7 +43,7 @@ or more tiles than `--tiles` (above 1).
 | `image.hex` | The CPU in [`lanesim`](../../rtl/README.md#lanesim) | The [image](#the-image): the whole compiled design as one stream of 32-bit words |
 | `design_map_pkg.sv` | The host | The design map as a SystemVerilog package |
 | `map.json` | The host | The design map as JSON |
-| `ref_lanes.sv` | Testbenches | 64 copies of the top module, one per lane, to compare the tile against |
+| `ref_lanes.sv` | Testbenches | 64 copies of the top module, one per lane, to compare the tile against, and every flip-flop of every lane by name ([Flip-flops by name](#flip-flops-by-name)) |
 | `prog.lst` | People | The program as a listing: every instruction with the signals it reads and writes |
 | `program.json` | Tools | Every instruction and every used row as data. `docgen.py` draws figures from it |
 | `netlist.json`, `synth.ys`, `yosys.log`, `stat.txt` | Debugging | What Yosys read and wrote |
@@ -62,6 +62,29 @@ The design map tells the host which row is which signal.
 | Starting rows | `INIT_FIELD[]`, `INIT_VALUE[]` | Rows to write once before the first cycle, and their value |
 | Names | `in_bit_name()`, `out_bit_name()` | The signal name of each bit, for messages |
 | Checks | `out_bit_is_check()` | True for an output whose name starts with `fail`: a 1 means a rule of the design broke |
+| Flip-flops | `N_FF`, `FF_TILE[]`, `FF_ROW[]`, `FF_INIT[]`, `FF_CMP[]`, `ff_name()`; `flops` in `map.json` | Every flip-flop of the netlist, in netlist order: its home tile (0 here), the first row of its pair, its starting value, whether `ref_lanes.sv` has it, its name. `N_FF_CMP` counts those it has |
+| Mailbox copies | `N_MBOX`, `MBOX_FF[]`, `MBOX_TILE[]`, `MBOX_ROW[]`; `mailboxes` in `map.json` | None for one tile. With `--tiles`, every mailbox row: the flip-flop it copies, the tile and the row |
+
+### Flip-flops by name
+
+A testbench that compares a tile's flip-flop rows with the original RTL needs both sides by name.
+The map lists every flip-flop of the netlist (name, home tile, row, starting value) and every
+mailbox copy (flip-flop, tile, row). `ref_lanes.sv` gives the reference's value of each:
+
+```
+wire [N_FF-1:0] ff_vec [LANES];                    // an internal wire, not a port
+assign ff_vec[i][k] = u_dut.<name of flip-flop k>;
+```
+
+The name is the netlist's name of the flip-flop's output net, with the index the RTL declares
+(`[7:4]` and `[0:3]` ranges are turned back into RTL indices). A name gets a reference only if it
+is public (does not start with `$`) and is made of identifier characters, dots and `[index]`. Any
+other flip-flop gets `ff_vec` = 0 and `FF_CMP` = 0: it is listed as not compared, and the
+compiler prints how many. Existing testbenches compile unchanged: `ff_vec` is not a port.
+
+**Limit.** A name Yosys changes does not resolve in the RTL, for example a bit of a packed array
+of more than one dimension (`logic [3:0][7:0] m` becomes `m[31]`). Then the testbench build that
+compiles `ref_lanes.sv` fails with that name.
 
 **Outputs show the values at the clock edge.** The host reads outputs after the run, but they
 must show what a testbench would sample at the edge, before the flip-flops change. So for an
@@ -83,8 +106,9 @@ starting rows and the map of input and output rows. No test vectors, no expected
 checks added to the design ([README](../../../README.md#two-questions)). The CPU in `lanesim`
 takes it word by word from its input stream and passes it on to the tiles
 ([fw/README.md](../../fw/README.md)). Tested here by `tests/test_image.py` (C25 to C28) and streamed into
-`lanesim` by its pin-level tests ([uvm/README.md](../../uvm/README.md#machine-lanesim-pin-level-tests)).
-Question 1 is not yet answered at this level; the machine is checked only by its own pins.
+`lanesim` by the machine's tests ([uvm/README.md](../../uvm/README.md#machine-lanesim-lanesim)).
+Stage 2 of the machine's tests compares the machine with the RTL
+([uvm/README.md](../../uvm/README.md#machine-lanesim-lanesim)).
 
 `image.hex` holds one 32-bit word per line as 8 hex digits, in stream order. The code is
 [`lanesim/image.py`](lanesim/image.py).
@@ -199,6 +223,7 @@ no entry reads a row that another writes, and no row is written twice.
 | Output rows | `OUT_TILE[]`, `OUT_FIELD[]` | The tile and row to read for each output bit after the run: the tile that owns its sink, and the value at the clock edge |
 | Starting rows | `INIT_TILE[]`, `INIT_FIELD[]`, `INIT_VALUE[]` | Constants and flip-flops of every tile, and every mailbox |
 | Names, checks | `in_bit_name()`, `out_bit_name()`, `out_bit_is_check()`, `IN_<port>_LSB` | As in the design map |
+| Flip-flops, mailbox copies | `N_FF`, `FF_TILE[]`, `FF_ROW[]`, `FF_INIT[]`, `FF_CMP[]`, `ff_name()`, `N_MBOX`, `MBOX_FF[]`, `MBOX_TILE[]`, `MBOX_ROW[]` | As in the design map: every flip-flop on the tile that owns it, and every mailbox copy of it on another tile. `flops` and `mailboxes` in `map.json` |
 
 The file also defines `design_map_pkg`, which exports the same names, so `ref_lanes.sv` and the
 tile's design-level testbench classes compile unchanged against a split design.
@@ -217,6 +242,12 @@ python3 scale.py               # how large a design splits over 16 tiles (Limits
 - **One clock.** A design with two clocks is refused.
 - **Up to 16 tiles** of 1,024 rows and 1,024 instructions. A sink whose cone alone does not
   fit one tile is refused.
+- **An image is for one tile count.** Compile with `--tiles` equal to the `TILES` of the machine
+  that runs the image. With `--tiles N` every unused tile gets a program of one `EDGE`, so an
+  image for N tiles loads every tile of an N-tile machine. On another tile count the firmware
+  ends with code 3 at step 1: on fewer tiles the loads to the missing tiles are errors; on more,
+  a tile not loaded since power-on runs to the end of its program memory and sets `error`
+  ([fw/README.md](../../fw/README.md#limits)).
 - **The split is greedy.** Tiles fill in netlist order. It does not look for the split with the
   fewest mailboxes or the least logic computed twice.
 - **Memory banks are not balanced.** A row takes the lowest-numbered bank that no row read with
