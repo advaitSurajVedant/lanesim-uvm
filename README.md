@@ -86,6 +86,7 @@ The table of everything in `src/` is [src/README.md](src/README.md).
 | Clock speed of the whole machine, `lanesim`, 2 tiles | `cluster_clk` 160 to 163 MHz, `host_clk` 88 to 93 MHz (the CPU sets it), same method | nextpnr (`make fmax-lanesim` in the main directory) |
 | The machine loads `acc2` (224 words) and runs 8 steps of 1 cycle | 52,432 host clocks from reset to `done` | UVM simulation (`make ls-sim` in the main directory) |
 | Clocks per simulated cycle of the whole machine, the CPU as the controller, `acc2` | 3,542 with a `RUN` of 1 per step; 54 inside one `RUN` of 100. Host and cluster clock 10 ns | UVM simulation (`make perf` in the main directory), 2026-12-06 |
+| RTL code coverage, line / toggle points hit (a line point is a block, a toggle point one bit in one direction) | tile 90.2 % / 94.8 %; cluster 100.0 % / 94.4 %; hostlink 100.0 % / 98.1 %; cpu 92.5 % / 82.8 % (PicoRV32 not counted); system on `acc2` 92.8 % / 91.2 %; machine on `acc2` 91.5 % / 87.3 %. Holes listed, not yet closed or excluded | Verilator coverage (`make coverage` in each component and in the main directory), `SEED=1`, 2026-12-06 |
 
 Not known yet: how fast it runs on a board. The clock speeds are place-and-route estimates, so
 there is no speed comparison with a software simulator.
@@ -134,7 +135,7 @@ The script is `tools/run_checks.py`.
 |---|---|
 | quick | `tools/check_repo.py`; `make lint` in every component and in the main directory; the compiler's pytest; `make fw` |
 | default | quick, plus `make regress` (and `isa-regress` for the tile) in every component and `make regress` in the main directory |
-| full | default, plus `make mutants` everywhere, then `perf`, `synth`, `depth`, `fmax` where a component has them |
+| full | default, plus `make mutants` everywhere, then `make coverage`, then `perf`, `synth`, `depth`, `fmax` where a component has them |
 
 Measured 2026-12-05 from a clean tree (`git clean -xfdq`), `JOBS=2`, on a shared 4-core machine
 with 15 GB RAM:
