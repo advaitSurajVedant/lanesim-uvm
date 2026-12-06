@@ -8,8 +8,9 @@ python3 -m pytest            # everything
 python3 -m pytest -k banks   # one file or one test by name
 ```
 
-Status, 2026-12-06: 545 passed, 2 skipped (`python3 -m pytest -q`, Yosys 0.71). The 2 skipped are
-random netlists of `test_image.py` with one cone too large for a tile. Before the image: 507 of 507. Checked on
+Status, 2026-12-06: 599 passed, 5 skipped in 53 s (`python3 -m pytest -q`, Yosys 0.71, Verilator 5.055). The 5 skipped are
+random netlists of `test_image.py` (2) and `test_flops.py` (3) with one cone too large for a tile. Before the
+flip-flop map: 545 passed, 2 skipped. Before the image: 507 of 507. Checked on
 2026-12-05: `--tiles 1` writes the same 10 files, byte for byte, as the compiler without the split: the accumulator
 built by both into `src/components/tile/build/cmp`, then `diff -r build/cmp_before build/cmp` printed nothing.
 
@@ -53,6 +54,10 @@ programs on the tile ([`../../tile/uvm/README.md`](../../tile/uvm/README.md)).
 | C26 | End the image with the firmware's sum of every word before it; any one changed word changes it | `test_image.py`: `test_the_sum_is_a_rotation_by_5_and_an_add`, `test_changing_any_one_word_changes_the_sum`, `test_the_order_of_words_matters_to_the_sum` | no |
 | C27 | Keep the format table in `../README.md` and the code in step | `test_image.py`: `test_the_format_table_in_the_readme_matches_the_code` | no |
 | C28 | Write the image from the command line, with 1, 2 and 3 tiles | `test_image.py`: `test_command_line_writes_the_image_of_the_accumulator` | yes |
+| C29 | List every flip-flop on its home tile (first row of its pair, starting value) and every mailbox copy of it, so that the current row and every mailbox hold the netlist's value before the first cycle and after each one | `test_flops.py`: `test_the_map_lists_every_flip_flop_on_its_home_tile_and_every_mailbox_copy`, `test_random_splits_keep_every_flip_flop_and_mailbox_where_the_map_says` (40 random netlists, 10 cycles), `test_one_tile_lists_every_flip_flop_and_no_mailbox` | no |
+| C30 | Give a flip-flop a reference name only if its name is public and made of identifiers, dots and `[index]`; write the list into `map.json`, `design_map_pkg.sv`, `cluster_map_pkg.sv` and `ff_vec` of `ref_lanes.sv` (0 and not compared otherwise) | `test_flops.py`: `test_a_flip_flop_gets_a_reference_only_with_a_public_rtl_name` (10 names), `test_the_packages_hold_the_flip_flops_and_mailboxes_of_a_split` | no |
+| C31 | Name each bit with the index the RTL declares: a range that does not start at 0, an ascending range, a submodule's register | `test_flops.py`: `test_names_take_the_index_the_rtl_declares` (`designs/ranges/ranges.v`) | yes |
+| C32 | Make `ff_vec` of `ref_lanes.sv` equal the netlist's flip-flops in a real simulator, and stop the build, naming the flip-flop, when a name is not one bit in the RTL | `test_flops.py`: `test_ff_vec_in_verilator_follows_the_netlist_flip_flop_by_flip_flop` (`ranges` and the checked accumulator, 4 lanes, 24 cycles), `test_a_name_that_is_not_one_bit_in_the_rtl_stops_the_build_with_the_name` (`designs/ranges/packed2d.v`) | Yosys and Verilator |
 
 ## How the tests are built
 
@@ -64,6 +69,7 @@ programs on the tile ([`../../tile/uvm/README.md`](../../tile/uvm/README.md)).
 | `test_split.py` | Hand-built and random netlists through `split.split()`. No Yosys |
 | `test_image.py` | Hand-built, random and real designs through `split.write_all()` and the command line. Its own reader of the image, written from the README's table |
 | `test_designs.py` | Verilog from `src/components/tile/uvm/designs/` through Yosys and the whole compiler, split and not. Skipped if Yosys is missing |
+| `test_flops.py` | The flip-flop map on hand-built and random netlists; with Yosys and Verilator, `designs/ranges/` and a 4-lane testbench of `ref_lanes.sv` built in a temporary directory. Skipped without them |
 
 Every compiled program in these tests gets the same two checks the command line runs:
 `bank_violations()` must be empty, and `model.check()` (program model against netlist model, on
@@ -74,7 +80,7 @@ random inputs) must find no mismatch. Every split gets the three the command lin
 
 | What | Where it is checked instead |
 |---|---|
-| `design_map_pkg.sv` and `ref_lanes.sv` are correct SystemVerilog | The tile's design-level UVM testbench compiles and uses them |
+| `design_map_pkg.sv` and `ref_lanes.sv` are correct SystemVerilog | The tile's design-level UVM testbench compiles and uses them; C32 builds both in Verilator |
 | The program runs correctly on the real tile | The tile's design-level UVM tests |
 | `docgen.py` (figures for design reviews) | Not checked |
 | `cluster_map_pkg.sv`, `xchg.hex` and the split programs run correctly on the cluster and its tiles | The design-level UVM tests of tiles + cluster at the top level ([`../../uvm/README.md`](../../../uvm/README.md)) |

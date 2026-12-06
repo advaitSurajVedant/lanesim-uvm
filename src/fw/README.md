@@ -9,7 +9,7 @@ linked in, it arrives in the stream. What any program for this CPU needs (the st
 linker script, the register addresses) is the cpu's, in
 [`components/cpu/sw/`](../components/cpu/README.md#software).
 
-**State: built (`make fw`); runs in the pin-level tests of [`src/uvm/`](../uvm/README.md). Question 1 is not yet answered at this level; the machine is checked only by its own pins.**
+**State: built (`make fw`); runs in the machine's tests of [`src/uvm/`](../uvm/README.md), which judge `lanesim` against the design's RTL in Verilator (stage 2, 2026-12-06).**
 
 ## What it does
 
@@ -139,4 +139,17 @@ RV32I, `-march=rv32i -mabi=ilp32 -ffreestanding -nostdlib`, no libgcc: the code 
 - **256 input rows and 256 output rows.** A design with more needs larger arrays (`LS_MAX_IN`,
   `LS_MAX_OUT`) or a map read again from the stream.
 - **Inputs are random, one bit per lane, about half 1.** No other distribution yet.
+- **An image is for one tile count.** The image must be compiled with `--tiles` equal to the
+  machine's `TILES` ([compiler](../components/compiler/README.md#limits)). The firmware does not
+  compare the image's tile count with the machine's: it has no way to read `TILES`. On fewer
+  tiles than the image has, the `LOAD`s to the missing tiles set the cluster's `error`; on more, a
+  tile not loaded since power-on runs to the end of its program memory and sets `error`. Either
+  way the first `RUN` comes back with `error` = 1: code 3, step 1. A reset does not clear a
+  program memory, so a tile that still holds a program from an earlier image runs it again, with
+  its first flip-flop row back at 0, and sets no `error`. The new image's exchange table does not
+  name that tile, so the image's own tiles are not disturbed. Measured once on 2026-12-06, with a
+  sequence that is not one of the tests: the `acc2` image streamed after the `acc3` image on 3
+  tiles ended with `pass` and the `value` it gives on 2 tiles, and `tile_sva` reported the old
+  program's writes (64 errors). So whether an image for fewer tiles runs depends on what the
+  machine ran before: do not rely on it.
 - **No timeout.** A stream that stops, or a hostlink that never answers, stops the firmware.
