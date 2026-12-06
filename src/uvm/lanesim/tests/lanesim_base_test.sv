@@ -10,6 +10,7 @@ class lanesim_base_test extends uvm_test;
   lanesim_env env;
   lanesim_cfg cfg;
   int unsigned seed = 1;
+  bit          need_full_cov = 1'b0;   // ls_closure_test fails below 100 %
 
   function new(string name, uvm_component parent);
     super.new(name, parent);
@@ -51,4 +52,9 @@ class lanesim_base_test extends uvm_test;
     #100;
     phase.drop_objection(this);
   endtask
+
+  function void check_phase(uvm_phase phase);
+    if (need_full_cov && env.cov.total() < 100.0)
+      `uvm_error("COVERAGE", $sformatf("coverage is %0.1f%%; this test must reach 100%%", env.cov.total()))
+  endfunction
 endclass

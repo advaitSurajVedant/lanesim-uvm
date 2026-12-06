@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """regress.py: run UVM tests on a built testbench and print one line per test.
 
-    tools/regress.py --bin <simulator binary> [--prog <program file>] [--logs <folder>] <test> ...
+    tools/regress.py --bin <simulator binary> [--prog <program file>] [--logs <folder>]
+                     [--test-args <test>=<argument> ...] <test> ...
     tools/regress.py --bin src/components/tile/build/isa/uvm/Vtb_isa_top isa_bypass_test isa_random_test
 
 Each test runs as `<binary> +UVM_TESTNAME=<test> +SEED=<seed>` and its full log goes to --logs.
@@ -65,7 +66,13 @@ def main():
     ap.add_argument('--seed', default='1')
     ap.add_argument('--expect-bug', action='store_true')
     ap.add_argument('--expect-mismatch', action='store_true')
+    ap.add_argument('--test-args', action='append', default=[], metavar='TEST=ARG',
+                    help='one more argument for one test, e.g. ls_fault_test=+FW=build/fw/ls_fault.hex')
     args = ap.parse_args()
+    extra = {}
+    for ta in args.test_args:
+        test, arg = ta.split('=', 1)
+        extra.setdefault(test, []).append(arg)
     os.makedirs(args.logs, exist_ok=True)
 
     print(f'{"test":<18} {"cycles":>6} {"lanes ok":>8} {"mismatch":>8} {"checks":>6} '
@@ -79,6 +86,7 @@ def main():
                    f'+verilator+seed+{args.seed}']
             if args.prog:
                 cmd.append(f'+PROG={args.prog}')
+            cmd += extra.get(test, [])
             subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT)
         dt = time.time() - t0
         with open(log_path) as f:

@@ -11,6 +11,7 @@ class lanesim_expect extends uvm_object;
   bit           cut          = 1'b0;     // a reset ends the run: no end at the pins, not compared
   lanesim_plan  plan;                    // compared: the plan model
   int unsigned  copy;                    // compared: the reference copy
+  bit           fault        = 1'b0;     // 1: fault, and no done (a trap)
   bit           pass = 1'b1;             // 1: done and pass. 0: done and fail with code
   int unsigned  code;
   int           detail       = -1;       // -1: any detail
@@ -26,6 +27,7 @@ class lanesim_expect extends uvm_object;
   function string convert2string();
     string s = pass ? "done, pass" : $sformatf("done, fail, code %0d", code);
     if (cut)                   return "no end: cut by a reset";
+    if (fault)                 return "fault, no done";
     if (!pass && detail >= 0)  s = {s, $sformatf(" detail %0d", detail)};
     if (pass && has_value)     s = {s, $sformatf(", value %h", value)};
     if (same_as >= 0)          s = {s, $sformatf(", value of run %0d", same_as)};

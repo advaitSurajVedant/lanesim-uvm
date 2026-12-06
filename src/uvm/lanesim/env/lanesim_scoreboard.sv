@@ -138,14 +138,17 @@ class lanesim_scoreboard extends uvm_component;
 
   // ---- K1, and the results to come -------------------------------------------------------------
   function void write_ls_cmd(hostlink_obs o);
-    if (o.kind != hostlink_uvm_pkg::OBS_CMD || cur == null || cur.cut) return;
+    if (o.kind != hostlink_uvm_pkg::OBS_CMD || cur == null) return;
     if (o.c.op == CMD_RUN) n_run++;
     if (o.c.op == CMD_RUN || o.c.op == CMD_READ) begin
       int unsigned k = {o.c.tile, o.c.addr[10:0]};
       pending.push_back(o.c.op == CMD_RUN ? -1 : cur.plan != null && cur.plan.img.out_bit.exists(k) ? cur.plan.img.out_bit[k] : -2);
       pend_step.push_back(n_run);
     end
-    if (!cur.compared) return;
+    if (!cur.compared) begin
+      n_cmd++;
+      return;
+    end
     if (n_cmd >= want.size())
       bad(1, $sformatf("an extra command after the plan's %0d: %s", want.size(), cmd_str(o.c)));
     else begin
@@ -171,7 +174,7 @@ class lanesim_scoreboard extends uvm_component;
   function void write_ls_rsp(hostlink_obs o);
     int          b;
     int unsigned s;
-    if (o.kind != hostlink_uvm_pkg::OBS_RSP || cur == null || cur.cut) return;
+    if (o.kind != hostlink_uvm_pkg::OBS_RSP || cur == null) return;
     if (pending.size() == 0) begin
       if (cur.compared) bad(3, $sformatf("a result no command asked for: %h", o.value));
       return;
@@ -300,7 +303,8 @@ class lanesim_scoreboard extends uvm_component;
     ended = 1'b1;
     judged++;
     values[e.index] = got.value;
-    if (!got.done)                     why = "no done";
+    if (e.fault)                       why = got.fault && !got.done ? "" : "no fault, or done with it";
+    else if (!got.done)                why = "no done";
     else if (got.fault)                why = "fault";
     else if (got.pass == got.fail)     why = "pass and fail equal";
     else if (e.pass && !got.pass)      why = $sformatf("fail, code %0d detail %0d", got.value[31:28], got.value[27:0]);

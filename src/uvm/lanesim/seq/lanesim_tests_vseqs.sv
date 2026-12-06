@@ -1,0 +1,212 @@
+// The sequences of the machine's tests (src/uvm/README.md, Machine, Requirements J2 to J10).
+// Every compared run takes a fresh reference copy; a run cut by a reset, or with an image or
+// plan the firmware must refuse, is not compared and takes none.
+
+// J2: 64 steps of 1 to 16 simulated cycles, compared. The test sets the stream's gaps.
+class lanesim_run_vseq extends lanesim_vseq_base;
+  `uvm_object_utils(lanesim_run_vseq)
+  function new(string name = "lanesim_run_vseq");
+    super.new(name);
+  endfunction
+  task body();
+    int idx;
+    run(own_image(), seed, 64, 16, compared("64 steps of 1 to 16 cycles"), idx);
+  endtask
+endclass
+
+// J3: 12 steps of 1 to 256 simulated cycles: every cycle inside a RUN of N is compared.
+class lanesim_long_vseq extends lanesim_vseq_base;
+  `uvm_object_utils(lanesim_long_vseq)
+  function new(string name = "lanesim_long_vseq");
+    super.new(name);
+  endfunction
+  task body();
+    int idx;
+    run(own_image(), seed, 12, 256, compared("12 steps of 1 to 256 cycles"), idx);
+  endtask
+endclass
+
+// J4: the same stream three times, a reset before each, each on a fresh reference. Run 0 back to
+// back; run 1 the same image and plan with gaps of 1 to 200 clocks before 30 % of the words: the
+// same value; run 2 another seed, with the same gaps: another value. The RAM is not reloaded.
+class lanesim_again_vseq extends lanesim_vseq_base;
+  `uvm_object_utils(lanesim_again_vseq)
+  function new(string name = "lanesim_again_vseq");
+    super.new(name);
+  endfunction
+  task body();
+    lanesim_image  img = own_image();
+    lanesim_expect e;
+    int            first, idx;
+    p_sequencer.cfg.p_gap = 0;
+    run(img, seed, 8, 4, compared("back to back"), first);
+    p_sequencer.cfg.gap_min = 1;
+    p_sequencer.cfg.gap_max = 200;
+    p_sequencer.cfg.p_gap   = 30;
+    e = compared("again, with gaps");
+    e.same_as = first;
+    run(img, seed, 8, 4, e, idx);
+    e = compared("another seed");
+    e.differs_from = first;
+    run(img, seed + 1, 8, 4, e, idx);
+  endtask
+endclass
+
+// J5: images and plans the firmware must refuse, then the good image, compared. The image of the
+// other tile count comes first: on 3 tiles the 2-tile image leaves tile 2 unloaded, and it sets
+// error only while its program memory holds no EDGE, as after power-on.
+class lanesim_image_vseq extends lanesim_vseq_base;
+  `uvm_object_utils(lanesim_image_vseq)
+  function new(string name = "lanesim_image_vseq");
+    super.new(name);
+  endfunction
+  task body();
+    lanesim_image good  = own_image();
+    string        other = p_sequencer.cfg.tiles == 2 ? "acc3" : "acc2";
+    int           idx;
+    run(image(other), seed, 8, 1, fail($sformatf("the %s image", other), 3, 1), idx);
+    run(good.flipped(3, 0), seed, 8, 1, fail("one bit flipped", 1, 8), idx);
+    run(good, seed, 0, 1, fail("steps = 0", 2, 2), idx);
+    run(good, seed, 8, 3, fail("run_max = 3", 2, 3), idx);
+    run(good, seed, 8, 4, compared("the good image after"), idx);
+  endtask
+endclass
+
+// J6: a reset in the stream, in a LOAD, with a RUN in flight and with READs in flight; each cut
+// run is followed by a compared run. The cut points are read from what the monitors have shown
+// (the coverage's words taken, the scoreboard's commands and results to come), never the pins.
+class lanesim_reset_vseq extends lanesim_vseq_base;
+  `uvm_object_utils(lanesim_reset_vseq)
+  function new(string name = "lanesim_reset_vseq");
+    super.new(name);
+  endfunction
+
+  // Starts a run that a reset will cut, and returns once it reaches the point `kind`:
+  // 0 in the stream (3 words taken, no command yet), 1 in a LOAD (10 commands), 2 a RUN in
+  // flight, 3 READs in flight (a READ result to come).
+  task cut_at(lanesim_image img, int unsigned plan_seed, int unsigned run_max, int kind, string what);
+    lanesim_scoreboard sb = p_sequencer.sb;
+    virtual lanesim_if v  = p_sequencer.cfg.vif;
+    longint            clocks = 0;
+    bit                there  = 1'b0;
+    int                idx;
+    begin_run(img, plan_seed, 8, run_max, cut(what), idx);
+    while (!there && clocks < p_sequencer.cfg.max_clocks) begin
+      @(posedge v.host_clk);
+      clocks++;
+      case (kind)
+        0:       there = p_sequencer.cov.takes >= 3 && sb.n_cmd == 0;
+        1:       there = sb.n_cmd >= 10;
+        2:       there = sb.pending.size() > 0 && sb.pending[0] == -1;
+        default: there = sb.pending.size() > 0 && sb.pending[0] != -1;
+      endcase
+    end
+    if (!there) `uvm_error("CUT", $sformatf("%s: the run never got there in %0d host clocks", what, clocks))
+    else `uvm_info("CUT", $sformatf("%s: reset after %0d host clocks, %0d commands, %0d results to come",
+                                    what, clocks, sb.n_cmd, sb.pending.size()), UVM_LOW)
+  endtask
+
+  task body();
+    lanesim_image img = own_image();
+    int           idx;
+    cut_at(img, seed, 4, 0, "cut in the stream");
+    run(img, seed, 8, 4, compared("after a reset in the stream"), idx);
+    cut_at(img, seed, 4, 1, "cut in a LOAD");
+    run(img, seed + 1, 8, 4, compared("after a reset in a LOAD"), idx);
+    cut_at(img, seed, 128, 2, "cut with a RUN in flight");
+    run(img, seed + 2, 8, 4, compared("after a reset with a RUN in flight"), idx);
+    cut_at(img, seed, 4, 3, "cut with READs in flight");
+    run(img, seed + 3, 8, 4, compared("after a reset with READs in flight"), idx);
+  endtask
+endclass
+
+// J7: f_host : f_cluster 1:1, 1:3 and 3:1 (host and cluster periods 10:10, 30:10 and 10:30 ns),
+// a compared run each. The periods change while the machine is in reset.
+class lanesim_ratio_vseq extends lanesim_vseq_base;
+  `uvm_object_utils(lanesim_ratio_vseq)
+  function new(string name = "lanesim_ratio_vseq");
+    super.new(name);
+  endfunction
+  task body();
+    virtual lanesim_if v = p_sequencer.cfg.vif;
+    real host[3]    = '{10.0, 30.0, 10.0};
+    real cluster[3] = '{10.0, 10.0, 30.0};
+    string what[3]  = '{"1:1", "1:3", "3:1"};
+    int idx;
+    for (int k = 0; k < 3; k++) begin
+      reset();
+      v.host_ns    = host[k];
+      v.cluster_ns = cluster[k];
+      run(own_image(), seed + k, 8, 8, compared($sformatf("f_host : f_cluster %s", what[k])), idx);
+    end
+  endtask
+endclass
+
+// J8: the image of acc_checked around the accumulator with a planted bug (accbug2), compared:
+// the machine must agree with the reference, and the design's check fires at the step the
+// reference says (code 4).
+class lanesim_design_bug_vseq extends lanesim_vseq_base;
+  `uvm_object_utils(lanesim_design_bug_vseq)
+  function new(string name = "lanesim_design_bug_vseq");
+    super.new(name);
+  endfunction
+  task body();
+    int idx;
+    run(own_image(), seed, 16, 4, compared("acc_bug, 16 steps of 1 to 4 cycles"), idx);
+  endtask
+endclass
+
+// J9: every bin of the coverage model in one simulation, 2 compared runs. A pass (1 step of 1
+// cycle); codes 1, 2 and 3; a reset of each of the 4 kinds, each cutting a run whose first RUN
+// has the N the run_n group needs; then a run of 12 steps of 1 to 128 cycles with gaps of 1 to 10
+// clocks before 30 % of the words (code 4 on accbug2).
+class lanesim_closure_vseq extends lanesim_reset_vseq;
+  `uvm_object_utils(lanesim_closure_vseq)
+  function new(string name = "lanesim_closure_vseq");
+    super.new(name);
+  endfunction
+
+  // The first seed from s whose step 1 has N in [lo, hi] with run_max rm.
+  function int unsigned seed_for(lanesim_image img, int unsigned s, int unsigned rm, int unsigned lo, int unsigned hi);
+    lanesim_plan p = lanesim_plan::type_id::create("p");
+    for (int unsigned k = s; k < s + 10000; k++) begin
+      p.make(img, k, 1, rm);
+      if (p.n[0] >= lo && p.n[0] <= hi) return k;
+    end
+    `uvm_fatal("SEED", $sformatf("no seed from %0d gives N in %0d to %0d", s, lo, hi))
+    return s;
+  endfunction
+
+  task body();
+    lanesim_image img   = own_image();
+    string        other = p_sequencer.cfg.tiles == 2 ? "acc3" : "acc2";
+    int           idx;
+    run(img, seed, 1, 1, compared("1 step of 1 cycle"), idx);
+    cut_at(img, seed, 4, 0, "cut in the stream");
+    run(img.flipped(3, 0), seed, 8, 1, fail("one bit flipped", 1, 8), idx);
+    cut_at(img, seed, 4, 1, "cut in a LOAD");
+    run(img, seed, 0, 1, fail("steps = 0", 2, 2), idx);
+    cut_at(img, seed_for(img, seed, 128, 100, 128), 128, 2, "cut with a RUN of 100 or more in flight");
+    run(image(other), seed, 8, 1, fail($sformatf("the %s image", other), 3, 1), idx);
+    cut_at(img, seed_for(img, seed, 128, 10, 99), 128, 3, "cut with READs in flight after a RUN of 10 to 99");
+    p_sequencer.cfg.gap_min = 1;
+    p_sequencer.cfg.gap_max = 10;
+    p_sequencer.cfg.p_gap   = 30;
+    run(img, seed_for(img, seed, 128, 2, 9), 12, 128, compared("12 steps of 1 to 128 cycles, gaps"), idx);
+  endtask
+endclass
+
+// J10: a program of one illegal instruction in place of the firmware (+FW=build/fw/ls_fault.hex):
+// fault rises, done does not.
+class lanesim_fault_vseq extends lanesim_vseq_base;
+  `uvm_object_utils(lanesim_fault_vseq)
+  function new(string name = "lanesim_fault_vseq");
+    super.new(name);
+  endfunction
+  task body();
+    lanesim_expect e = pass("a trap");
+    int            idx;
+    e.fault = 1'b1;
+    run(own_image(), seed, 8, 1, e, idx);
+  endtask
+endclass

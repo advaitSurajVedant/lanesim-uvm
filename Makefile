@@ -245,7 +245,7 @@ LS_DSRC_accbug2  := $(ACCBUG_DIR)/acc.v $(ACC_DIR)/acc_checked.v
 LS_TILES   := $(LS_TILES_$(LS_DESIGN))
 LS_DIR     := build/ls_$(LS_DESIGN)
 LS_BIN     := $(LS_DIR)/uvm/Vtb_lanesim_top
-LS_SVA     := src/components/cpu/uvm/sva/cpu_sva.sv src/components/hostlink/uvm/sva/hostlink_regs_sva.sv \
+LS_SVA     := src/uvm/sva/lanesim_sva.sv src/components/cpu/uvm/sva/cpu_sva.sv src/components/hostlink/uvm/sva/hostlink_regs_sva.sv \
   src/components/hostlink/uvm/sva/hostlink_sva.sv src/uvm/sva/system_sva.sv $(SC_SVA)
 LS_SRCS    := $(CPU_VLT) $(LS_RTL) $(LS_SVA) src/components/cpu/uvm/cpu_if.sv src/components/hostlink/uvm/hostlink_if.sv \
   src/uvm/lanesim/lanesim_if.sv src/uvm/lanesim/lanesim_probe_if.sv src/uvm/lanesim/lanesim_ref_if.sv \
@@ -254,9 +254,13 @@ LS_SRCS    := $(CPU_VLT) $(LS_RTL) $(LS_SVA) src/components/cpu/uvm/cpu_if.sv sr
   src/uvm/lanesim/lanesim_tests_pkg.sv src/uvm/lanesim/tb_lanesim_top.sv
 LS_DEPS    := $(LS_SRCS) $(shell find src/uvm/lanesim src/components/cpu/uvm/cpu src/components/hostlink/uvm/hostlink -name "*.sv")
 LS_IMAGES  := build/acc2/image.hex build/acc3/image.hex build/accbug2/image.hex
-LS_TESTS_acc2    := ls_smoke_test
-LS_TESTS_acc3    := ls_smoke_test
-LS_TESTS_accbug2 :=
+LS_TESTS_acc2    := ls_smoke_test ls_run_test ls_long_test ls_again_test ls_image_test ls_reset_test \
+  ls_ratio_test ls_closure_test ls_fault_test
+LS_TESTS_acc3    := ls_smoke_test ls_run_test ls_long_test ls_image_test
+LS_TESTS_accbug2 := ls_design_bug_test ls_closure_test
+# ls_fault_test runs a program of one illegal instruction in place of the firmware.
+LS_FAULT_HEX := build/fw/ls_fault.hex
+LS_ARGS      := --test-args ls_fault_test=+FW=$(LS_FAULT_HEX)
 LS_TESTS   = $(LS_TESTS_$(LS_DESIGN))
 LS_TEST    ?= ls_smoke_test
 
@@ -279,6 +283,12 @@ ls-images: $(LS_IMAGES) ## the images the machine's tests stream: acc2, acc3 and
 build/acc2/image.hex build/acc3/image.hex: build/acc%/image.hex: $(ACC_SRCS) $(COMPILER)
 	@$(MAKE) --no-print-directory split SPLIT=$*
 
+$(LS_FAULT_HEX): src/uvm/lanesim/ls_fault.S $(CPU_SW)/cpu_start.S $(CPU_SW)/cpu_link.ld
+	@mkdir -p build/fw
+	$(RV_PREFIX)gcc $(FW_FLAGS) -o build/fw/ls_fault.elf $(CPU_SW)/cpu_start.S src/uvm/lanesim/ls_fault.S
+	$(RV_PREFIX)objcopy -O binary --pad-to=0x4000 --gap-fill=0 build/fw/ls_fault.elf build/fw/ls_fault.bin
+	od -An -tx4 -v -w4 build/fw/ls_fault.bin > $@
+
 build/accbug2/image.hex: $(ACCBUG_DIR)/acc.v $(ACC_DIR)/acc_checked.v $(COMPILER)
 	$(PYTHON) src/components/compiler/lsc.py --top acc_checked --out build/accbug2 --tiles 2 \
 	  --tile-instr $(SPLIT_INSTR_2) $(ACCBUG_DIR)/acc.v $(ACC_DIR)/acc_checked.v
@@ -288,18 +298,17 @@ ls-build: $(LS_BIN) ## build the machine's testbench for LS_DESIGN (acc2, acc3 o
 $(LS_BIN): $(LS_DEPS) $(LS_RTL) build/$(LS_DESIGN)/image.hex
 	$(call ls_build,$(LS_DIR)/uvm,)
 
-ls-sim: $(LS_BIN) $(FW_HEX) $(LS_IMAGES) ## run one test of the machine: make ls-sim LS_DESIGN=acc3 LS_TEST=ls_run_test SEED=3
-	@$(PYTHON) tools/regress.py --bin $(LS_BIN) --logs $(LS_DIR)/logs --seed $(SEED) $(LS_TEST)
+ls-sim: $(LS_BIN) $(FW_HEX) $(LS_FAULT_HEX) $(LS_IMAGES) ## run one test of the machine: make ls-sim LS_DESIGN=acc3 LS_TEST=ls_run_test SEED=3
+	@$(PYTHON) tools/regress.py --bin $(LS_BIN) --logs $(LS_DIR)/logs --seed $(SEED) $(LS_ARGS) $(LS_TEST)
 
 ls-regress: ## the machine: its tests on acc2, acc3 and accbug2, one build each
 	@for d in $(LS_DESIGNS); do \
 	  $(MAKE) --no-print-directory ls-one LS_DESIGN=$$d || exit 1; \
 	done
 
-ls-one: $(if $(LS_TESTS),$(LS_BIN)) $(FW_HEX) $(LS_IMAGES)
-	@if [ -n "$(LS_TESTS)" ]; then \
-	  echo "the machine, $(LS_DESIGN) on lanesim with $(LS_TILES) tiles:"; \
-	  $(PYTHON) tools/regress.py --bin $(LS_BIN) --logs $(LS_DIR)/logs --seed $(SEED) $(LS_TESTS); fi
+ls-one: $(LS_BIN) $(FW_HEX) $(LS_FAULT_HEX) $(LS_IMAGES)
+	@echo "the machine, $(LS_DESIGN) on lanesim with $(LS_TILES) tiles:"
+	@$(PYTHON) tools/regress.py --bin $(LS_BIN) --logs $(LS_DIR)/logs --seed $(SEED) $(LS_ARGS) $(LS_TESTS)
 
 # Bits 5 to 8 (lanesim's own wiring): one build each, on acc2; each listed test must see a wrong
 # end. Bit 7 (in_valid tied high) shows only when the cpu reads during a gap of the stream, so only

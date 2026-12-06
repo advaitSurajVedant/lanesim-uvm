@@ -1,7 +1,7 @@
 // The environment: the cpu's stream agent (active) on img_*, the hostlink's command and result
 // agents (passive) on the wires between hostlink_regs and the hostlink, the pin monitor, the
-// cycle monitor (backdoor), the reference agent on the reference copies, the scoreboard and the
-// virtual sequencer.
+// cycle monitor (backdoor), the reference agent on the reference copies, the scoreboard, the
+// coverage and the virtual sequencer.
 class lanesim_env extends uvm_env;
   `uvm_component_utils(lanesim_env)
   lanesim_cfg           cfg;
@@ -13,6 +13,7 @@ class lanesim_env extends uvm_env;
   lanesim_cycle_monitor cyc;
   lanesim_ref_agent     refa;
   lanesim_scoreboard    sb;
+  lanesim_coverage      cov;
   lanesim_vsqr          vsqr;
 
   function new(string name, uvm_component parent);
@@ -31,6 +32,7 @@ class lanesim_env extends uvm_env;
     cyc    = lanesim_cycle_monitor::type_id::create("cyc", this);
     refa   = lanesim_ref_agent::type_id::create("refa", this);
     sb     = lanesim_scoreboard::type_id::create("sb", this);
+    cov    = lanesim_coverage::type_id::create("cov", this);
     vsqr   = lanesim_vsqr::type_id::create("vsqr", this);
   endfunction
 
@@ -40,10 +42,16 @@ class lanesim_env extends uvm_env;
     rsp.mon.ap.connect(sb.rsp_imp);
     cyc.ap.connect(sb.cyc_imp);
     refa.mon.ap.connect(sb.ref_imp);
+    cmd.mon.ap.connect(cov.cmd_imp);
+    rsp.mon.ap.connect(cov.rsp_imp);
+    stream.ap.connect(cov.stream_imp);
+    pins.ap.connect(cov.end_imp);
+    cyc.ap.connect(cov.cyc_imp);
     vsqr.cfg        = cfg;
     vsqr.ccfg       = ccfg;
     vsqr.stream_sqr = stream.sqr;
     vsqr.ref_sqr    = refa.sqr;
     vsqr.sb         = sb;
+    vsqr.cov        = cov;
   endfunction
 endclass

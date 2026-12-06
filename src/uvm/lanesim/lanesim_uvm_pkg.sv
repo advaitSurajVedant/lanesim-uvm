@@ -9,7 +9,7 @@
 //              |  |                    v                   v                 v
 //              |  |             cmd + rsp monitors    cycle monitor     pin monitor
 //              |  |                    |                   |                 |
-//              |  +-> plan model ----> scoreboard K0 to K5 <-----------------+
+//              |  +-> plan model ----> scoreboard K0 to K5 <-----------------+   coverage: every monitor
 //              |                           ^
 //              +--> reference agent -------+   (ref_lanes x REF_COPIES, Verilator)
 //
@@ -51,6 +51,7 @@ package lanesim_uvm_pkg;
   `include "uvm/lanesim/ref/lanesim_ref_agent.sv"
   `include "uvm/lanesim/ref/lanesim_ref_seq.sv"
   `include "uvm/lanesim/env/lanesim_scoreboard.sv"
+  `include "uvm/lanesim/env/lanesim_coverage.sv"
   `include "uvm/lanesim/env/lanesim_vsqr.sv"
   `include "uvm/lanesim/env/lanesim_env.sv"
   `include "uvm/lanesim/seq/lanesim_vseq_base.sv"
