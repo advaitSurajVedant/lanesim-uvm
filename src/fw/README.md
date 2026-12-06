@@ -144,7 +144,12 @@ RV32I, `-march=rv32i -mabi=ilp32 -ffreestanding -nostdlib`, no libgcc: the code 
   compare the image's tile count with the machine's: it has no way to read `TILES`. On fewer
   tiles than the image has, the `LOAD`s to the missing tiles set the cluster's `error`; on more, a
   tile not loaded since power-on runs to the end of its program memory and sets `error`. Either
-  way the first `RUN` comes back with `error` = 1: code 3, step 1. A tile whose program memory
-  still holds an `EDGE` from an earlier image runs that program instead, and the run is wrong
-  without a code.
+  way the first `RUN` comes back with `error` = 1: code 3, step 1. A reset does not clear a
+  program memory, so a tile that still holds a program from an earlier image runs it again, with
+  its first flip-flop row back at 0, and sets no `error`. The new image's exchange table does not
+  name that tile, so the image's own tiles are not disturbed. Measured once on 2026-12-06, with a
+  sequence that is not one of the tests: the `acc2` image streamed after the `acc3` image on 3
+  tiles ended with `pass` and the `value` it gives on 2 tiles, and `tile_sva` reported the old
+  program's writes (64 errors). So whether an image for fewer tiles runs depends on what the
+  machine ran before: do not rely on it.
 - **No timeout.** A stream that stops, or a hostlink that never answers, stops the firmware.

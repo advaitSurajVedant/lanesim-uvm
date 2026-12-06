@@ -497,7 +497,7 @@ only, before stage 2. 2026-12-06, seed 1, one build each:
 Bit 7 shows only when the cpu reads `IN_DATA` while no word is offered. Between two reads the
 firmware sends the word on (3 bus stores for a `LOAD`), so a back-to-back stream, or gaps of up
 to 5 clocks (the first version of these tests), always has the next word ready: 0 of 5 tests
-caught it. The gaps of up to 200 clocks in L2 and L3 catch it.
+caught it. The gaps of up to 200 clocks in `ls_run_test` and `ls_again_test` catch it.
 
 ## Run it
 
