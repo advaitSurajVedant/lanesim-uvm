@@ -1,0 +1,19 @@
+# Code coverage exclusions of the cluster (make coverage, tools/coverage.py --exclude --strict).
+# One point per line or glob: <file> <line or signal[bit] glob> <reason>. Only three reasons are
+# allowed: constant by construction, forbidden by the specification, counter bits a simulation
+# cannot reach. uvm/README.md (Code coverage) has the counts.
+
+# ---- forbidden by the specification ----
+# LOAD_FF_BASE loads the tile's cfg_ff_base unchanged; src/components/tile/README.md (ports) says
+# cfg_ff_base is even.
+rtl/cluster*.sv  *ff_base[*][0]*  forbidden by the specification: cfg_ff_base is even (tile README, ports), so bit 0 of every tile's first flip-flop row never rises
+
+# ---- counter bits a simulation cannot reach ----
+# cycles counts finished runs. rows_count_test runs 65,540 of them (28 s), so bits 0 to 15 rise
+# and fall.
+rtl/cluster*.sv  cycles[16]:1->0  counter bits a simulation cannot reach: bit 16 rises at 2^16 runs (hit) and first falls after 2^17
+rtl/cluster*.sv  cycles[17]*      counter bits a simulation cannot reach: bit 17 first rises after 2^17 runs
+rtl/cluster*.sv  cycles[18]*      counter bits a simulation cannot reach: bit 18 first rises after 2^18 runs
+rtl/cluster*.sv  cycles[19]*      counter bits a simulation cannot reach: bit 19 first rises after 2^19 runs
+rtl/cluster*.sv  cycles[2?]*      counter bits a simulation cannot reach: bits 20 to 29, bit N first rises after 2^N runs
+rtl/cluster*.sv  cycles[3?]*      counter bits a simulation cannot reach: bits 30 and 31, bit N first rises after 2^N runs

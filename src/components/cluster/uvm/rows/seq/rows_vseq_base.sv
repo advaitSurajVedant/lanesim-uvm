@@ -23,10 +23,17 @@ class rows_vseq_base extends uvm_sequence;
   task do_reset();  send(make(C_RESET));  endtask
 
   // Every program, every first flip-flop row, the table and its length, through the load port.
+  // With fill_prog, each tile first gets a program word of all ones and then one of all zeros at
+  // address 0, which its program then overwrites: every bit of the load word rises and falls.
+  bit fill_prog = 0;
   task load(rows_set s);
     cluster_item it = make(C_LOAD);
     p_sequencer.sb.set_name = s.name;
     foreach (s.progs[k]) begin
+      if (fill_prog) begin
+        it.add_load(LOAD_PROG, k, 0, '1);
+        it.add_load(LOAD_PROG, k, 0, '0);
+      end
       foreach (s.progs[k].words[i]) it.add_load(LOAD_PROG, k, i, LW'(s.progs[k].words[i]));
       it.add_load(LOAD_FF_BASE, k, 0, LW'(s.progs[k].ff_base));
     end
