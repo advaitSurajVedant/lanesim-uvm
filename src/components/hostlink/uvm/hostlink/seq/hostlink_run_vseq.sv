@@ -12,7 +12,7 @@ class hostlink_run_vseq extends hostlink_vseq_base;
   `uvm_object_utils(hostlink_run_vseq)
   bit          cycles_walk = 1'b0;
   // count at the cluster's reset, then the RUNs after it. 0 -> ffff_fff0 raises bits 4 to 31; the
-  // RUN of 20 takes bits 0 to 3 up and down and wraps to 4, so bits 4 to 31 fall. The alternating
+  // RUN of 20 takes bits 0 to 3 up and down and wraps past 0, so bits 4 to 31 fall. The alternating
   // values set each bit apart from its neighbours (a swapped or tied pair of bits shows)
   logic [31:0] walk_start [5] = '{32'h0000_0000, 32'hffff_fff0, 32'h5555_5554, 32'haaaa_aaa8,
                                   32'h0000_0000};
