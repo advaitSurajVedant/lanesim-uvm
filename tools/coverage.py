@@ -35,10 +35,12 @@ dropped. Files matching --vendored (a glob on the path as printed) get their own
 
 A line or range matches the points whose line is in it (a toggle point's line is the signal's
 declaration). A signal glob matches toggle points by signal[bit], with or without the direction;
-brackets are literal, `*` and `?` are wildcards. `#` starts a comment. Excluded points are
-counted apart from hit ones, and an exclusion that matches nothing is reported. --strict: exit 1
-if any point of our RTL is neither hit nor excluded. Otherwise the exit code is 0 unless an input
-is missing or verilator_coverage fails.
+brackets are literal, `*` and `?` are wildcards. `#` starts a comment. A point takes the first
+entry that matches it. Excluded points are counted apart from hit ones, and summary.txt ends with
+one line per entry: the entry, its reason, the points it excludes and the points it matches that
+were hit. --strict: exit 1 if any point of our RTL is neither hit nor excluded, if an entry
+excludes no point (stale), or if an entry matches a point that was hit (the reason is wrong or the
+glob too wide). Otherwise the exit code is 0 unless an input is missing or verilator_coverage fails.
 """
 import argparse
 import fnmatch
@@ -93,11 +95,13 @@ def read_exclusions(path):
             parts = ln.split(None, 2)
             if len(parts) < 3:
                 sys.exit(f'{path}:{n}: needs a file, a line or signal, and a reason')
-            entries.append(dict(file=parts[0], what=parts[1], reason=parts[2], where=f'{path}:{n}', used=0))
+            entries.append(dict(file=parts[0], what=parts[1], reason=parts[2], where=f'{path}:{n}', used=0, hit=0))
     return entries
 
 
 def excluded_by(entries, fname, p):
+    """The first entry that matches point p, or None. Counts the point in it: used if p was never
+    hit, hit if it was."""
     for e in entries:
         if not (fnmatch.fnmatch(fname, e['file']) or
                 ('/' not in e['file'] and fnmatch.fnmatch(os.path.basename(fname), e['file']))):
@@ -111,7 +115,7 @@ def excluded_by(entries, fname, p):
             hit = p['kind'] == 'toggle' and (fnmatch.fnmatchcase(p['name'], pat) or
                                              fnmatch.fnmatchcase(p['name'].split(':')[0], pat))
         if hit:
-            e['used'] += 1
+            e['used' if p['count'] == 0 else 'hit'] += 1
             return e
     return None
 
@@ -180,9 +184,10 @@ def main():
         fname = show(real)
         s = stats[real][kind]
         s[2] += 1
+        e = excluded_by(excl, fname, p)
         if p['count'] > 0:
             s[0] += 1
-        elif excluded_by(excl, fname, p):
+        elif e:
             s[1] += 1
         elif not vendored(fname):
             holes[real].append(p)
@@ -218,9 +223,17 @@ def main():
     n_holes = sum(len(v) for v in holes.values())
     lines.append(f'{len(args.data)} data files; {n_holes} points of our RTL never hit'
                  + (' and not excluded' if has_excl else '') + f', listed in {show(args.out)}/holes.txt')
+    bad = 0
+    if excl:
+        lines.append('exclusions: entry, reason, points excluded, points matched that were hit')
     for e in excl:
+        note = ''
         if not e['used']:
-            lines.append(f'exclusion matches nothing: {e["where"]}: {e["file"]} {e["what"]}')
+            note = '  STALE: excludes nothing'
+        if e['hit']:
+            note += '  WRONG: matches a hit point'
+        bad += bool(note)
+        lines.append(f'  {e["file"]} {e["what"]}: {e["reason"]}: {e["used"]} excluded, {e["hit"]} hit{note}')
     table = '\n'.join(lines)
     print(table)
     with open(os.path.join(args.out, 'summary.txt'), 'w') as f:
@@ -241,8 +254,8 @@ def main():
     if r.returncode:
         sys.exit(f'{args.vcov} --annotate failed:\n{r.stdout}{r.stderr}')
 
-    if args.strict and n_holes:
-        print(f'--strict: {n_holes} points neither hit nor excluded')
+    if args.strict and (n_holes or bad):
+        print(f'--strict: {n_holes} points neither hit nor excluded, {bad} exclusions stale or wrong')
         return 1
     return 0
 
