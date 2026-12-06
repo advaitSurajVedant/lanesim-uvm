@@ -13,6 +13,7 @@
 //   cpu_stream_reset_test cpu_stream            reset in a wait, between words        C10
 //   cpu_stream_ext_test  cpu_stream             the stream with bus traffic, waits    C11
 //   cpu_closure_test     all                    all of the above                      C8 (100%)
+//   cpu_init_test        cpu_smoke (RAM_INIT)   the program in the RAM from time 0    C12
 //   cpu_perf_test        cpu_perf               clocks per instruction class          measurements
 //
 //   Every test checks the bus rules and the pins through the assertions in sva/cpu_sva.sv.
@@ -24,6 +25,7 @@ package cpu_tests_pkg;
   `include "uvm/cpu/tests/cpu_base_test.sv"
   `include "uvm/cpu/seq/cpu_smoke_vseq.sv"
   `include "uvm/cpu/tests/cpu_smoke_test.sv"
+  `include "uvm/cpu/tests/cpu_init_test.sv"
   `include "uvm/cpu/seq/cpu_selfcheck_vseq.sv"
   `include "uvm/cpu/tests/cpu_selfcheck_test.sv"
   `include "uvm/cpu/seq/cpu_ram_vseq.sv"
