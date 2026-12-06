@@ -3,14 +3,16 @@
 # src/fw/ and the tests of the components together in src/uvm/. Each component's own build is in its
 # folder. Run `make help` for the targets.
 #
-# Three sets of UVM tests, each with its own target, all in `make regress`:
+# Four sets of UVM tests, each with its own target, all in `make regress`:
 #   rows-regress    tiles + cluster, row level: the cluster's row-level environment
 #                   (src/components/cluster/uvm/rows/) on system_cluster with TILES real tiles (default 3)
 #   design-regress  tiles + cluster, design level (src/uvm/system_cluster/design/): the tile's
 #                   accumulator split over SPLIT tiles (2 and 3), driven on the cluster's ports
 #   sys-regress     through the hostlink (src/uvm/system/): the same split design, run by a
 #                   controller through the hostlink on system
-# One build per set and split, under build/rows<TILES>/ and build/acc<SPLIT>/.
+#   ls-regress      the machine, pin level (src/uvm/lanesim/): lanesim with the firmware, fed
+#                   images of the accumulator; judged by the firmware's report on the pins
+# One build per set and split, under build/rows<TILES>/, build/acc<SPLIT>/ and build/lanesim<LS_TILES>/.
 
 SEED      ?= 1
 TILES     ?= 3
@@ -221,10 +223,77 @@ regress-one: $(UVM_BIN)
 	@$(PYTHON) tools/regress.py --bin $(UVM_BIN) --prog $(DBUILD) --logs $(DBUILD)/logs \
 	  --seed $(SEED) $(TESTS)
 
-regress: ## all three sets in order: rows-regress, design-regress, sys-regress
+regress: ## all four sets in order: rows-regress, design-regress, sys-regress, ls-regress
 	@$(MAKE) --no-print-directory rows-regress
 	@$(MAKE) --no-print-directory design-regress
 	@$(MAKE) --no-print-directory sys-regress
+	@$(MAKE) --no-print-directory ls-regress
+
+# ---- The machine, pin level: src/uvm/lanesim/ on lanesim with the firmware ----------------------
+# Images, not designs: acc_checked over 2 and 3 tiles (the splits above, which write image.hex) and
+# acc_checked around acc_bug over 2 tiles. One build per LS_TILES, under build/lanesim<LS_TILES>/.
+LS_TILES   ?= 2
+LS_DIR     := build/lanesim$(LS_TILES)
+LS_BIN     := $(LS_DIR)/uvm/Vtb_lanesim_top
+ACCBUG_DIR := src/components/tile/uvm/designs/acc_bug
+LS_SVA     := src/components/cpu/uvm/sva/cpu_sva.sv src/components/hostlink/uvm/sva/hostlink_regs_sva.sv \
+  src/components/hostlink/uvm/sva/hostlink_sva.sv src/uvm/sva/system_sva.sv $(SC_SVA)
+LS_SRCS    := $(CPU_VLT) $(LS_RTL) $(LS_SVA) src/components/cpu/uvm/cpu_if.sv src/components/hostlink/uvm/hostlink_if.sv \
+  src/uvm/lanesim/lanesim_if.sv src/components/cpu/uvm/cpu/cpu_uvm_pkg.sv \
+  src/components/hostlink/uvm/hostlink/hostlink_uvm_pkg.sv src/uvm/lanesim/lanesim_uvm_pkg.sv \
+  src/uvm/lanesim/lanesim_tests_pkg.sv src/uvm/lanesim/tb_lanesim_top.sv
+LS_DEPS    := $(LS_SRCS) $(shell find src/uvm/lanesim src/components/cpu/uvm/cpu src/components/hostlink/uvm/hostlink -name "*.sv")
+LS_IMAGES  := build/acc2/image.hex build/acc3/image.hex build/accbug2/image.hex
+LS_TESTS   := ls_smoke_test ls_run_test ls_again_test ls_image_test ls_design_bug_test
+LS_TEST    ?= ls_smoke_test
+
+define ls_build   # $(1) = output directory, $(2) = extra defines
+	$(need_uvm)
+	@mkdir -p $(1)
+	@echo "verilator: building the pin-level UVM testbench on lanesim ($(LS_TILES) tiles), log in $(1)/build.log"
+	@$(VERILATOR) $(UVM_FLAGS) +incdir+src/components/cpu +define+LANESIM_TILES=$(LS_TILES) $(2) \
+	  --top-module tb_lanesim_top -Mdir $(1) $(UVM_HOME)/uvm_pkg.sv $(LS_SRCS) > $(1)/build.log 2>&1 \
+	  || (grep -m 20 -A3 '%Error' $(1)/build.log; false)
+endef
+
+.PHONY: ls-images ls-build ls-sim ls-regress ls-mutants mutant-ls
+ls-images: $(LS_IMAGES) ## the images the pin-level tests stream: acc2, acc3 and accbug2 (acc_bug over 2 tiles)
+
+build/acc2/image.hex build/acc3/image.hex: build/acc%/image.hex: $(ACC_SRCS) $(COMPILER)
+	@$(MAKE) --no-print-directory split SPLIT=$*
+
+build/accbug2/image.hex: $(ACCBUG_DIR)/acc.v $(ACC_DIR)/acc_checked.v $(COMPILER)
+	$(PYTHON) src/components/compiler/lsc.py --top acc_checked --out build/accbug2 --tiles 2 \
+	  --tile-instr $(SPLIT_INSTR_2) $(ACCBUG_DIR)/acc.v $(ACC_DIR)/acc_checked.v
+
+ls-build: $(LS_BIN) ## build the pin-level testbench on lanesim (LS_TILES tiles, default 2)
+
+$(LS_BIN): $(LS_DEPS) $(LS_RTL)
+	$(call ls_build,$(LS_DIR)/uvm,)
+
+ls-sim: $(LS_BIN) $(FW_HEX) $(LS_IMAGES) ## run one pin-level test: make ls-sim LS_TEST=ls_again_test SEED=3
+	@$(PYTHON) tools/regress.py --bin $(LS_BIN) --logs $(LS_DIR)/logs --seed $(SEED) $(LS_TEST)
+
+ls-regress: $(LS_BIN) $(FW_HEX) $(LS_IMAGES) ## the machine: the 5 pin-level tests on lanesim with 2 tiles
+	@echo "the machine, pin level, lanesim with $(LS_TILES) tiles:"
+	@$(PYTHON) tools/regress.py --bin $(LS_BIN) --logs $(LS_DIR)/logs --seed $(SEED) $(LS_TESTS)
+
+# Bits 5 to 8 (lanesim's own wiring): one build each, on 2 tiles, every pin-level test must see a
+# wrong end. Each build is deleted after its run; the logs stay.
+LS_MUTANTS ?= 000100000 001000000 010000000 100000000
+LS_MUT_DIR := $(LS_DIR)_mut_$(MUT_MASK)
+
+ls-mutants: ## lanesim's 4 planted wiring bugs (BUGS bits 5 to 8), each against the 5 pin-level tests
+	@for m in $(LS_MUTANTS); do \
+	  $(MAKE) --no-print-directory mutant-ls MUT_MASK=$$m || exit 1; \
+	done
+
+mutant-ls: $(FW_HEX) $(LS_IMAGES)
+	@echo "planted bug mask $(MUT_MASK), lanesim:"
+	$(call ls_build,$(LS_MUT_DIR)/uvm,"+define+LANESIM_BUGS=9'b$(MUT_MASK)")
+	@$(PYTHON) tools/regress.py --expect-mismatch --bin $(LS_MUT_DIR)/uvm/Vtb_lanesim_top \
+	  --logs $(LS_MUT_DIR)/logs --seed $(SEED) $(LS_TESTS)
+	@rm -r $(LS_MUT_DIR)/uvm
 
 # ---- Measurements -----------------------------------------------------------------------------
 # Per split: acc_random_test driven directly on system_cluster (the driver's clock count), then
@@ -263,7 +332,7 @@ MUT_ROWS    ?= rows_random_test rows_stall_test
 MUT_DESIGN  ?= acc_random_test
 
 .PHONY: mutants mutant-sys mutant-sc
-mutants: ## each of the 5 planted wiring bugs in turn, then a changed exchange entry; all must be caught
+mutants: ## each of the 9 planted wiring bugs in turn, then a changed exchange entry; all must be caught
 	@for m in $(SYS_MUTANTS); do \
 	  $(MAKE) --no-print-directory mutant-sys MUT_MASK=$$m SPLIT=2 || exit 1; \
 	done
@@ -274,6 +343,7 @@ mutants: ## each of the 5 planted wiring bugs in turn, then a changed exchange e
 	  echo "changed exchange entry, acc split over $$s tiles:"; \
 	  $(MAKE) --no-print-directory fault-demo SPLIT=$$s || exit 1; \
 	done
+	@$(MAKE) --no-print-directory ls-mutants
 
 MUT_DIR := $(DBUILD)/mut_$(MUT_MASK)
 

@@ -11,12 +11,14 @@ The table is read from the log, so a testbench that wants a column filled prints
     cycles      simulated cycles  <n>
     lanes ok    lanes passed  <n> / <m>
     mismatch    mismatches  <n>             <- the DUT disagrees with the reference
+    (none)      judged  <n>                 <- ends judged at the pins (src/uvm/lanesim/)
     checks      check failures  <n>         <- the design's own checks fired
     SVA         the UVM report summary: errors with an id that ends in _SVA
     cov         coverage  <x>%
     clk/cycle   tile clocks per simulated cycle: <a> running the program, <b> with host I/O
 
-A test passes when UVM reports no errors and the scoreboard checked at least one cycle. Two flags
+A test passes when UVM reports no errors and the scoreboard checked at least one cycle, or, for a
+testbench that judges ends at the pins (`judged`), at least one end. Two flags
 flip the meaning, for runs that are supposed to find a problem:
   --expect-bug       the DUT still matches the reference (no mismatch) but the design's checks
                      fire: the design is wrong and the tests caught it
@@ -44,6 +46,7 @@ def parse(log):
         'uvm_fatals': num(r'UVM_FATAL :\s*(\d+)', -1),
         'cycles': num(r'simulated cycles\s+(\d+)'),
         'mismatches': num(r'mismatches\s+(\d+)'),
+        'judged': num(r'judged\s+(\d+)'),
         'check_fails': num(r'check failures\s+(\d+)'),
         'sva': sum(n for k, n in ids.items() if k.endswith('_SVA')),
         'cov': (lambda m: float(m.group(1)) if m else None)(re.search(r'coverage\s+([\d.]+)%', log)),
@@ -80,7 +83,7 @@ def main():
         dt = time.time() - t0
         with open(log_path) as f:
             r = parse(f.read())
-        ran = r['uvm_errors'] >= 0 and r['uvm_fatals'] == 0 and r['cycles'] > 0
+        ran = r['uvm_errors'] >= 0 and r['uvm_fatals'] == 0 and (r['cycles'] > 0 or r['judged'] > 0)
         if args.expect_bug:
             ok = ran and r['mismatches'] == 0 and (r['check_fails'] > 0 or r['sva'] > 0)
             verdict = 'BUG CAUGHT' if ok else 'NOT CAUGHT'

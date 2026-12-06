@@ -1,0 +1,43 @@
+// The environment: the cpu's stream agent (active) on img_*, the hostlink's command and result
+// agents (passive) on the wires between hostlink_regs and the hostlink, the pin monitor, the pin
+// scoreboard, the counters and the virtual sequencer.
+class lanesim_env extends uvm_env;
+  `uvm_component_utils(lanesim_env)
+  lanesim_cfg         cfg;
+  cpu_cfg             ccfg;
+  cpu_stream_agent    stream;
+  hostlink_cmd_agent  cmd;
+  hostlink_rsp_agent  rsp;
+  lanesim_pin_monitor pins;
+  lanesim_scoreboard  sb;
+  lanesim_counters    cnt;
+  lanesim_vsqr        vsqr;
+
+  function new(string name, uvm_component parent);
+    super.new(name, parent);
+  endfunction
+
+  function void build_phase(uvm_phase phase);
+    if (!uvm_config_db #(lanesim_cfg)::get(this, "", "cfg", cfg)) `uvm_fatal("NOCFG", "lanesim_cfg not set")
+    if (!uvm_config_db #(cpu_cfg)::get(this, "", "cfg", ccfg))    `uvm_fatal("NOCFG", "cpu_cfg not set")
+    stream = cpu_stream_agent::type_id::create("stream", this);
+    cmd    = hostlink_cmd_agent::type_id::create("cmd", this);
+    rsp    = hostlink_rsp_agent::type_id::create("rsp", this);
+    cmd.is_active = UVM_PASSIVE;
+    rsp.is_active = UVM_PASSIVE;
+    pins   = lanesim_pin_monitor::type_id::create("pins", this);
+    sb     = lanesim_scoreboard::type_id::create("sb", this);
+    cnt    = lanesim_counters::type_id::create("cnt", this);
+    vsqr   = lanesim_vsqr::type_id::create("vsqr", this);
+  endfunction
+
+  function void connect_phase(uvm_phase phase);
+    pins.ap.connect(sb.end_imp);
+    cmd.mon.ap.connect(cnt.cmd_imp);
+    rsp.mon.ap.connect(cnt.rsp_imp);
+    vsqr.cfg        = cfg;
+    vsqr.ccfg       = ccfg;
+    vsqr.stream_sqr = stream.sqr;
+    vsqr.sb         = sb;
+  endfunction
+endclass
