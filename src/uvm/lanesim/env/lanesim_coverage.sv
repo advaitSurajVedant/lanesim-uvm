@@ -1,46 +1,13 @@
-// Coverage (src/uvm/README.md, Machine, Coverage model): subscribers on the monitors. It judges
-// nothing. Each group is a list of named bins, hit or not; a group's coverage is the share of its
-// bins hit, and the coverage is the mean of the 7 groups. Bins that only a design with a planted
-// bug can hit (code 4, any check output read as 1) are required only on such a design (accbug2).
-// Prints `coverage  x%` for tools/regress.py and the bins not hit.
+// Coverage (src/uvm/README.md, Machine, Coverage model): subscribers on the monitors, sampling
+// covergroups. It judges nothing and steers nothing. The coverage is the mean of the groups built
+// for the design: 6 always; cg_mailbox if the design has mailboxes; cg_bug (code 4, a check output
+// read as 1) only for a design with a planted bug (accbug2). Prints each group, the groups below
+// 100 % (Verilator gives no per-bin query) and `coverage  x%` for tools/regress.py.
 `uvm_analysis_imp_decl(_cv_cmd)
 `uvm_analysis_imp_decl(_cv_rsp)
 `uvm_analysis_imp_decl(_cv_stream)
 `uvm_analysis_imp_decl(_cv_end)
 `uvm_analysis_imp_decl(_cv_cyc)
-
-class lanesim_cov_group;
-  string name;
-  string bin_name[$];
-  bit    hit[$];
-  bit    need[$];
-
-  function new(string n);
-    name = n;
-  endfunction
-
-  function void add(string b, bit required = 1'b1);
-    bin_name.push_back(b);
-    hit.push_back(1'b0);
-    need.push_back(required);
-  endfunction
-
-  function void sample(int k);
-    if (k >= 0 && k < hit.size()) hit[k] = 1'b1;
-  endfunction
-
-  function real coverage();
-    int n = 0, h = 0;
-    foreach (hit[k]) if (need[k]) begin n++; h += hit[k]; end
-    return n == 0 ? 100.0 : 100.0 * h / n;
-  endfunction
-
-  function string missing();
-    string s = "";
-    foreach (hit[k]) if (need[k] && !hit[k]) s = {s, " ", name, ".", bin_name[k]};
-    return s;
-  endfunction
-endclass
 
 class lanesim_coverage extends uvm_component;
   `uvm_component_utils(lanesim_coverage)
@@ -51,9 +18,59 @@ class lanesim_coverage extends uvm_component;
   uvm_analysis_imp_cv_cyc    #(lanesim_cycle_obs, lanesim_coverage) cyc_imp;
   lanesim_cfg cfg;
   bit         design_bug;                // the build's design has a planted bug: accbug2
+  bit         has_mbox;                  // the design has mailboxes (more than one tile)
 
-  lanesim_cov_group cg_run_n, cg_gap, cg_end, cg_reset, cg_outputs, cg_rst_en, cg_mailbox;
-  lanesim_cov_group groups[$];
+  // N of every RUN
+  covergroup cg_run_n with function sample(int unsigned n);
+    option.per_instance = 1;
+    cp: coverpoint n { bins n1 = {[0:1]}; bins n2_9 = {[2:9]}; bins n10_99 = {[10:99]}; bins n100_up = {[100:$]}; }
+  endgroup
+
+  // host clocks with in_valid low before every word taken (not the first after a reset)
+  covergroup cg_gap with function sample(int unsigned gap);
+    option.per_instance = 1;
+    cp: coverpoint gap { bins gap0 = {0}; bins gap1_5 = {[1:5]}; bins gap6_up = {[6:$]}; }
+  endgroup
+
+  // the end at the pins: 0 pass, else the code (code 4 is in cg_bug)
+  covergroup cg_end with function sample(int k);
+    option.per_instance = 1;
+    cp: coverpoint k { bins pass = {0}; bins code1 = {1}; bins code2 = {2}; bins code3 = {3}; }
+  endgroup
+
+  // what a fall of rst_n cut
+  covergroup cg_reset with function sample(int k);
+    option.per_instance = 1;
+    cp: coverpoint k { bins stream = {0}; bins load = {1}; bins run_in_flight = {2}; bins reads_in_flight = {3}; }
+  endgroup
+
+  // every output bit read as 0 and as 1 in some lane: sample 2 * bit + value. A check output
+  // read as 1 is left out here; it is cg_bug's.
+  covergroup cg_outputs with function sample(int k);
+    option.per_instance = 1;
+    cp: coverpoint k {
+      bins bit_value[] = {[0:2 * N_OUT - 1]};
+      ignore_bins check_1 = cp with (item % 2 == 1 && out_bit_is_check(item / 2));
+    }
+  endgroup
+
+  // input bits 0 and 1 (rst, en of the accumulator) in some lane of a step: v[0] bit 0, v[1] bit 1
+  covergroup cg_rst_en with function sample(int v);
+    option.per_instance = 1;
+    cp: coverpoint v { bins in0_0_in1_0 = {0}; bins in0_1_in1_0 = {1}; bins in0_0_in1_1 = {2}; bins in0_1_in1_1 = {3}; }
+  endgroup
+
+  // a mailbox row that differs from its value in the cycle before. Built only if N_MBOX > 0.
+  covergroup cg_mailbox with function sample(bit changed);
+    option.per_instance = 1;
+    cp: coverpoint changed { bins changed = {1}; }
+  endgroup
+
+  // what only a design with a bug can show. Built only for such a design (accbug2).
+  covergroup cg_bug with function sample(int k);
+    option.per_instance = 1;
+    cp: coverpoint k { bins code4 = {0}; bins a_check_1 = {1}; }
+  endgroup
 
   // what the monitors showed since the last reset
   int          pending[$];               // per result to come: -1 a RUN, else the READ's output bit
@@ -63,10 +80,10 @@ class lanesim_coverage extends uvm_component;
   logic [63:0] in01[2];                  // input bits 0 and 1 in this step
   int unsigned gap;                      // clocks with in_valid low since the last word taken
   bit          took;                     // a word taken since the reset
-  int unsigned takes = 0;                // words taken since the reset (read by lanesim_reset_vseq)
   logic [63:0] mbox_prev[$];
-  int unsigned mbox_cyc = 0;
 
+  // The covergroups are made here, as the language asks of embedded ones; which are made depends
+  // on the design, so the configuration is read here too.
   function new(string name, uvm_component parent);
     super.new(name, parent);
     cmd_imp    = new("cmd_imp", this);
@@ -74,34 +91,17 @@ class lanesim_coverage extends uvm_component;
     stream_imp = new("stream_imp", this);
     end_imp    = new("end_imp", this);
     cyc_imp    = new("cyc_imp", this);
-  endfunction
-
-  function void build_phase(uvm_phase phase);
     if (!uvm_config_db #(lanesim_cfg)::get(this, "", "cfg", cfg)) `uvm_fatal("NOCFG", "lanesim_cfg not set")
     design_bug = cfg.dname == "accbug2";
-    cg_run_n   = new("cg_run_n");
-    cg_run_n.add("n1"); cg_run_n.add("n2_9"); cg_run_n.add("n10_99"); cg_run_n.add("n100_up");
-    cg_gap     = new("cg_gap");
-    cg_gap.add("gap0"); cg_gap.add("gap1_5"); cg_gap.add("gap6_up");
-    cg_end     = new("cg_end");
-    cg_end.add("pass"); cg_end.add("code1"); cg_end.add("code2"); cg_end.add("code3");
-    cg_end.add("code4", design_bug);
-    cg_reset   = new("cg_reset");
-    cg_reset.add("stream"); cg_reset.add("load"); cg_reset.add("run_in_flight"); cg_reset.add("reads_in_flight");
-    cg_outputs = new("cg_outputs");
-    // per output bit, read as 0 and as 1 in some lane; a check output only as 0, and the last bin
-    // is any check output read as 1, which only a design with a bug can show
-    for (int b = 0; b < N_OUT; b++) begin
-      cg_outputs.add({out_bit_name(b), "_0"});
-      cg_outputs.add({out_bit_name(b), "_1"}, !out_bit_is_check(b));
-    end
-    cg_outputs.add("a_check_1", design_bug);
-    cg_rst_en  = new("cg_rst_en");
-    for (int v = 0; v < 4; v++)
-      cg_rst_en.add($sformatf("%s%0d_%s%0d", in_bit_name(0), v[0], in_bit_name(1), v[1]));
-    cg_mailbox = new("cg_mailbox");
-    cg_mailbox.add("changed", N_MBOX > 0);
-    groups = '{cg_run_n, cg_gap, cg_end, cg_reset, cg_outputs, cg_rst_en, cg_mailbox};
+    has_mbox   = N_MBOX > 0;
+    cg_run_n   = new();
+    cg_gap     = new();
+    cg_end     = new();
+    cg_reset   = new();
+    cg_outputs = new();
+    cg_rst_en  = new();
+    if (has_mbox)   cg_mailbox = new();
+    if (design_bug) cg_bug     = new();
   endfunction
 
   // ---- Command and result monitors: N, reset, inputs 0 and 1, outputs ----------------------------
@@ -127,10 +127,9 @@ class lanesim_coverage extends uvm_component;
         if (cfg.img != null && writes > cfg.img.n_init && b >= 0 && b < 2) in01[b] = o.c.data[63:0];
       end
       CMD_RUN: begin
-        int unsigned n = o.c.data[31:0];
         any_run = 1'b1;
         pending.push_back(-1);
-        cg_run_n.sample(n <= 1 ? 0 : n <= 9 ? 1 : n <= 99 ? 2 : 3);
+        cg_run_n.sample(o.c.data[31:0]);
         for (int v = 0; v < 4; v++)
           if (((v[0] ? in01[0] : ~in01[0]) & (v[1] ? in01[1] : ~in01[1])) != 0) cg_rst_en.sample(v);
       end
@@ -148,21 +147,22 @@ class lanesim_coverage extends uvm_component;
     b = pending.pop_front();
     if (b < 0 || b >= N_OUT) return;
     if (o.value != '1) cg_outputs.sample(2 * b);
-    if (o.value != '0) cg_outputs.sample(out_bit_is_check(b) ? 2 * N_OUT : 2 * b + 1);
+    if (o.value != '0) begin
+      if (!out_bit_is_check(b))  cg_outputs.sample(2 * b + 1);
+      else if (design_bug)       cg_bug.sample(1);
+    end
   endfunction
 
   // ---- Stream monitor: the gap before every word taken --------------------------------------------
   function void write_cv_stream(cpu_obs o);
     if (!o.rst_n) begin
-      gap   = 0;
-      took  = 1'b0;
-      takes = 0;
+      gap  = 0;
+      took = 1'b0;
       return;
     end
     if (o.take) begin
-      if (took) cg_gap.sample(gap == 0 ? 0 : gap <= 5 ? 1 : 2);
+      if (took) cg_gap.sample(gap);
       took = 1'b1;
-      takes++;
       gap  = 0;
     end else if (!o.in_valid) gap++;
   endfunction
@@ -171,12 +171,13 @@ class lanesim_coverage extends uvm_component;
   function void write_cv_end(lanesim_end e);
     if (!e.done || e.fault) return;
     if (e.pass && !e.fail) cg_end.sample(0);
-    else if (e.fail && !e.pass && e.value[31:28] >= 1 && e.value[31:28] <= 4) cg_end.sample(e.value[31:28]);
+    else if (e.fail && !e.pass && e.value[31:28] >= 1 && e.value[31:28] <= 3) cg_end.sample(e.value[31:28]);
+    else if (e.fail && !e.pass && e.value[31:28] == 4 && design_bug) cg_bug.sample(0);
   endfunction
 
   // ---- Cycle monitor: a mailbox that changed from one cycle to the next --------------------------
   function void write_cv_cyc(lanesim_cycle_obs o);
-    if (o.kind == CYC_START) return;
+    if (!has_mbox || o.kind == CYC_START) return;
     if (o.kind != CYC_ROWS) begin
       mbox_prev.delete();
       return;
@@ -184,7 +185,7 @@ class lanesim_coverage extends uvm_component;
     for (int i = 0; i < N_MBOX; i++) begin
       int unsigned k = MBOX_TILE[i] * 1024 + MBOX_ROW[i];
       logic [63:0] v = o.rows.exists(k) ? o.rows[k] : '0;
-      if (mbox_prev.size() == N_MBOX && o.cyc > 0 && v !== mbox_prev[i]) cg_mailbox.sample(0);
+      if (mbox_prev.size() == N_MBOX && o.cyc > 0 && v !== mbox_prev[i]) cg_mailbox.sample(1'b1);
     end
     mbox_prev.delete();
     for (int i = 0; i < N_MBOX; i++) begin
@@ -193,20 +194,35 @@ class lanesim_coverage extends uvm_component;
     end
   endfunction
 
+  // ---- The groups built for this design, by name, and their mean ---------------------------------
+  function void groups(ref string name[$], ref real pct[$]);
+    name = '{"cg_run_n", "cg_gap", "cg_end", "cg_reset", "cg_outputs", "cg_rst_en"};
+    pct  = '{cg_run_n.get_coverage(), cg_gap.get_coverage(), cg_end.get_coverage(),
+             cg_reset.get_coverage(), cg_outputs.get_coverage(), cg_rst_en.get_coverage()};
+    if (has_mbox)   begin name.push_back("cg_mailbox"); pct.push_back(cg_mailbox.get_coverage()); end
+    if (design_bug) begin name.push_back("cg_bug");     pct.push_back(cg_bug.get_coverage());     end
+  endfunction
+
   function real total();
-    real s = 0;
-    foreach (groups[g]) s += groups[g].coverage();
-    return s / groups.size();
+    string name[$];
+    real   pct[$];
+    real   s = 0;
+    groups(name, pct);
+    foreach (pct[g]) s += pct[g];
+    return s / pct.size();
   endfunction
 
   function void report_phase(uvm_phase phase);
+    string name[$];
+    real   pct[$];
     string s = "\n";
     string miss = "";
-    foreach (groups[g]) begin
-      s = {s, $sformatf("  %-12s %5.1f%%\n", groups[g].name, groups[g].coverage())};
-      miss = {miss, groups[g].missing()};
+    groups(name, pct);
+    foreach (name[g]) begin
+      s = {s, $sformatf("  %-12s %5.1f%%\n", name[g], pct[g])};
+      if (pct[g] < 100.0) miss = {miss, " ", name[g]};
     end
-    s = {s, $sformatf("  not hit:%s\n", miss == "" ? " none" : miss)};
+    s = {s, $sformatf("  below 100%%:%s\n", miss == "" ? " none" : miss)};
     s = {s, $sformatf("  coverage  %0.1f%%", total())};
     `uvm_info("COVERAGE", s, UVM_NONE)
   endfunction

@@ -44,6 +44,7 @@ class lanesim_env extends uvm_env;
     rsp.mon.ap.connect(sb.rsp_imp);
     cyc.ap.connect(sb.cyc_imp);
     refa.mon.ap.connect(sb.ref_imp);
+    stream.ap.connect(sb.stream_imp);
     cmd.mon.ap.connect(cov.cmd_imp);
     rsp.mon.ap.connect(cov.rsp_imp);
     stream.ap.connect(cov.stream_imp);
@@ -56,6 +57,5 @@ class lanesim_env extends uvm_env;
     vsqr.stream_sqr = stream.sqr;
     vsqr.ref_sqr    = refa.sqr;
     vsqr.sb         = sb;
-    vsqr.cov        = cov;
   endfunction
 endclass

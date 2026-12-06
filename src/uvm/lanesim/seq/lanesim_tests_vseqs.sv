@@ -95,7 +95,7 @@ class lanesim_reset_vseq extends lanesim_vseq_base;
       @(posedge v.host_clk);
       clocks++;
       case (kind)
-        0:       there = p_sequencer.cov.takes >= 3 && sb.n_cmd == 0;
+        0:       there = sb.takes >= 3 && sb.n_cmd == 0;
         1:       there = sb.n_cmd >= 10;
         2:       there = sb.pending.size() > 0 && sb.pending[0] == -1;
         default: there = sb.pending.size() > 0 && sb.pending[0] != -1;

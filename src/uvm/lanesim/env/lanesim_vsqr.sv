@@ -7,7 +7,6 @@ class lanesim_vsqr extends uvm_sequencer;
   cpu_stream_sequencer              stream_sqr;
   uvm_sequencer #(lanesim_ref_item) ref_sqr;
   lanesim_scoreboard                sb;
-  lanesim_coverage                  cov;
   int unsigned                      next_copy = 0;   // the next fresh reference copy
 
   function new(string name, uvm_component parent);

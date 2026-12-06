@@ -13,10 +13,13 @@
 // is printed as `mismatches` for tools/regress.py, with `simulated cycles` (compared, K2),
 // `lanes passed` (no K2 or K3 mismatch), `check failures` (check-output bits read as 1) and
 // `judged` (ends judged).
+// It also counts the image's words taken since the last reset (`takes`, from the stream
+// monitor), which lanesim_reset_vseq reads to cut a run in the stream.
 `uvm_analysis_imp_decl(_ls_cmd)
 `uvm_analysis_imp_decl(_ls_rsp)
 `uvm_analysis_imp_decl(_ls_cyc)
 `uvm_analysis_imp_decl(_ls_ref)
+`uvm_analysis_imp_decl(_ls_stream)
 
 class lanesim_scoreboard extends uvm_component;
   `uvm_component_utils(lanesim_scoreboard)
@@ -25,6 +28,7 @@ class lanesim_scoreboard extends uvm_component;
   uvm_analysis_imp_ls_cyc #(lanesim_cycle_obs, lanesim_scoreboard) cyc_imp;
   uvm_analysis_imp_ls_ref #(lanesim_ref_item, lanesim_scoreboard)  ref_imp;
   uvm_analysis_imp        #(lanesim_end, lanesim_scoreboard)       end_imp;
+  uvm_analysis_imp_ls_stream #(cpu_obs, lanesim_scoreboard)       stream_imp;
   lanesim_cfg cfg;
 
   localparam int N_K = 6;
@@ -46,6 +50,7 @@ class lanesim_scoreboard extends uvm_component;
   bit            ended;
   lanesim_cmd_t  want[$];                // compared: the commands, in order
   int unsigned   n_cmd;                  // commands seen
+  int unsigned   takes = 0;              // words of the image taken since the last reset (stream monitor)
   int            pending[$];             // per result to come: -1 a RUN, else the READ's output bit, -2 unknown
   int unsigned   pend_step[$];
   int unsigned   n_run;                  // RUNs seen: the step
@@ -58,6 +63,7 @@ class lanesim_scoreboard extends uvm_component;
     cmd_imp = new("cmd_imp", this);
     rsp_imp = new("rsp_imp", this);
     cyc_imp = new("cyc_imp", this);
+    stream_imp = new("stream_imp", this);
     ref_imp = new("ref_imp", this);
     end_imp = new("end_imp", this);
   endfunction
@@ -134,6 +140,12 @@ class lanesim_scoreboard extends uvm_component;
     ended = 1'b1;
     judged++;
     bad(4, $sformatf("no end after %0d host clocks; expected %s", clocks, cur.convert2string()));
+  endfunction
+
+  // ---- The stream: words taken since the reset, for the sequences that cut a run -----------------
+  function void write_ls_stream(cpu_obs o);
+    if (!o.rst_n)    takes = 0;
+    else if (o.take) takes++;
   endfunction
 
   // ---- K1, and the results to come -------------------------------------------------------------

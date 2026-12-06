@@ -336,8 +336,8 @@ K2 or K3 mismatch, `mismatches` K0 to K5 together, `checks` the check-output bit
 | `lanesim_plan` | New | The plan model above |
 | `lanesim_ref_item`, `lanesim_ref_driver`, `lanesim_ref_monitor`, `lanesim_ref_agent`, `lanesim_ref_seq` | New | The reference agent and its sequence |
 | `lanesim_cycle_monitor`, `lanesim_cycle_obs` | New | The machine's side |
-| `lanesim_scoreboard` | Rewritten | K0 to K5 |
-| `lanesim_coverage` | New, replaces stage 1's counters | Subscribers on the monitors |
+| `lanesim_scoreboard` | Rewritten | K0 to K5; the words taken since the reset, which `ls_reset_test` reads to cut a run in the stream |
+| `lanesim_coverage` | New, replaces stage 1's counters | Subscribers on the monitors; 6 to 8 covergroups |
 | `lanesim_perf` | New | Clocks per simulated cycle (`make perf`) |
 | `lanesim_*_vseq` | Stage 1, extended | Reset, stream, reference, interrupt, expected end |
 
@@ -368,17 +368,29 @@ runs this case first, on a machine fresh from power-on. The rule is in
 
 ### Coverage model (`lanesim/env/lanesim_coverage.sv`)
 
-Subscribers on the monitors. The coverage is the mean of the groups.
+Subscribers on the monitors, sampling SystemVerilog `covergroup`s (`option.per_instance = 1`,
+named bins). The coverage is the mean of `get_coverage()` of the groups built for the design: the
+first 6 always, `cg_mailbox` when the design has mailboxes (`N_MBOX` > 0), `cg_bug` only for a
+design with a planted bug (`accbug2`). So the mean is over 7 groups on `acc2` and `acc3`, and 8 on
+`accbug2`. The class judges nothing and steers nothing. The report gives each group's percentage
+and the groups below 100 %; Verilator 5.055 has no query for a single bin, so the bins not hit
+are not listed.
 
 | Group | Sampled from | Bins |
 |---|---|---|
 | `cg_run_n` | Command monitor, every `RUN` | N: 1, 2 to 9, 10 to 99, 100 and more |
 | `cg_gap` | Stream monitor, every word taken | Gap before it: 0, 1 to 5, 6 and more clocks |
-| `cg_end` | Pin monitor | pass, codes 1, 2, 3; code 4 on `accbug2` only |
+| `cg_end` | Pin monitor | pass, codes 1, 2, 3 |
 | `cg_reset` | Command and result monitors, every fall of `rst_n` | In the stream (no command in progress), in a `LOAD`, a `RUN` in flight, `READ`s in flight |
-| Outputs | Result monitor, every `READ` of an output row | Every output bit read as 0 and as 1 in some lane; a check output as 0, and as 1 on `accbug2` only |
+| `cg_outputs` | Result monitor, every `READ` of an output row | One coverpoint over 2 x output bit + value: every output bit read as 0 and as 1 in some lane. The value 1 of a check output is an `ignore_bins` (a `with` clause on `out_bit_is_check`) |
 | `cg_rst_en` | Command monitor, the input `WRITE`s of a step | The 4 values of `rst`, `en` in some lane of a step |
-| `cg_mailbox` | Cycle monitor | A mailbox row that differs from its value in the cycle before |
+| `cg_mailbox` | Cycle monitor | A mailbox row that differs from its value in the cycle before. Not built when `N_MBOX` = 0 |
+| `cg_bug` | Pin and result monitors | Code 4; any check output read as 1. Built only on `accbug2` |
+
+Verilator 5.055 builds both forms the review allowed for the outputs: an array of covergroups
+(one per output bit, declared in a package) and one covergroup with a `with` clause. It refuses a
+covergroup argument in a bin's values ("Non-constant expression in bin range"), so the array
+would need two covergroup types, with and without the bin for 1. The one covergroup needs none.
 
 ### Assertions
 
@@ -413,7 +425,7 @@ stage 1 caught them.
 | When the cycle monitor reads rows | 3 cluster clocks after `start` or `done` (`+SETTLE=n`) | The last exchange entry lands 1 clock after `done`. With 0, K2 shows 8 false mismatches on `acc2`; 1 and 2 give 0. Reads are forked, so a `start` inside the wait is still seen |
 | A field named `design` | `lanesim_cfg.dname` | `design` is a keyword in Verilator 5 |
 | The cut "with `READ`s in flight" | A reset at the first host clock where the oldest result to come is a `READ`'s | The specification names no count. The log line `CUT` gives the results still to come |
-| "A check output read as 1" | One bin: any check output read as 1, required on `accbug2` only | `accbug2` breaks the reset rule only: `fail[1]` and `fail[2]` never fire there |
+| "A check output read as 1" | One bin of `cg_bug`: any check output read as 1. `cg_bug` (with code 4) is built and counted only on `accbug2` | `accbug2` breaks the reset rule only: `fail[1]` and `fail[2]` never fire there |
 | `ls_image_test`'s order | The other tile count first, then the flipped bit, the bad plans, the good image | The 3-tile case needs a machine fresh from power-on (see above) |
 | `ls_closure_test` | 2 compared runs with the bins' stimuli, then the refused images and the resets | Fewest runs that reach 100 % on `acc2` and `accbug2` |
 | The perf numbers | The same definitions as `system_perf`: per cycle `start` to the next `start`; inside a `RUN` of 100 first `start` to last `done`, over 100 | Comparable with the system level |
