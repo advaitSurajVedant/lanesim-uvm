@@ -212,6 +212,32 @@ A changed exchange entry of a split design is shown at the top level (`make faul
 
 Clocks per simulated cycle need real tiles: [rtl/README.md](../../../rtl/README.md#numbers).
 
+## Code coverage
+
+What the covergroups cannot show: which RTL lines and which signal bits the tests never exercise.
+`make coverage` builds the testbench again with Verilator's `--coverage-line --coverage-toggle`
+in `build/cov/` (the normal build stays without it, since coverage slows the simulation), runs
+every test of `make regress` once on `SEED` with 3 tile responders, and merges the 9 data files
+with [`tools/coverage.py`](../../../../tools/coverage.py). A line point is one block of
+statements. A toggle point is one bit in one direction, so a bit has two. The tile's files are
+counted because `rtl/cluster.f` compiles them into the cluster.
+
+Measured 2026-12-06 from a clean tree (`git clean -xfdq`), `SEED=1`, `JOBS=2`: 178 s,
+`build/cov/` 817 MB.
+
+| RTL file | Line points hit / total | % | Toggle points hit / total | % |
+|---|---:|---:|---:|---:|
+| `../tile/rtl/tile_pkg.sv` | 0 / 0 | - | 0 / 0 | - |
+| `cluster_pkg.sv` | 0 / 0 | - | 0 / 0 | - |
+| `../tile/rtl/tile_sdp_ram.sv` | 6 / 6 | 100.0 | 216 / 226 | 95.6 |
+| `cluster_ctrl.sv` | 23 / 23 | 100.0 | 190 / 258 | 73.6 |
+| `cluster_exchange.sv` | 44 / 44 | 100.0 | 1,588 / 1,622 | 97.9 |
+| `cluster.sv` | 0 / 0 | - | 1,322 / 1,406 | 94.0 |
+| Total | 73 / 73 | 100.0 | 3,316 / 3,512 | 94.4 |
+
+The 196 points never hit are listed in `build/cov/holes.txt`. They are not yet closed by a test
+or excluded with a reason (stage B).
+
 ## Run it
 
 ```bash
@@ -219,6 +245,7 @@ make regress                                  # the 9 tests with 3 tiles
 make regress TILES=2                          # the same with 2 tiles
 make sim TEST=rows_stall_test SEED=7          # one test
 make mutants                                  # the 5 planted RTL bugs
+make coverage                                 # line and toggle coverage of the RTL
 ```
 
 Logs go to `build/rows<TILES>/logs/`. One build takes about 3 minutes with `JOBS=4`.
