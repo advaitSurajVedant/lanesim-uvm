@@ -76,11 +76,15 @@ package isa_gen_pkg;
     rand int unsigned n_ff;         // flip-flop pairs
     rand int unsigned n_in;         // input rows
     int unsigned      p_close = 0;  // % of sources that read a result fewer than MIN_DIST slots old
+    // ff_set >= 0: ff_base is ff_set, which must be even and from 16 to ROWS - 2 (comb rows in
+    // every bank below it; n_ff shrinks so the pairs fit above). -1: one of 48, 200, 1000.
+    int               ff_set  = -1;
 
     constraint c_size   { n_slots inside {[1:120]};
                           n_slots dist { [1:8] :/ 2, [9:60] :/ 6, [61:120] :/ 2 }; }
     constraint c_mix    { p_hazard inside {[0:90]}; p_nop inside {[0:30]}; p_ff_dst inside {[0:50]}; }
-    constraint c_rows   { ff_base inside {48, 200, 1000};      // leaves comb rows in every bank
+    constraint c_rows   { if (ff_set < 0) ff_base inside {48, 200, 1000};   // comb rows in every bank
+                          else ff_base == unsigned'(ff_set);
                           n_ff inside {[1:8]};
                           n_in inside {[1:6]};
                           ff_base + 2 * n_ff <= ROWS; }
