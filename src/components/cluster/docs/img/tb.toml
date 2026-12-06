@@ -1,0 +1,120 @@
+# The row-level UVM environment (src/components/cluster/uvm/rows). Drawn by tools/draw.py.
+grid = [186, 100]
+pad  = [16, 16]
+
+[[group]]
+at    = [1.1, 0]
+size  = [1.2, 2.3]
+label = "cluster_agent"
+kind  = "testbench"
+
+[[block]]
+id    = "vseq"
+at    = [0, 0.25]
+kind  = "testbench"
+title = "virtual sequence"
+text  = ["random programs", "and exchange tables"]
+
+[[block]]
+id    = "drv"
+at    = [1.2, 0.25]
+kind  = "testbench"
+title = "cluster_driver"
+text  = ["plays the host"]
+
+[[block]]
+id    = "dut"
+at    = [2.4, 0.25]
+size  = [1, 2]
+kind  = "logic"
+title = "cluster"
+text  = ["control and exchange,", "no tiles, under test"]
+
+[[group]]
+at    = [3.5, 0]
+size  = [1.2, 2.3]
+label = "cluster_tile_agent"
+kind  = "testbench"
+
+[[block]]
+id    = "resp"
+at    = [3.6, 0.25]
+size  = [1, 2]
+kind  = "testbench"
+title = "tile responder"
+text  = ["TILES tiles at the", "tile's timing,", "one isa_model each"]
+
+[[block]]
+id    = "sb"
+at    = [0, 1.25]
+kind  = "check"
+title = "rows_scoreboard"
+text  = ["every row read, error,", "cycles and run length"]
+
+[[block]]
+id    = "mon"
+at    = [1.2, 1.25]
+kind  = "testbench"
+title = "cluster_monitor"
+text  = ["watches, never drives"]
+
+[[block]]
+id    = "model"
+at    = [0, 2.45]
+kind  = "check"
+title = "rows_model"
+text  = ["one isa_model per tile", "and the table copy"]
+
+[[block]]
+id    = "cov"
+at    = [1.2, 2.45]
+kind  = "check"
+title = "rows_coverage"
+text  = ["loads, tables, stalls,", "run lengths, errors"]
+
+[[block]]
+id    = "sva"
+at    = [2.4, 2.45]
+kind  = "check"
+title = "cluster_sva"
+text  = ["host side and the", "tile input rules"]
+
+[[arrow]]
+from  = "vseq"
+to    = "drv"
+
+[[arrow]]
+from  = "drv"
+to    = "dut"
+kind  = "host"
+
+[[arrow]]
+from  = "dut"
+to    = "mon"
+kind  = "host"
+
+[[arrow]]
+from  = "mon"
+to    = "sb"
+
+[[arrow]]
+from  = "model"
+to    = "sb"
+label = "expected"
+
+[[arrow]]
+from  = "sb"
+to    = "cov"
+
+[[arrow]]
+from  = "sva"
+to    = "dut"
+kind  = "control"
+label = "bound in"
+
+[[arrow]]
+from  = "dut"
+to    = "resp"
+kind  = "data"
+label = ["tile side"]
+both  = true

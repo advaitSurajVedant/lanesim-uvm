@@ -8,12 +8,12 @@
 # You also need python3, make and a C++ compiler, which Verilator uses to build simulations.
 # On Debian or Ubuntu:  sudo apt install build-essential python3 git curl
 #
-# The cpu part's tests also need a RISC-V C compiler, riscv64-unknown-elf-gcc (it builds RV32I
+# The cpu component's tests also need a RISC-V C compiler, riscv64-unknown-elf-gcc (it builds RV32I
 # code with -march=rv32i -mabi=ilp32). This script does not install it and does not fail
 # without it; only the cpu's `make progs` and its UVM tests need it.
 # On Debian or Ubuntu:  sudo apt install gcc-riscv64-unknown-elf
 #
-# Each part's Makefile looks in ~/tools automatically, so nothing needs to be added to your PATH.
+# Each component's Makefile looks in ~/tools automatically, so nothing needs to be added to your PATH.
 set -euo pipefail
 
 TOOLS="${TOOLS:-$HOME/tools}"

@@ -28,39 +28,40 @@ tests at once.
    starts the run and reads the output rows.
 
 So a simulated clock cycle costs one clock per instruction, whether 1 test is running or 64. On a
-[cluster](cluster/README.md) it costs one clock per instruction of the longest tile program, plus
+[cluster](src/components/cluster/README.md) it costs one clock per instruction of the longest tile program, plus
 one per row copied between tiles.
 
-## Parts
+## Components
 
-| Part | What it does | State |
+| Component | What it does | State |
 |---|---|---|
-| [compiler](compiler/README.md) | Turns a Verilog design into a program, or into one program per tile of a cluster | Works for one tile and for a cluster |
-| [tile](tile/README.md) | Runs a program on 64 lanes | RTL and UVM testbench. Synthesized, placed and routed (estimate) |
-| [cluster](cluster/README.md) | Starts several tiles together, waits for all, and copies rows between them. The tiles are outside it | RTL and UVM testbench of the cluster alone, with a tile responder. Synthesized, placed and routed alone (estimate) |
-| [hostlink](hostlink/README.md) | Lets a host on its own clock queue work for the cluster; registers for a CPU's bus | RTL and UVM testbench, against a cluster model and, for the registers, a bus agent in place of the CPU. Also tested with the real cluster at the top level. Synthesized, placed and routed (estimate) |
-| [cpu](cpu/README.md) | A small RISC-V computer (the PicoRV32 core, not this repository's work, with a RAM and status pins) that will run the controller's program | RTL and UVM testbench, against a model of the memory map. Synthesized, placed and routed (estimate) |
+| [compiler](src/components/compiler/README.md) | Turns a Verilog design into a program, or into one program per tile of a cluster | Works for one tile and for a cluster |
+| [tile](src/components/tile/README.md) | Runs a program on 64 lanes | RTL and UVM testbench. Synthesized, placed and routed (estimate) |
+| [cluster](src/components/cluster/README.md) | Starts several tiles together, waits for all, and copies rows between them. The tiles are outside it | RTL and UVM testbench of the cluster alone, with a tile responder. Synthesized, placed and routed alone (estimate) |
+| [hostlink](src/components/hostlink/README.md) | Lets a host on its own clock queue work for the cluster; registers for a CPU's bus | RTL and UVM testbench, against a cluster model and, for the registers, a bus agent in place of the CPU. Also tested with the real cluster at the top level. Synthesized, placed and routed (estimate) |
+| [cpu](src/components/cpu/README.md) | A small RISC-V computer (the PicoRV32 core, not this repository's work, with a RAM and status pins) that will run the controller's program | RTL and UVM testbench, against a model of the memory map. Synthesized, placed and routed (estimate) |
 
-Each part's page says exactly what goes into it and what comes out.
+Each component's page says exactly what goes into it and what comes out.
 
 ## Top level
 
-Each part's `uvm/` tests only that part; the parts are tested together in `uvm/`.
+Each component's `uvm/` tests only that component; the components are tested together in `src/uvm/`.
+The table of everything in `src/` is [src/README.md](src/README.md).
 
 | Folder | What it holds | State |
 |---|---|---|
-| [`rtl/`](rtl/README.md) | The parts wired together: `system_cluster` (the cluster and its tiles) and `system` (the hostlink and `system_cluster`) | RTL. Both placed and routed with 2 tiles (estimate) |
-| [`uvm/`](uvm/README.md) | Tests of the parts together | UVM, two levels. Tiles + cluster: the cluster's 9 row-level tests on real tiles, and the design split over 2 and 3 tiles against its RTL. System: a controller runs the design through the hostlink, 9 tests. 5 planted wiring bugs caught |
+| [`src/rtl/`](src/rtl/README.md) | The components wired together: `system_cluster` (the cluster and its tiles) and `system` (the hostlink and `system_cluster`) | RTL. Both placed and routed with 2 tiles (estimate) |
+| [`src/uvm/`](src/uvm/README.md) | Tests of the components together | UVM, two levels. Tiles + cluster: the cluster's 9 row-level tests on real tiles, and the design split over 2 and 3 tiles against its RTL. System: a controller runs the design through the hostlink, 9 tests. 5 planted wiring bugs caught |
 
 ## Numbers so far
 
 | | Value | Measured by |
 |---|---|---|
-| One tile | 1,378 LUTs, 1,715 flip-flops, 9 block RAMs on an AMD 7-series FPGA | Yosys (`make synth` in `tile/`) |
-| Longest path in the tile | 6 gates between registers | Yosys netlist (`make depth` in `tile/`) |
-| Clock speed of the tile | 164 to 165 MHz on a Lattice ECP5-85, placed and routed, an estimate | nextpnr (`make fmax` in `tile/`) |
+| One tile | 1,378 LUTs, 1,715 flip-flops, 9 block RAMs on an AMD 7-series FPGA | Yosys (`make synth` in `src/components/tile/`) |
+| Longest path in the tile | 6 gates between registers | Yosys netlist (`make depth` in `src/components/tile/`) |
+| Clock speed of the tile | 164 to 165 MHz on a Lattice ECP5-85, placed and routed, an estimate | nextpnr (`make fmax` in `src/components/tile/`) |
 | Clock speed of the cluster wired to 2 tiles (`system_cluster`) | 154 to 162 MHz, same method | nextpnr (`make fmax-system-cluster` in the main directory) |
-| Clocks per simulated cycle of the test design, host through the hostlink | 65: 48 running, 17 for host I/O. With the host on the tile's ports: 74, of them 26 for host I/O. The hostlink against a model of the cluster | UVM simulation (`make perf` in `hostlink/`) |
+| Clocks per simulated cycle of the test design, host through the hostlink | 65: 48 running, 17 for host I/O. With the host on the tile's ports: 74, of them 26 for host I/O. The hostlink against a model of the cluster | UVM simulation (`make perf` in `src/components/hostlink/`) |
 | Clocks per simulated cycle of the test design split over 2 tiles, host through the hostlink on the real cluster | 75: 53 running, 22 for host I/O. With the host on the cluster's ports (`system_cluster`): 92, of them 39 for host I/O. Inside one `RUN` of 100: 54 | UVM simulation (`make perf` in the main directory) |
 | Clock speed of the system, 2 tiles | `cluster_clk` 146 to 149 MHz, `host_clk` 206 to 216 MHz, same method | nextpnr (`make fmax-system` in the main directory) |
 
@@ -71,7 +72,7 @@ there is no speed comparison with a software simulator.
 
 ```bash
 tools/setup_tools.sh     # Yosys, Verilator and UVM into ~/tools (about 600 MB, no sudo)
-cd tile
+cd src/components/tile
 make compile             # a test design becomes a program
 make isa-regress         # UVM: random and directed programs on the tile
 make regress             # UVM: the test design on the tile against its own RTL, 64 lanes
@@ -92,9 +93,9 @@ The script is `tools/run_checks.py`.
 
 | Level | Runs |
 |---|---|
-| quick | `tools/check_repo.py`; `make lint` in every part and in the main directory; the compiler's pytest |
-| default | quick, plus `make regress` (and `isa-regress` for the tile) in every part and `make regress` in the main directory |
-| full | default, plus `make mutants` everywhere, then `perf`, `synth`, `depth`, `fmax` where a part has them |
+| quick | `tools/check_repo.py`; `make lint` in every component and in the main directory; the compiler's pytest |
+| default | quick, plus `make regress` (and `isa-regress` for the tile) in every component and `make regress` in the main directory |
+| full | default, plus `make mutants` everywhere, then `perf`, `synth`, `depth`, `fmax` where a component has them |
 
 Measured 2026-12-05 from a clean tree (`git clean -xfdq`), `JOBS=2`, on a shared 4-core machine
 with 15 GB RAM:

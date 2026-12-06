@@ -1,6 +1,6 @@
-# PART test plan
+# COMPONENT test plan
 
-**What PART must do, and the test that checks each point.** The specification is
+**What COMPONENT must do, and the test that checks each point.** The specification is
 [../README.md](../README.md).
 
 ```bash
@@ -10,7 +10,7 @@ python3 -m pytest -k name    # one file or one test by name
 
 ## Requirements
 
-| ID | PART must | Test |
+| ID | COMPONENT must | Test |
 |---|---|---|
 | X1 | | |
 

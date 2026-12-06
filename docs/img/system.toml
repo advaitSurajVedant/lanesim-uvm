@@ -1,4 +1,4 @@
-# The whole system, parts as black boxes. Drawn by tools/draw.py.
+# The whole system, components as black boxes. Drawn by tools/draw.py.
 grid = [196, 112]
 
 [[block]]

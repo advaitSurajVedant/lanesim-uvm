@@ -1,31 +1,31 @@
 # READMEs, specifications, test plans
 
 Templates: `tools/templates/README.spec.md`, `README.testplan.md`, `README.tests.md`.
-Models: `tile/README.md` (specification), `tile/uvm/README.md` (test plan).
+Models: `src/components/tile/README.md` (specification), `src/components/tile/uvm/README.md` (test plan).
 
 ## Where each definition lives
 
 | Thing | Its one home |
 |---|---|
-| What the system is, how the parts connect | `README.md` |
-| Instruction format, row fields, the `bank` bit, memory bank rule, tile ports, tile timing | `tile/README.md` |
-| Compiler inputs, output files, design map, row layout | `compiler/README.md` |
-| Command format, FIFOs, clock crossing | `hostlink/README.md` |
-| How rows move between tiles | `cluster/README.md` |
-| How the parts are wired, numbers of the parts together | `rtl/README.md` |
-| What is tested, by which test, checked by what; results with dates | the part's `uvm/README.md` or `tests/README.md`; for the parts together `uvm/README.md` |
-| Why a design step was taken, measured at that time | `<part>/docs/reviews/NNN-*/` (frozen) |
+| What the system is, how the components connect | `README.md` |
+| Instruction format, row fields, the `bank` bit, memory bank rule, tile ports, tile timing | `src/components/tile/README.md` |
+| Compiler inputs, output files, design map, row layout | `src/components/compiler/README.md` |
+| Command format, FIFOs, clock crossing | `src/components/hostlink/README.md` |
+| How rows move between tiles | `src/components/cluster/README.md` |
+| How the components are wired, numbers of the components together | `src/rtl/README.md` |
+| What is tested, by which test, checked by what; results with dates | the component's `uvm/README.md` or `tests/README.md`; for the components together `src/uvm/README.md` |
+| Why a design step was taken, measured at that time | `src/components/<component>/docs/reviews/NNN-*/` (frozen) |
 | What a script does | `tools/README.md` and the script's header |
 
 Before writing a fact, find its home. If it is not this page, write a link.
 
 ## The top-level README
 
-One sentence, the system diagram, how it works without formats, the Parts table (part, what it
-does, state), the Top level table (`rtl/`, `uvm/`, state), measured numbers with their source,
+One sentence, the system diagram, how it works without formats, the Components table (component, what it
+does, state), the Top level table (`src/rtl/`, `src/uvm/`, state), measured numbers with their source,
 how to try it. Nothing else about folders, branches or tools used to write it.
 
-## A part's README (its specification)
+## A component's README (its specification)
 
 In this order: one line; state; interface (diagram, port table); what it defines; architecture
 (one figure, module table); numbers with the command for each; run it; limits; open

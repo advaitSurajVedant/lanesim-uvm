@@ -4,7 +4,7 @@
   `user.email` for this repository. No co-author lines and no tool lines in messages.
 - Dates are the real dates of the work. Never rewrite them.
 - One step per commit, 5 to 10 commits on a working day. The repository builds at every commit.
-- Message: `<part>: what changed`, imperative, then why in one to three lines. For the whole
+- Message: `<component>: what changed`, imperative, then why in one to three lines. For the whole
   repository, no prefix.
 - Work on a branch. `main` only holds code whose tests have been run.
 - Never force-push, delete a branch, rename or change visibility without the owner's yes for

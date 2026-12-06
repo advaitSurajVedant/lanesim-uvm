@@ -1,4 +1,4 @@
-# The system's UVM environment (uvm/system). Drawn by tools/draw.py.
+# The system's UVM environment (src/uvm/system). Drawn by tools/draw.py.
 grid = [186, 100]
 pad  = [16, 16]
 

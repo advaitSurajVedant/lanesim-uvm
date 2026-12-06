@@ -7,13 +7,13 @@
 
 Levels, each a superset of the one before:
 
-    quick    tools/check_repo.py; `make lint` in every part and in the main directory;
-             the pytest of every software part (a part with tests/ and no Makefile)
-    default  quick, plus `make regress` and every `make <x>-regress` of each part, and
+    quick    tools/check_repo.py; `make lint` in every component and in the main directory;
+             the pytest of every software component (a component with tests/ and no Makefile)
+    default  quick, plus `make regress` and every `make <x>-regress` of each component, and
              `make regress` in the main directory
     full     default, plus `make mutants`, then `make perf`, `synth`, `depth`, `fmax`
 
-Parts are found as tools/check_repo.py finds them. A part's steps are the targets its Makefile
+Components are found as tools/check_repo.py finds them. A component's steps are the targets its Makefile
 has; a target it lacks is shown as `skipped`. A step passes on exit code 0 and nothing else is
 read from its log: the Makefile targets fail on a failed test (tools/regress.py exits 1).
 Each step runs in its folder with JOBS (and SEED, if given) and writes build/checks/<step>.log.
@@ -28,7 +28,7 @@ import time
 
 TOOLS = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
-import check_repo  # noqa: E402  (its NOT_PARTS, so the two tools agree on what a part is)
+import check_repo  # noqa: E402  (its components(), so the two tools agree on what a component is)
 
 ROOT = check_repo.ROOT
 LOGS = ROOT / 'build' / 'checks'
@@ -39,11 +39,9 @@ FULL_TARGETS = ['mutants', 'perf', 'synth', 'depth', 'fmax']
 HEAVY = {'regress', 'mutants', 'perf'}      # these build a Verilator testbench: wait for memory
 
 
-def parts():
-    """The parts, found as check_repo.main() finds them."""
-    return sorted(d for d in ROOT.iterdir()
-                  if d.is_dir() and not d.name.startswith('.') and d.name not in check_repo.NOT_PARTS
-                  and (d / 'README.md').exists())
+def components():
+    """The components, found as check_repo.main() finds them."""
+    return check_repo.components()
 
 
 def make_targets(folder):
@@ -78,7 +76,7 @@ def build_steps(jobs, seed):
         return cmd
 
     add('check_repo', 'quick', ['python3', 'tools/check_repo.py'], ROOT)
-    folders = [(p.name, p) for p in parts()] + [('main', ROOT)]
+    folders = [(p.name, p) for p in components()] + [('main', ROOT)]
     for name, folder in folders:                          # lint, pytest
         targets = make_targets(folder)
         if targets is None:

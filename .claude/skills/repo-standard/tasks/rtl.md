@@ -1,13 +1,13 @@
 # Write or change RTL
 
-Model files: `tile/rtl/tile_execute.sv` (a module), `tile/rtl/tile.sv` (a top level that only
-connects), `tile/rtl/tile_pkg.sv` (a package).
+Model files: `src/components/tile/rtl/tile_execute.sv` (a module), `src/components/tile/rtl/tile.sv` (a top level that only
+connects), `src/components/tile/rtl/tile_pkg.sv` (a package).
 
 ## Files
 
-- One module per file. File name = module name = `<part>_<what>.sv`.
-- `rtl/<part>.f` lists every file in compile order, package first. Makefiles and tools read it.
-- Shared types and constants go in `<part>_pkg.sv`. Modules `import <part>_pkg::*;` in the header.
+- One module per file. File name = module name = `<component>_<what>.sv`.
+- `rtl/<component>.f` lists every file in compile order, package first. Makefiles and tools read it.
+- Shared types and constants go in `<component>_pkg.sv`. Modules `import <component>_pkg::*;` in the header.
 
 ## Each module
 
@@ -25,11 +25,11 @@ connects), `tile/rtl/tile_pkg.sv` (a package).
 
 ## Checks
 
-1. `make lint` in the part (Verilator `-Wall`).
+1. `make lint` in the component (Verilator `-Wall`).
 2. A change that must not alter behavior (a split, a rename): prove old = new with Yosys before
-   any simulation. Recipe: read both with `read_slang`, flatten, cut the RAMs with the part's
+   any simulation. Recipe: read both with `read_slang`, flatten, cut the RAMs with the component's
    stub in `syn/`, `equiv_make`, `equiv_simple`, `equiv_induct`, `equiv_status -assert`. Then
    plant one wrong wire and confirm the proof fails.
 3. `make synth` and `make depth` if area or the longest path could have moved. Put new numbers
-   in the part's README with the command.
-4. Update the part's README where the interface or the module table changed.
+   in the component's README with the command.
+4. Update the component's README where the interface or the module table changed.

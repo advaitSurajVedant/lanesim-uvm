@@ -1,10 +1,10 @@
 """depth.py: count logic levels between registers, as a first look at clock speed on an ASIC.
 
     tools/depth.py --top <module> --flist <file list> [--swap <file>=<stub>] [--out <folder>]
-    tools/depth.py --top tile --flist tile/rtl/tile.f \\
-        --swap tile_sdp_ram.sv=tile/syn/tile_sdp_ram_stub.sv --out tile/build/depth
+    tools/depth.py --top tile --flist src/components/tile/rtl/tile.f \\
+        --swap tile_sdp_ram.sv=src/components/tile/syn/tile_sdp_ram_stub.sv --out src/components/tile/build/depth
 
-<file list> is the part's .f file (sources in compile order, relative to the list's folder).
+<file list> is the component's .f file (sources in compile order, relative to the list's folder).
 --swap replaces one source with another, which is how a RAM gets replaced by a timing stub: a
 module with the same ports whose inputs go into registers named in_we, in_re, in_waddr, in_raddr,
 in_wdata and whose output comes out of a register named sram_array_q.

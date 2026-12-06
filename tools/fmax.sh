@@ -2,12 +2,12 @@
 # fmax.sh: place and route one module for a Lattice ECP5-85 FPGA and print its clock speed.
 #
 #   tools/fmax.sh <top module> <file list> [output folder] [-- <read_slang arguments>]
-#   tools/fmax.sh tile tile/rtl/tile.f tile/build/fmax
-#   tools/fmax.sh system_cluster rtl/system_cluster.f build/fmax_cluster -- -G TILES=2
+#   tools/fmax.sh tile src/components/tile/rtl/tile.f src/components/tile/build/fmax
+#   tools/fmax.sh system_cluster src/rtl/system_cluster.f build/fmax_cluster -- -G TILES=2
 #
 # "Place and route" is the step that puts the logic on the FPGA and wires it up. The clock speed
 # is the tool's estimate after that step, not a measurement on a board.
-# <file list> is the part's .f file, as for synth.sh. Arguments after "--" go to read_slang.
+# <file list> is the component's .f file, as for synth.sh. Arguments after "--" go to read_slang.
 # SEEDS (default "1 2") is the list of nextpnr seeds. Each seed gives a slightly different result.
 #
 # Yosys (slang plugin, synth_ecp5) writes <output folder>/<top>.json and <top>_stat.txt. nextpnr-ecp5

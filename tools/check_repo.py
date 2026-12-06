@@ -3,15 +3,16 @@
 
     tools/check_repo.py            prints every problem; exit code 1 if there is one
 
-A part is a folder in the main directory with a README.md. tools/, docs/ and the top level's
-rtl/ and uvm/ are not parts. The rules:
+A component is a folder of src/components/ with a README.md. The top level is src/rtl/ and
+src/uvm/ (and src/fw/, if it exists). The rules:
 
-    parts      every part has README.md and a test plan (uvm/README.md or tests/README.md);
-               the top-level README links to every part
-    rtl        a part with rtl/ has rtl/<part>.f; every file it lists exists; every file in
-               rtl/ is listed; every RTL file name starts with the part's name
-    top level  the same for rtl/ in the main directory, with the name system (rtl/system.f);
-               uvm/README.md exists; the top-level README links rtl/README.md and uvm/README.md
+    components every component has README.md and a test plan (uvm/README.md or tests/README.md);
+               the top-level README links to every component
+    rtl        a component with rtl/ has rtl/<component>.f; every file it lists exists; every file in
+               rtl/ is listed; every RTL file name starts with the component's name
+    top level  src/README.md exists; the same file-list rules for src/rtl/, with the name system
+               (src/rtl/system.f); src/uvm/README.md exists; the top-level README links
+               src/rtl/README.md and src/uvm/README.md
     figures    every docs/img/<name>.svg has its source beside it (<name>.toml or <name>.py),
                and every source has its .svg
     markdown   every relative link and image resolves; no Mermaid blocks
@@ -23,17 +24,26 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-NOT_PARTS = {'tools', 'docs', 'rtl', 'uvm'}
-TOP = 'system'    # name of the top-level RTL: rtl/system.f, rtl/system*.sv
+SRC = ROOT / 'src'
+COMPONENTS = SRC / 'components'
+TOP = 'system'    # name of the top-level RTL: src/rtl/system.f, src/rtl/system*.sv
 # old names that must not come back: (text, what replaced it)
 STALE = [
     ('TESTPLAN.md', 'uvm/README.md or tests/README.md'),
-    ('scripts/', 'tools/ (shared) or the part folder'),
+    ('scripts/', 'tools/ (shared) or the component folder'),
     ('lanesim_pkg', 'tile_pkg'),
     ('lanesim_tile', 'tile'),
-    ('fuzz_banks', 'compiler/tests/test_banks.py'),
+    ('fuzz_banks', 'src/components/compiler/tests/test_banks.py'),
 ]
 LINK = re.compile(r'!?\[[^\]]*\]\(([^)\s]+)\)')
+
+
+def components():
+    """The components: the folders of src/components/ that have a README.md."""
+    if not COMPONENTS.is_dir():
+        return []
+    return sorted(d for d in COMPONENTS.iterdir() if d.is_dir() and not d.name.startswith('.')
+                  and (d / 'README.md').exists())
 
 
 def frozen(path):
@@ -66,28 +76,30 @@ def main():
             if not f.name.startswith(name):
                 problem(f, f'name does not start with "{name}"')
 
-    parts = sorted(d for d in ROOT.iterdir()
-                   if d.is_dir() and not d.name.startswith('.') and d.name not in NOT_PARTS
-                   and (d / 'README.md').exists())
+    comps = components()
     top = (ROOT / 'README.md').read_text() if (ROOT / 'README.md').exists() else ''
     if not top:
         bad.append('README.md: missing')
 
-    for part in parts:
-        if not any((part / t).exists() for t in ('uvm/README.md', 'tests/README.md')) \
-                and any((part / d).exists() for d in ('rtl', 'uvm', 'tests')):
-            problem(part, 'no test plan (uvm/README.md or tests/README.md)')
-        if f']({part.name}/README.md)' not in top:
-            problem(part, 'not linked from the top-level README')
-        if (part / 'rtl').is_dir():
-            check_rtl(part / 'rtl', part.name)
+    for component in comps:
+        if not any((component / t).exists() for t in ('uvm/README.md', 'tests/README.md')) \
+                and any((component / d).exists() for d in ('rtl', 'uvm', 'tests')):
+            problem(component, 'no test plan (uvm/README.md or tests/README.md)')
+        if f']({component.relative_to(ROOT).as_posix()}/README.md)' not in top:
+            problem(component, 'not linked from the top-level README')
+        if (component / 'rtl').is_dir():
+            check_rtl(component / 'rtl', component.name)
 
-    check_rtl(ROOT / 'rtl', TOP)
-    if not (ROOT / 'uvm/README.md').exists():
-        problem(ROOT / 'uvm', 'no test plan uvm/README.md')
-    for page in ('rtl/README.md', 'uvm/README.md'):
+    if not (SRC / 'README.md').exists():
+        problem(SRC, 'no README.md')
+    check_rtl(SRC / 'rtl', TOP)
+    if not (SRC / 'uvm/README.md').exists():
+        problem(SRC / 'uvm', 'no test plan src/uvm/README.md')
+    for page in ('src/rtl/README.md', 'src/uvm/README.md'):
         if f']({page})' not in top:
             bad.append(f'README.md: does not link {page}')
+    if (SRC / 'fw').is_dir() and not (SRC / 'fw/README.md').exists():
+        problem(SRC / 'fw', 'no README.md')
 
     for svg in tracked('**/docs/img/*.svg'):
         if not (svg.with_suffix('.toml').exists() or svg.with_suffix('.py').exists()):
@@ -127,8 +139,8 @@ def main():
 
     for line in bad:
         print(line)
-    print(f'check_repo: {len(parts)} parts ({", ".join(p.name for p in parts)}) and the top level '
-          f'(rtl/, uvm/), {len(bad)} problem{"" if len(bad) == 1 else "s"}')
+    print(f'check_repo: {len(comps)} components ({", ".join(p.name for p in comps)}) and the top level '
+          f'(src/rtl/, src/uvm/), {len(bad)} problem{"" if len(bad) == 1 else "s"}')
     return 1 if bad else 0
 
 
