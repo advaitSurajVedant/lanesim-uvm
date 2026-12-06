@@ -85,7 +85,7 @@ takes it word by word from its input stream and passes it on to the tiles
 ([fw/README.md](../../fw/README.md)).
 
 `image.hex` holds one 32-bit word per line as 8 hex digits, in stream order. The code is
-`lanesim/image.py`.
+[`lanesim/image.py`](lanesim/image.py).
 
 | Order | Words | Content |
 |---:|---|---|

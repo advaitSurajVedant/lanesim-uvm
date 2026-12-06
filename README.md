@@ -53,7 +53,7 @@ test vectors, no expected values.
 
 | Component | What it does | State |
 |---|---|---|
-| [compiler](src/components/compiler/README.md) | Turns a Verilog design into a program, or into one program per tile of a cluster, and into an image the CPU streams in | Works for one tile and for a cluster. The image: specified, not built |
+| [compiler](src/components/compiler/README.md) | Turns a Verilog design into a program, or into one program per tile of a cluster, and into an image the CPU streams in | Works for one tile and for a cluster, image included |
 | [tile](src/components/tile/README.md) | Runs a program on 64 lanes | RTL and UVM testbench. Synthesized, placed and routed (estimate) |
 | [cluster](src/components/cluster/README.md) | Starts several tiles together, waits for all, and copies rows between them. The tiles are outside it | RTL and UVM testbench of the cluster alone, with a tile responder. Synthesized, placed and routed alone (estimate) |
 | [hostlink](src/components/hostlink/README.md) | Lets a host on its own clock queue work for the cluster; registers for a CPU's bus | RTL and UVM testbench, against a cluster model and, for the registers, a bus agent in place of the CPU. Also tested with the real cluster at the top level. Synthesized, placed and routed (estimate) |
