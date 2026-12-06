@@ -243,9 +243,9 @@ Every point is hit by a test or listed with its reason in
 it fails on a point neither hit nor excluded, on an exclusion that excludes nothing and on one
 that matches a hit point.
 
-Measured 2026-12-06 from a clean tree (`git clean -xfdq`), `JOBS=2`: `SEED=1` 429 s with both
-builds, `build/cov/` 1.6 GB. The same numbers on seeds 2, 3 and 4 (147 s to 152 s each, builds
-reused).
+Measured 2026-12-06 from a clean tree (`git clean -xfdq`), `JOBS=2`: `SEED=1` 495 s with both
+builds, `build/cov/` 1.7 GB. The same numbers on seeds 2, 3 and 4 (177 s to 194 s each, builds
+reused). Measured again after the tile-load check was added: the points are the same.
 
 | RTL file | Line hit | Line excluded | Line total | Toggle hit | Toggle excluded | Toggle total |
 |---|---:|---:|---:|---:|---:|---:|
@@ -289,3 +289,4 @@ the tile. Verilator has 2 states, so an `X` in the reference is 0 and is compare
 | 2026-12-05 | The responder raises `tile_error` at a random clock of the run; `a_tile_error_seen`; `c_tile_access_before_start` and `c_tile_error_in_run` counted and required by `rows_closure_test`; `c_tile_access_at_done` removed (no correct cluster can hit it); `rows_random_test` starts every other set's runs right after the inputs; the tile error in `rows_error_test` 3 times | Clean tree (`git clean -xfdq`), `JOBS=2`. `make regress`, seeds 1 and 2: 9 of 9, 0 mismatches, 0 assertion errors, 0 responder rule breaks, closure 100.0% (108 runs); cover hits 30 and 3 on both seeds. `make regress TILES=2`, seed 1: 9 of 9, closure 100.0% (106 runs), hits 30 and 3. `make mutants`: 4 of 4 planted bugs caught by 3 of 3 tests each. `make lint` clean. `tools/check_repo.py` 0 problems |
 | 2026-12-05 | `tile_error_offset` in `cluster_agent_cfg`; `rows_error_test` raises its 3 tile errors 2 clocks after `tile_start`, at random and in the clock of `tile_done`; `c_tile_error_at_done` counted (required with the responder); planted bug `BUG_ERR_AT_DONE`, `BUGS` 5 bits, per-bug mutant tests | Clean tree (`git clean -xfdq`), `JOBS=2`. `make regress`, seeds 1 and 2: 9 of 9, 0 mismatches, 0 assertion errors, closure 100.0% (108 runs), cover hits 30, 2, 1 on both. `make regress TILES=2`, seed 1: 9 of 9, closure 100.0% (106 runs), hits 30, 2, 1. Planted bugs: 5 of 5 caught, bits 0 to 3 by 3 of 3 tests, bit 4 by 2 of 2 through `a_tile_error_seen` only. `make lint` clean. `tools/check_repo.py` 0 problems |
 | 2026-12-06 | Code coverage closed: a 16-tile coverage build; `rows_random_test` with all-ones and all-zeros program words and random first flip-flop rows; a table of 700; a tile error on every tile; `rows_count_test`; `coverage_exclude.txt`, `make coverage` strict | `make coverage` from a clean tree, `JOBS=2`, seeds 1, 2, 3, 4 each by itself: passed, every point hit or excluded (table above). `make regress SEED=1,2,3,4`: 40 of 40 runs passed (10 tests). `make mutants SEED=1`: 5 of 5 bugs caught, 14 of 14 runs |
+| 2026-12-06 | Tile-load check: `cluster_tile_monitor` and the scoreboard compare every program word and first flip-flop row on the tile side with the load port | `make coverage` from a clean tree, `JOBS=2`, seeds 1, 2, 3, 4 each by itself: passed, the same points. `make regress SEED=1,2,3,4`: 40 of 40 runs passed, 0 tile loads wrong. `make mutants SEED=1`: 5 of 5 bugs caught, 14 of 14 runs. Top level `make rows-regress SEED=1` (real tiles, no tile monitor): 9 of 9 passed |
