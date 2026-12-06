@@ -3,6 +3,7 @@
 //
 //   +SEED=n          the plan's seed (default 1)          +MAX_CLOCKS=n   host clocks per run
 //   +GAP=p, +GAP_MIN=n, +GAP_MAX=n   the stream's gaps    +IMG_DIR=dir    the images (build)
+//   +SETTLE=n        cluster clocks before rows are read  +MAX_MSGS=n     messages per check (10)
 //   +HOST_NS, +CLUSTER_NS, +PHASE_NS, +FW: read by tb_lanesim_top
 class lanesim_base_test extends uvm_test;
   `uvm_component_utils(lanesim_base_test)
@@ -35,6 +36,8 @@ class lanesim_base_test extends uvm_test;
     if ($value$plusargs("GAP_MAX=%d", v))    cfg.gap_max    = v;
     if ($value$plusargs("MAX_CLOCKS=%d", v)) cfg.max_clocks = v;
     if ($value$plusargs("IMG_DIR=%s", s))    cfg.img_dir    = s;
+    if ($value$plusargs("SETTLE=%d", v))     cfg.settle     = v;
+    if ($value$plusargs("MAX_MSGS=%d", v))   cfg.max_msgs   = v;
     env = lanesim_env::type_id::create("env", this);
   endfunction
 

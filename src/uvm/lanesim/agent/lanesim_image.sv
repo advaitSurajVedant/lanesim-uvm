@@ -1,16 +1,23 @@
 // An image (src/components/compiler/README.md, "The image"): its words, read from image.hex, and
-// the sections the sequences and the counters need. The testbench never runs the design: it only
-// reads the image's map, and changes a word to make a bad image.
+// its sections. The plan model and the scoreboard take what the machine must hold and do from
+// here; a sequence changes a word to make a bad image.
 class lanesim_image extends uvm_object;
   `uvm_object_utils(lanesim_image)
   string       file;
   logic [31:0] words[$];
 
   // the sections, from parse()
+  bit          ok;                       // every section is where the counts say
   int unsigned tiles;
+  logic [74:0] prog[$][$];               // per tile: the instructions
+  int unsigned ff_base[$];               // per tile: the first flip-flop row
+  logic [31:0] xchg[$];                  // the exchange entries
+  logic [31:0] init_rows[$];             // starting rows  {value, 16'b0, tile, field}
+  logic [31:0] in_rows[$];               // input rows     {first, 16'b0, tile, field}
+  logic [31:0] out_rows[$];              // output rows    {check, 16'b0, tile, field}, one per output bit
   int unsigned n_init;                   // starting rows: the firmware's first n_init WRITEs
-  int unsigned n_in_bits;                // input bits: rows with first = 1
-  int          in_bit[int unsigned];     // {tile, field} of an input row -> its input bit
+  int unsigned n_in_bits;                // input bits with rows: rows with first = 1
+  int          in_bit[int unsigned];     // {tile, field} of an input row -> its group, from 0
   int          out_bit[int unsigned];    // {tile, field} of an output row -> its output bit
   bit          out_check[$];             // per output bit: a check output (fail*)
 
@@ -35,30 +42,62 @@ class lanesim_image extends uvm_object;
     return {row[14:11], row[10:0]};
   endfunction
 
+  // The word at k, then k + 1; 0 past the end, and ok cleared.
+  local function logic [31:0] at(inout int unsigned k);
+    if (k >= words.size()) begin
+      ok = 1'b0;
+      return '0;
+    end
+    k++;
+    return words[k - 1];
+  endfunction
+
   function void parse();
     int unsigned k = 1, n;
-    in_bit.delete(); out_bit.delete(); out_check.delete();
+    ok = words.size() > 1;
+    prog.delete(); ff_base.delete(); xchg.delete(); init_rows.delete(); in_rows.delete();
+    out_rows.delete(); in_bit.delete(); out_bit.delete(); out_check.delete();
     n_in_bits = 0;
-    tiles = words[k++];
+    n_init    = 0;
+    tiles = at(k);
+    if (tiles > 16) begin ok = 1'b0; return; end
     for (int t = 0; t < tiles; t++) begin
-      n = words[k++];
-      k += 3 * n + 1;
+      logic [74:0] p[$];
+      n = at(k);
+      if (n > 1024) begin ok = 1'b0; return; end
+      for (int i = 0; i < n; i++) begin
+        logic [31:0] w0, w1, w2;
+        w0 = at(k);
+        w1 = at(k);
+        w2 = at(k);
+        p.push_back({w2[10:0], w1, w0});
+      end
+      prog.push_back(p);
+      ff_base.push_back(at(k));
     end
-    k += words[k] + 1;                   // the exchange table
-    n_init = words[k++];
-    k += n_init;
-    n = words[k++];
+    n = at(k);
+    if (n > 1024) begin ok = 1'b0; return; end
+    repeat (n) xchg.push_back(at(k));
+    n_init = at(k);
+    if (n_init > 16384) begin ok = 1'b0; return; end
+    repeat (n_init) init_rows.push_back(at(k));
+    n = at(k);
+    if (n > 256) begin ok = 1'b0; return; end
     for (int i = 0; i < n; i++) begin
-      logic [31:0] r = words[k++];
+      logic [31:0] r = at(k);
       if (r[31]) n_in_bits++;
+      in_rows.push_back(r);
       in_bit[key(r)] = n_in_bits - 1;
     end
-    n = words[k++];
+    n = at(k);
+    if (n > 256) begin ok = 1'b0; return; end
     for (int i = 0; i < n; i++) begin
-      logic [31:0] r = words[k++];
+      logic [31:0] r = at(k);
+      out_rows.push_back(r);
       out_bit[key(r)] = i;
       out_check.push_back(r[31]);
     end
+    if (k + 1 != words.size()) ok = 1'b0;
   endfunction
 
   // The firmware's sum (src/fw/README.md): a rotation left by 5, then an add.

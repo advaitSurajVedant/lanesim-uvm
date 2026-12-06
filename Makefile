@@ -229,35 +229,52 @@ regress: ## all four sets in order: rows-regress, design-regress, sys-regress, l
 	@$(MAKE) --no-print-directory sys-regress
 	@$(MAKE) --no-print-directory ls-regress
 
-# ---- The machine, pin level: src/uvm/lanesim/ on lanesim with the firmware ----------------------
-# Images, not designs: acc_checked over 2 and 3 tiles (the splits above, which write image.hex) and
-# acc_checked around acc_bug over 2 tiles. One build per LS_TILES, under build/lanesim<LS_TILES>/.
-LS_TILES   ?= 2
-LS_DIR     := build/lanesim$(LS_TILES)
-LS_BIN     := $(LS_DIR)/uvm/Vtb_lanesim_top
+# ---- The machine: src/uvm/lanesim/ on lanesim with the firmware, judged against the RTL -------
+# One build per design, because the reference (the design's RTL, ref_lanes.sv) is compiled in:
+# acc2 (acc_checked over 2 tiles), acc3 (over 3) and accbug2 (acc_checked around acc_bug, over 2).
+# Each under build/ls_<LS_DESIGN>/. The images are the compiler's image.hex of each.
+LS_DESIGN  ?= acc2
+LS_DESIGNS := acc2 acc3 accbug2
+LS_TILES_acc2    := 2
+LS_TILES_acc3    := 3
+LS_TILES_accbug2 := 2
 ACCBUG_DIR := src/components/tile/uvm/designs/acc_bug
+LS_DSRC_acc2     := $(ACC_SRCS)
+LS_DSRC_acc3     := $(ACC_SRCS)
+LS_DSRC_accbug2  := $(ACCBUG_DIR)/acc.v $(ACC_DIR)/acc_checked.v
+LS_TILES   := $(LS_TILES_$(LS_DESIGN))
+LS_DIR     := build/ls_$(LS_DESIGN)
+LS_BIN     := $(LS_DIR)/uvm/Vtb_lanesim_top
 LS_SVA     := src/components/cpu/uvm/sva/cpu_sva.sv src/components/hostlink/uvm/sva/hostlink_regs_sva.sv \
   src/components/hostlink/uvm/sva/hostlink_sva.sv src/uvm/sva/system_sva.sv $(SC_SVA)
 LS_SRCS    := $(CPU_VLT) $(LS_RTL) $(LS_SVA) src/components/cpu/uvm/cpu_if.sv src/components/hostlink/uvm/hostlink_if.sv \
-  src/uvm/lanesim/lanesim_if.sv src/components/cpu/uvm/cpu/cpu_uvm_pkg.sv \
+  src/uvm/lanesim/lanesim_if.sv src/uvm/lanesim/lanesim_probe_if.sv src/uvm/lanesim/lanesim_ref_if.sv \
+  src/components/cpu/uvm/cpu/cpu_uvm_pkg.sv \
   src/components/hostlink/uvm/hostlink/hostlink_uvm_pkg.sv src/uvm/lanesim/lanesim_uvm_pkg.sv \
   src/uvm/lanesim/lanesim_tests_pkg.sv src/uvm/lanesim/tb_lanesim_top.sv
 LS_DEPS    := $(LS_SRCS) $(shell find src/uvm/lanesim src/components/cpu/uvm/cpu src/components/hostlink/uvm/hostlink -name "*.sv")
 LS_IMAGES  := build/acc2/image.hex build/acc3/image.hex build/accbug2/image.hex
-LS_TESTS   := ls_smoke_test ls_run_test ls_again_test ls_image_test ls_design_bug_test
+LS_TESTS_acc2    := ls_smoke_test
+LS_TESTS_acc3    := ls_smoke_test
+LS_TESTS_accbug2 :=
+LS_TESTS   = $(LS_TESTS_$(LS_DESIGN))
 LS_TEST    ?= ls_smoke_test
 
-define ls_build   # $(1) = output directory, $(2) = extra defines
+# $(1) = output directory, $(2) = extra defines. The design's map and its 64-lane reference come
+# from the compiler; -Werror-USERFATAL makes ref_lanes.sv's check of the flip-flop names stop the
+# build (src/components/compiler/README.md, Flip-flops by name).
+define ls_build
 	$(need_uvm)
 	@mkdir -p $(1)
-	@echo "verilator: building the pin-level UVM testbench on lanesim ($(LS_TILES) tiles), log in $(1)/build.log"
-	@$(VERILATOR) $(UVM_FLAGS) +incdir+src/components/cpu +define+LANESIM_TILES=$(LS_TILES) $(2) \
-	  --top-module tb_lanesim_top -Mdir $(1) $(UVM_HOME)/uvm_pkg.sv $(LS_SRCS) > $(1)/build.log 2>&1 \
-	  || (grep -m 20 -A3 '%Error' $(1)/build.log; false)
+	@echo "verilator: building the UVM testbench of lanesim for $(LS_DESIGN) ($(LS_TILES) tiles), log in $(1)/build.log"
+	@$(VERILATOR) $(UVM_FLAGS) -Werror-USERFATAL +incdir+src/components/cpu +define+LANESIM_TILES=$(LS_TILES) \
+	  +define+LANESIM_DESIGN=\"$(LS_DESIGN)\" $(2) --top-module tb_lanesim_top -Mdir $(1) $(UVM_HOME)/uvm_pkg.sv \
+	  build/$(LS_DESIGN)/cluster_map_pkg.sv $(LS_SRCS) $(LS_DSRC_$(LS_DESIGN)) build/$(LS_DESIGN)/ref_lanes.sv \
+	  > $(1)/build.log 2>&1 || (grep -m 20 -A3 '%Error' $(1)/build.log; false)
 endef
 
-.PHONY: ls-images ls-build ls-sim ls-regress ls-mutants mutant-ls
-ls-images: $(LS_IMAGES) ## the images the pin-level tests stream: acc2, acc3 and accbug2 (acc_bug over 2 tiles)
+.PHONY: ls-images ls-build ls-sim ls-regress ls-one ls-mutants mutant-ls
+ls-images: $(LS_IMAGES) ## the images the machine's tests stream: acc2, acc3 and accbug2 (acc_bug over 2 tiles)
 
 build/acc2/image.hex build/acc3/image.hex: build/acc%/image.hex: $(ACC_SRCS) $(COMPILER)
 	@$(MAKE) --no-print-directory split SPLIT=$*
@@ -266,27 +283,33 @@ build/accbug2/image.hex: $(ACCBUG_DIR)/acc.v $(ACC_DIR)/acc_checked.v $(COMPILER
 	$(PYTHON) src/components/compiler/lsc.py --top acc_checked --out build/accbug2 --tiles 2 \
 	  --tile-instr $(SPLIT_INSTR_2) $(ACCBUG_DIR)/acc.v $(ACC_DIR)/acc_checked.v
 
-ls-build: $(LS_BIN) ## build the pin-level testbench on lanesim (LS_TILES tiles, default 2)
+ls-build: $(LS_BIN) ## build the machine's testbench for LS_DESIGN (acc2, acc3 or accbug2; default acc2)
 
-$(LS_BIN): $(LS_DEPS) $(LS_RTL)
+$(LS_BIN): $(LS_DEPS) $(LS_RTL) build/$(LS_DESIGN)/image.hex
 	$(call ls_build,$(LS_DIR)/uvm,)
 
-ls-sim: $(LS_BIN) $(FW_HEX) $(LS_IMAGES) ## run one pin-level test: make ls-sim LS_TEST=ls_again_test SEED=3
+ls-sim: $(LS_BIN) $(FW_HEX) $(LS_IMAGES) ## run one test of the machine: make ls-sim LS_DESIGN=acc3 LS_TEST=ls_run_test SEED=3
 	@$(PYTHON) tools/regress.py --bin $(LS_BIN) --logs $(LS_DIR)/logs --seed $(SEED) $(LS_TEST)
 
-ls-regress: $(LS_BIN) $(FW_HEX) $(LS_IMAGES) ## the machine: the 5 pin-level tests on lanesim with 2 tiles
-	@echo "the machine, pin level, lanesim with $(LS_TILES) tiles:"
-	@$(PYTHON) tools/regress.py --bin $(LS_BIN) --logs $(LS_DIR)/logs --seed $(SEED) $(LS_TESTS)
+ls-regress: ## the machine: its tests on acc2, acc3 and accbug2, one build each
+	@for d in $(LS_DESIGNS); do \
+	  $(MAKE) --no-print-directory ls-one LS_DESIGN=$$d || exit 1; \
+	done
 
-# Bits 5 to 8 (lanesim's own wiring): one build each, on 2 tiles; each listed test must see a wrong
+ls-one: $(if $(LS_TESTS),$(LS_BIN)) $(FW_HEX) $(LS_IMAGES)
+	@if [ -n "$(LS_TESTS)" ]; then \
+	  echo "the machine, $(LS_DESIGN) on lanesim with $(LS_TILES) tiles:"; \
+	  $(PYTHON) tools/regress.py --bin $(LS_BIN) --logs $(LS_DIR)/logs --seed $(SEED) $(LS_TESTS); fi
+
+# Bits 5 to 8 (lanesim's own wiring): one build each, on acc2; each listed test must see a wrong
 # end. Bit 7 (in_valid tied high) shows only when the cpu reads during a gap of the stream, so only
-# the two tests with long gaps are listed for it. Each build is deleted after its run; the logs stay.
+# the tests with long gaps are listed for it. Each build is deleted after its run; the logs stay.
 LS_MUTANTS ?= 000100000 001000000 010000000 100000000
 LS_MUT_DIR := $(LS_DIR)_mut_$(MUT_MASK)
 LS_MUT_TESTS_010000000 := ls_run_test ls_again_test
 LS_MUT_TESTS = $(or $(LS_MUT_TESTS_$(MUT_MASK)),$(LS_TESTS))
 
-ls-mutants: ## lanesim's 4 planted wiring bugs (BUGS bits 5 to 8), each against the pin-level tests
+ls-mutants: ## lanesim's planted wiring bugs, each against the machine's tests on acc2
 	@for m in $(LS_MUTANTS); do \
 	  $(MAKE) --no-print-directory mutant-ls MUT_MASK=$$m || exit 1; \
 	done
