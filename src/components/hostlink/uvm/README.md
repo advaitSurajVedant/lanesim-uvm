@@ -154,27 +154,37 @@ What the covergroups cannot show: which RTL lines and which signal bits the test
 `make coverage` builds both testbenches (the link level and the
 [register front-end level](#register-front-end-level)) again with Verilator's `--coverage-line
 --coverage-toggle` in `build/cov/` (the normal builds stay without it, since coverage slows the
-simulation), runs every test of `make regress` once on `SEED`, and merges the 18 data files with
+simulation), runs every test of `make regress` once on `SEED` (12 at the link level, 7 at the
+register front-end level) and merges the 19 data files with
 [`tools/coverage.py`](../../../../tools/coverage.py). A line point is one block of statements. A
 toggle point is one bit in one direction, so a bit has two.
 
-Measured 2026-12-06 from a clean tree (`git clean -xfdq`), `SEED=1`, `JOBS=2`: 368 s,
-`build/cov/` 1.7 GB.
+Every point is hit by a test or listed with its reason in
+[`coverage_exclude.txt`](coverage_exclude.txt). `make coverage` runs `tools/coverage.py --strict`:
+it fails on a point neither hit nor excluded, on an exclusion that excludes nothing and on one
+that matches a hit point.
 
-| RTL file | Line points hit / total | % | Toggle points hit / total | % |
-|---|---:|---:|---:|---:|
-| `hostlink_pkg.sv` | 0 / 0 | - | 0 / 0 | - |
-| `hostlink_reset.sv` | 3 / 3 | 100.0 | 8 / 8 | 100.0 |
-| `hostlink_sync.sv` | 3 / 3 | 100.0 | 34 / 34 | 100.0 |
-| `hostlink_fifo.sv` | 12 / 12 | 100.0 | 500 / 500 | 100.0 |
-| `hostlink_exec.sv` | 25 / 25 | 100.0 | 1,400 / 1,442 | 97.1 |
-| `hostlink_rbuf.sv` | 6 / 6 | 100.0 | 300 / 300 | 100.0 |
-| `hostlink.sv` | 0 / 0 | - | 1,294 / 1,334 | 97.0 |
-| `hostlink_regs.sv` | 24 / 24 | 100.0 | 740 / 742 | 99.7 |
-| Total | 73 / 73 | 100.0 | 4,276 / 4,360 | 98.1 |
+Measured 2026-12-06 from a clean tree (`git clean -xfdq`), `JOBS=2`: `SEED=1` 322 s with both
+builds, `build/cov/` 1.7 GB. The same numbers on seeds 2, 3 and 4 (24 s to 28 s each, builds
+reused).
 
-The 84 points never hit are listed in `build/cov/holes.txt`. They are not yet closed by a test
-or excluded with a reason.
+| RTL file | Line hit | Line excluded | Line total | Toggle hit | Toggle excluded | Toggle total |
+|---|---:|---:|---:|---:|---:|---:|
+| `hostlink_pkg.sv` | 0 | 0 | 0 | 0 | 0 | 0 |
+| `hostlink_reset.sv` | 3 | 0 | 3 | 8 | 0 | 8 |
+| `hostlink_sync.sv` | 3 | 0 | 3 | 34 | 0 | 34 |
+| `hostlink_fifo.sv` | 12 | 0 | 12 | 500 | 0 | 500 |
+| `hostlink_exec.sv` | 25 | 0 | 25 | 1,409 | 33 | 1,442 |
+| `hostlink_rbuf.sv` | 6 | 0 | 6 | 300 | 0 | 300 |
+| `hostlink.sv` | 0 | 0 | 0 | 1,303 | 31 | 1,334 |
+| `hostlink_regs.sv` | 24 | 0 | 24 | 740 | 2 | 742 |
+| Total | 73 | 0 | 73 | 4,294 | 66 | 4,360 |
+
+| Exclusion reason | Points | What |
+|---|---:|---|
+| Constant by construction | 2 | `late_ack` of `hostlink_regs`: set only with planted bug `BUG_REGS_LATE_ACK` |
+| Forbidden by the specification | 2 | `rd_cnt[3]`: the cluster answers every `row_re` 5 clocks later (rule 2), so at most 6 `READ`s are in flight |
+| Counter bits a simulation cannot reach | 62 | `cycles` bits 16 to 31, in `hostlink` and `hostlink_exec` (bit 16 rises, only its fall is excluded). `hostlink_cycles_test` takes bits 0 to 15 up and down |
 
 ## Run it
 
@@ -213,6 +223,7 @@ mismatch: commands to the cluster, results to the host.
 | 2026-12-05 | Cluster model with the cluster's 5-clock row read | 8 of 8 tests passed (`make regress`, seed 1), 0 mismatches, 0 assertion errors, `hostlink_closure_test` at 100%. 5 of 5 planted bugs caught by both tests (`make mutants`). `make lint` clean. Measurements: the Before column above |
 | 2026-12-05 | `READ`s in flight, return buffer, `RUN` with a count, `LOAD` and `RUN` as barriers, `head` and `spare` registers | 11 of 11 tests passed (`make regress`, seed 1, clean build; also seeds 2 and 3), 0 mismatches, 0 assertion errors, `hostlink_closure_test` at 100% of 12 covergroups. 9 of 9 planted bugs caught by both tests (`make mutants`). `make lint` clean. Measurements: the After column above |
 | 2026-12-06 | Planted bugs on 8 seeds; the tests of planted bug `0000000100000` are now backpressure and burst | `make mutants SEED=1,2,3,4,5,6,7,8` from a clean tree: 13 of 13 planted bugs (9 of `hostlink`, 4 of `hostlink_regs`) caught by both of their tests on all 8 seeds, 208 runs. `make regress SEED=1,2`: 11 of 11 link-level and 7 of 7 register front-end tests passed on both seeds |
+| 2026-12-06 | Code coverage closed: `hostlink_cycles_test` (one `RUN` of 65,540), `coverage_exclude.txt`, `make coverage` strict | `make coverage` from a clean tree, `JOBS=2`, seeds 1, 2, 3, 4 each by itself: passed, every point hit or excluded (table above) |
 
 The real cluster in place of the model runs in the [top-level tests](../../../uvm/README.md). It
 found one gap in this testbench: `hostlink_cluster_monitor` kept its `READ`s in flight over a
