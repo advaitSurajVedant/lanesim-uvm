@@ -36,7 +36,7 @@ TB_SRCS := ../tile/rtl/tile_pkg.sv ../cluster/rtl/cluster_pkg.sv uvm/hostlink_if
   uvm/hostlink/tb_hostlink_top.sv
 TESTS   := hostlink_smoke_test hostlink_traffic_test hostlink_ratio_test hostlink_backpressure_test \
   hostlink_reset_test hostlink_cmds_test hostlink_order_test hostlink_burst_test hostlink_run_test \
-  hostlink_load_test hostlink_closure_test
+  hostlink_cycles_test hostlink_load_test hostlink_closure_test
 TEST    ?= hostlink_smoke_test
 
 # The register front-end level: hostlink_regs in front of hostlink, a bus agent for the CPU.
@@ -88,8 +88,9 @@ regress-regs: $(REGS_BIN) ## run the tests of the register front-end level only
 # Separate builds of both testbenches with Verilator's line and toggle coverage in build/cov/
 # (coverage slows the simulation, so the normal builds stay without it). Every test of `make
 # regress` runs once on SEED and writes one data file into build/cov/data/; tools/coverage.py
-# merges them and prints the table for the files of rtl/hostlink.f. The points never hit are
-# listed in build/cov/holes.txt. A failed build or test fails the target; holes do not.
+# merges them and prints the table for the files of rtl/hostlink.f. Every point must be hit or
+# listed with its reason in uvm/coverage_exclude.txt: a point that is neither (build/cov/holes.txt),
+# a stale exclusion or a failed build or test fails the target.
 COV_FLAGS := --coverage-line --coverage-toggle
 COV_DIR   := build/cov
 COV_BIN   := $(COV_DIR)/uvm/Vtb_hostlink_top
@@ -107,6 +108,7 @@ coverage: $(COV_BIN) $(COV_REGS) ## line and toggle coverage of the RTL over eve
 	@$(PYTHON) ../../../tools/regress.py --bin $(COV_REGS) --logs $(COV_DIR)/logs_regs --seed $(SEED) \
 	  $(call cov_args,$(REGS_TESTS)) $(REGS_TESTS)
 	@$(PYTHON) ../../../tools/coverage.py --flist rtl/hostlink.f --out $(COV_DIR) \
+	  --exclude uvm/coverage_exclude.txt --strict \
 	  --title "hostlink, regress (link and register front-end levels), SEED=$(SEED)" $(COV_DIR)/data/*.dat
 
 $(COV_BIN): $(RTL) $(TB_SRCS) $(shell find uvm -name "*.sv")

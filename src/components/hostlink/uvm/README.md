@@ -51,7 +51,7 @@ that the link took would show as an extra result.
 | H7 | Return results in the order of their commands | `hostlink_order_test`: on every tile a `READ` before, between and after `WRITE`s of the same row, no gaps; `READ`s, `RUN`, `READ`s, 20 times; `WRITE`, `READ`, `RUN`, `LOAD` mixed with no gaps and the host stalling half the time; `RUN` and `READ` mixed with runs of 1 to 60 clocks | | Scoreboard |
 | H8 | Reach 100% of the coverage model | `hostlink_closure_test`: every sequence above in one simulation | All 12 covergroups | The test fails below 100% |
 | H9 | Issue one `READ` per cluster clock when nothing blocks | `hostlink_burst_test`: bursts of 1 to 40 `READ`s back to back with the host taking at once, then the same with host stalls up to 40 clocks | `READ`s in flight: 1, 2, 3-5, 6+ | `a_read_rate`; the sequence fails a burst of n that takes more than n cluster clocks from first to last `row_re` (40 of 40 passed); scoreboard |
-| H10 | Run a `RUN` of N cycles, stop it on `error`, keep it behind `READ`s | `hostlink_run_test`: N = 0, 1, 2, 3, 9, 10, 57, 200; `error` high in the first, a middle and the last cycle (N = 1, 5, 40); `RUN` right behind 1 to 6 `READ`s and right behind a `WRITE`; `error` high before the `RUN` (N = 0, 3, 5, 9, 13) | `RUN` count 0, 1, 2-9, 10+; ended by count, by `error`; `RUN` waited for a `READ` in flight | Scoreboard (starts and results), `a_run_starts`, `a_no_start_reading`, `a_idle_cluster_only` |
+| H10 | Run a `RUN` of N cycles, stop it on `error`, keep it behind `READ`s | `hostlink_run_test`: N = 0, 1, 2, 3, 9, 10, 57, 200; `error` high in the first, a middle and the last cycle (N = 1, 5, 40); `RUN` right behind 1 to 6 `READ`s and right behind a `WRITE`; `error` high before the `RUN` (N = 0, 3, 5, 9, 13). `hostlink_cycles_test`: one `RUN` of N = 65,540 with runs of 1 clock, so the cluster's `cycles` passes 2^16 (`+LONG_N=n` for another N) | `RUN` count 0, 1, 2-9, 10+; ended by count, by `error`; `RUN` waited for a `READ` in flight | Scoreboard (starts and results), `a_run_starts`, `a_no_start_reading`, `a_idle_cluster_only` |
 | H11 | Hold `LOAD` until the row port is quiet | `hostlink_load_test`: `LOAD` right behind 1 to 6 `READ`s; right behind a `WRITE` and behind 1 to 6 `WRITE`s in a row; `WRITE` and `READ` right behind a `LOAD` | `LOAD` waited for a `READ` in flight; `LOAD` waited for the window after a `WRITE` | `a_load_quiet`, scoreboard |
 
 ## Do the tests fail when they should?
@@ -197,6 +197,7 @@ Logs go to `build/logs/`. One build takes about 2 minutes with `JOBS=2`.
 | `+RUN_MIN`, `+RUN_MAX` | 1, 20 | Clocks `busy` stays high per run (most tests set their own) |
 | `+STALL=p`, `+STALL_MAX=n` | 0, 8 | % chance per host clock that the host stops taking results, and the longest stop |
 | `+TILES=n` | 16 | Tiles in the cluster model |
+| `+LONG_N=n` | 65,540 | N of the one `RUN` of `hostlink_cycles_test` |
 | `+WATCHDOG_US=n` | 100 | A test that moves nothing for this long reports the link stuck and ends |
 | `SEED=n` | 1 | Every random choice |
 

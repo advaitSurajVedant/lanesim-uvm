@@ -11,6 +11,7 @@
 //   hostlink_order_test         READ around a WRITE, READ RUN READ, all mixed      H7
 //   hostlink_burst_test         READ bursts of 1 to 40, one per cluster clock      H9
 //   hostlink_run_test           RUN counts 0 to 200, early stop, barrier           H10
+//   hostlink_cycles_test        one RUN of 65,540: cycles passes 2^16             H10
 //   hostlink_load_test          LOAD behind READs and WRITEs                       H11
 //   hostlink_closure_test       all of the above in one simulation                 coverage 100%
 //   hostlink_perf_test          READ latency, clocks per simulated cycle           measurements
@@ -40,6 +41,7 @@ package hostlink_tests_pkg;
   `include "uvm/hostlink/tests/hostlink_burst_test.sv"
   `include "uvm/hostlink/seq/hostlink_run_vseq.sv"
   `include "uvm/hostlink/tests/hostlink_run_test.sv"
+  `include "uvm/hostlink/tests/hostlink_cycles_test.sv"
   `include "uvm/hostlink/seq/hostlink_load_vseq.sv"
   `include "uvm/hostlink/tests/hostlink_load_test.sv"
   `include "uvm/hostlink/seq/hostlink_closure_vseq.sv"
