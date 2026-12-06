@@ -52,7 +52,9 @@ A passing testbench is only worth something if it fails on a broken design.
 | One flipped bit in the program | `make fault-demo` | Scoreboard mismatches |
 
 `BUGS` is a parameter of the tile with one bit per planted bug (`tile_pkg`). The mutants are built
-with the default `MIN_DIST` = 4, where the paths for 4 and 5 are the only ones.
+with the default `MIN_DIST` = 4, where the paths for 4 and 5 are the only ones. On seeds 1 to 8
+(`make mutants SEED=1,2,3,4,5,6,7,8`, 2026-12-06) each of the 4 was caught by both of its tests
+on all 8 seeds.
 
 ## Instruction-level environment (`isa/`)
 
