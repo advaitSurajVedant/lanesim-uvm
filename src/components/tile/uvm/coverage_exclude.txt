@@ -1,0 +1,32 @@
+# Code coverage exclusions of the tile (make coverage, tools/coverage.py --exclude --strict).
+# One point per line or glob: <file> <line or signal[bit] glob> <reason>. Only three reasons are
+# allowed: constant by construction, forbidden by the specification, counter bits a simulation
+# cannot reach. uvm/README.md (Code coverage) has the counts.
+
+# ---- constant by construction ----
+rtl/tile_read.sv  83-94  constant by construction: fwd_paths() and chk_paths() only compute the localparams FWD and CHK; Verilator runs them while it builds the design
+rtl/tile*.sv  dec_gt_hi_tab[0]*       constant by construction: entry v is v > cfg_ff_base[9:5], and 0 > x is never true
+rtl/tile*.sv  dec_ge_lo_tab[31]:1->0  constant by construction: entry v is v >= cfg_ff_base[4:0], and 31 >= x is always true once loaded
+
+# ---- forbidden by the specification ----
+rtl/tile*.sv  cfg_ff_base[0]*  forbidden by the specification: cfg_ff_base is even (README, ports), so bit 0 never rises
+rtl/tile*.sv  dec_ge_lo_tab[30]:1->0  forbidden by the specification: 30 >= cfg_ff_base[4:0] is false only for 31, an odd cfg_ff_base (README, ports)
+
+# ---- counter bits a simulation cannot reach ----
+# cycles counts EDGEs. isa_count_test runs 65,540 (14 s), so bits 0 to 15 rise and fall.
+rtl/tile*.sv  cycles[16]:1->0  counter bits a simulation cannot reach: bit 16 rises at 2^16 counts (hit) and first falls after 2^17
+rtl/tile*.sv  cycles[17]*      counter bits a simulation cannot reach: bit 17 first rises after 2^17 counts
+rtl/tile*.sv  cycles[18]*      counter bits a simulation cannot reach: bit 18 first rises after 2^18 counts
+rtl/tile*.sv  cycles[19]*      counter bits a simulation cannot reach: bit 19 first rises after 2^19 counts
+rtl/tile*.sv  cycles[2?]*      counter bits a simulation cannot reach: bits 20 to 29, bit N first rises after 2^N counts
+rtl/tile*.sv  cycles[3?]*      counter bits a simulation cannot reach: bits 30 and 31, bit N first rises after 2^N counts
+# cycles_next (cycles + 1) and cycles_n2 are worked out one byte per clock. In the clocks after cycles
+# changes, a stale carry can add 1 to the next byte, so bit N can rise early, after 2^N - 2^16
+# counts. 65,540 counts toggle bits 16 and 17 both ways (hit).
+rtl/tile*.sv  cycles_next[18]*  counter bits a simulation cannot reach: bit 18 first rises after 2^18 - 2^16 counts at the earliest
+rtl/tile*.sv  cycles_next[19]*  counter bits a simulation cannot reach: bit 19 first rises after 2^19 - 2^16 counts at the earliest
+rtl/tile*.sv  cycles_next[2?]*  counter bits a simulation cannot reach: bits 20 to 29, bit N first rises after 2^N - 2^16 counts at the earliest
+rtl/tile*.sv  cycles_next[3?]*  counter bits a simulation cannot reach: bits 30 and 31, bit N first rises after 2^N - 2^16 counts at the earliest
+rtl/tile_ctrl.sv  cycles_n2[18]*  counter bits a simulation cannot reach: bit 18 first rises after 2^18 - 2^16 counts at the earliest
+rtl/tile_ctrl.sv  cycles_n2[19]*  counter bits a simulation cannot reach: bit 19 first rises after 2^19 - 2^16 counts at the earliest
+rtl/tile_ctrl.sv  cycles_n2[2?]*  counter bits a simulation cannot reach: bits 20 to 24, bit N first rises after 2^N - 2^16 counts at the earliest

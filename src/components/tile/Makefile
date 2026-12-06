@@ -84,7 +84,8 @@ ISA_BIN   := $(ISA_DIR)/uvm/Vtb_isa_top
 ISA_SRCS  := $(RTL) uvm/tile_if.sv uvm/sva/tile_sva.sv uvm/isa/isa_gen_pkg.sv uvm/isa/isa_uvm_pkg.sv \
              uvm/isa/isa_tests_pkg.sv uvm/isa/tb_isa_top.sv
 ISA_TESTS := isa_smoke_test isa_bypass_test isa_short_test isa_random_test isa_hazard_test \
-             isa_ff_test isa_host_test isa_port_test isa_dist_test isa_error_test isa_closure_test
+             isa_ff_test isa_ffbase_test isa_host_test isa_port_test isa_dist_test isa_error_test \
+             isa_count_test isa_closure_test
 ISA_TEST  ?= isa_bypass_test
 
 define isa_build   # $(1) = output directory, $(2) = extra defines
@@ -151,29 +152,45 @@ fault-demo: $(UVM_BIN) ## flip one truth-table bit in the program and show the s
 # Separate builds with Verilator's line and toggle coverage in build/cov/ (coverage slows the
 # simulation, so the normal builds stay without it). Every test of `make isa-regress` and of
 # `make regress` (DESIGN) runs once on SEED and writes one data file into build/cov/data/;
-# tools/coverage.py merges them and prints the table for the files of rtl/tile.f. The points never
-# hit are listed in build/cov/holes.txt. A failed build or test fails the target; holes do not.
+# tools/coverage.py merges them and prints the table for the files of rtl/tile.f. Two more
+# instruction-level builds, at MIN_DIST = 1 (every distance forwarded) and MIN_DIST = 6 (none
+# forwarded, every distance checked), run ISA_TESTS but isa_count_test (it does not depend on
+# MIN_DIST). Every point must be hit or listed with its reason in uvm/coverage_exclude.txt: a point
+# that is neither (build/cov/holes.txt), a stale exclusion or a failed build or test fails the
+# target.
 COV_FLAGS := --coverage-line --coverage-toggle
 COV_DIR   := build/cov
 COV_ISA   := $(COV_DIR)/isa/uvm/Vtb_isa_top
 COV_DES   := $(COV_DIR)/$(DESIGN)/uvm/Vtb_top
-# $(1) = tests: one data file per test and seed, build/cov/data/<test>_s<seed>.dat
-cov_args   = $(foreach t,$(1),--test-args $(t)=+verilator+coverage+file+$(COV_DIR)/data/$(t)_s{seed}.dat)
+COV_MDS   := 1 6
+COV_MD_TESTS := $(filter-out isa_count_test,$(ISA_TESTS))
+# $(1) = tests, $(2) = tag: one data file per test and seed, build/cov/data/<test><tag>_s<seed>.dat
+cov_args   = $(foreach t,$(1),--test-args $(t)=+verilator+coverage+file+$(COV_DIR)/data/$(t)$(2)_s{seed}.dat)
 
 .PHONY: coverage
-coverage: $(COV_ISA) $(COV_DES) ## line and toggle coverage of the RTL over every isa-regress and regress test (build/cov/)
+coverage: $(COV_ISA) $(foreach m,$(COV_MDS),$(COV_DIR)/isa_md$(m)/uvm/Vtb_isa_top) $(COV_DES) ## line and toggle coverage of the RTL: isa-regress (also at MIN_DIST 1 and 6) and regress (build/cov/)
 	@rm -rf $(COV_DIR)/data && mkdir -p $(COV_DIR)/data
 	@echo "instruction level, coverage build:"
 	@$(PYTHON) ../../../tools/regress.py --bin $(COV_ISA) --logs $(COV_DIR)/isa/logs --seed $(SEED) \
 	  $(call cov_args,$(ISA_TESTS)) $(ISA_TESTS)
+	@for m in $(COV_MDS); do \
+	  echo "instruction level, MIN_DIST=$$m, coverage build:"; \
+	  $(PYTHON) ../../../tools/regress.py --bin $(COV_DIR)/isa_md$$m/uvm/Vtb_isa_top \
+	    --logs $(COV_DIR)/isa_md$$m/logs --seed $(SEED) \
+	    $(call cov_args,$(COV_MD_TESTS),_md$${m}) $(COV_MD_TESTS) || exit 1; \
+	done
 	@echo "design level ($(DESIGN)), coverage build:"
 	@$(PYTHON) ../../../tools/regress.py --bin $(COV_DES) --prog $(BUILD)/prog.hex --logs $(COV_DIR)/$(DESIGN)/logs \
 	  --seed $(SEED) $(call cov_args,$(TESTS)) $(TESTS)
 	@$(PYTHON) ../../../tools/coverage.py --flist rtl/tile.f --out $(COV_DIR) \
-	  --title "tile, isa-regress + regress ($(DESIGN)), SEED=$(SEED)" $(COV_DIR)/data/*.dat
+	  --exclude uvm/coverage_exclude.txt --strict \
+	  --title "tile, isa-regress (MIN_DIST default, 1, 6) + regress ($(DESIGN)), SEED=$(SEED)" $(COV_DIR)/data/*.dat
 
 $(COV_ISA): $(ISA_SRCS) $(shell find uvm/isa -name "*.sv")
 	$(call isa_build,$(COV_DIR)/isa/uvm,$(COV_FLAGS))
+
+$(COV_DIR)/isa_md%/uvm/Vtb_isa_top: $(ISA_SRCS) $(shell find uvm/isa -name "*.sv")
+	$(call isa_build,$(COV_DIR)/isa_md$*/uvm,$(COV_FLAGS) +define+TILE_MIN_DIST=$*)
 
 $(COV_DES): $(BUILD)/prog.hex $(RTL) $(SRCS) $(shell find uvm -name "*.sv")
 	$(call design_build,$(COV_DIR)/$(DESIGN)/uvm,$(COV_FLAGS))

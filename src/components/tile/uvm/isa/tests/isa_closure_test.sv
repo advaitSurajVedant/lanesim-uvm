@@ -10,7 +10,8 @@ class isa_closure_test extends isa_base_test;
   endfunction
   function void check_phase(uvm_phase phase);
     if (env.cov.cg_raw.get_coverage() < 100.0 || env.cov.cg_instr.get_coverage() < 100.0 ||
-        env.cov.cg_run.get_coverage() < 100.0 || env.cov.cg_port.get_coverage() < 100.0)
+        env.cov.cg_run.get_coverage() < 100.0 || env.cov.cg_port.get_coverage() < 100.0 ||
+        env.cov.cg_ff_base.get_coverage() < 100.0)
       `uvm_error("COVERAGE", "the full set of sequences did not close coverage: see the report")
   endfunction
 endclass
