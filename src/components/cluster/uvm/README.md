@@ -180,7 +180,9 @@ Each planted RTL bug is one bit of the `BUGS` parameter (`rtl/cluster_pkg.sv`), 
 Bits 0 to 3 run `rows_random_test`, `rows_stall_test` and `rows_length_test`; each must report
 row mismatches. Bit 4 needs tile errors, which random programs never raise. It runs
 `rows_error_test` and `rows_closure_test`; each must report 0 mismatches and an assertion
-error (`regress.py --expect-bug`). Results of 2026-12-05, seed 1.
+error (`regress.py --expect-bug`). Results of 2026-12-05, seed 1. On seeds 1 to 8
+(`make mutants SEED=1,2,3,4,5,6,7,8`, 2026-12-06) every bug was caught by each of its tests on
+all 8 seeds.
 
 | Planted problem | `BUGS` | Row mismatches: random, stall, length | What else fires, in `rows_random_test` | Result |
 |---|---|---|---|---|

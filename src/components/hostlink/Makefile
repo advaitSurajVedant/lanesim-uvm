@@ -114,18 +114,23 @@ perf-regs: $(REGS_BIN) ## host clocks per WRITE, READ, RUN and per simulated cyc
 	done
 
 # Planted bugs (BUG_* in rtl/hostlink_pkg.sv). Bits 0 to 8 are in hostlink: each mutant is the
-# link level's testbench built with one bug and both MUT_TESTS must catch it. Bits 9 to 12 are in
-# hostlink_regs: each is the register front-end level's testbench built with one bug, and both
-# MUT_TESTS_REGS must catch it by a mismatch. Binary pointers still move every word right in a simulation, which
-# has no metastability, so that one must be caught by the pointer assertion with no mismatch
-# (--expect-bug); every other one by the scoreboard (--expect-mismatch). Each build is deleted
-# once its tests have run; the logs stay in build/mut_<mask>/logs.
-MUT_TESTS ?= hostlink_traffic_test hostlink_backpressure_test
+# link level's testbench built with one bug and both of its tests must catch it, on every seed
+# (make mutants SEED=1,2,3). The tests are the two below, except for BUG_SLOT (bit 5): that one
+# needs a full return buffer, which random traffic reaches only on some seeds, so its tests are
+# the two built to fill it. Bits 9 to 12 are in hostlink_regs: each is the register front-end
+# level's testbench built with one bug, and both MUT_TESTS_REGS must catch it by a mismatch.
+# Binary pointers still move every word right in a simulation, which has no metastability, so
+# that one must be caught by the pointer assertion with no mismatch (--expect-bug); every other
+# one by the scoreboard (--expect-mismatch). Each build is deleted once its tests have run; the
+# logs stay in build/mut_<mask>/logs.
+MUT_TESTS_DEFAULT       := hostlink_traffic_test hostlink_backpressure_test
+MUT_TESTS_0000000100000 := hostlink_backpressure_test hostlink_burst_test
+MUT_TESTS ?= $(or $(MUT_TESTS_$(MUT_MASK)),$(MUT_TESTS_DEFAULT))
 MUTANTS   ?= 0000000000010 0000000000100 0000000001000 0000000010000 0000000100000 0000001000000 \
   0000010000000 0000100000000
 
 .PHONY: mutants mutant-one mutant-regs-one
-mutants: ## hostlink and hostlink_regs with each planted bug in turn; the tests must catch every one
+mutants: ## hostlink and hostlink_regs with each planted bug in turn; its two tests must catch each one
 	@$(MAKE) --no-print-directory mutant-one MUT_MASK=0000000000001 MUT_EXPECT=--expect-bug
 	@for m in $(MUTANTS); do \
 	  $(MAKE) --no-print-directory mutant-one MUT_MASK=$$m MUT_EXPECT=--expect-mismatch || exit 1; \
