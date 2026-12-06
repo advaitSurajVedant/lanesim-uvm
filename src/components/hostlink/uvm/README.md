@@ -34,7 +34,9 @@ The scoreboard checks three things:
    the cluster model's: the cluster model compare.
 
 A reset flushes both queues, since the specification says queued words are gone, and restarts
-`error` and `cycles` of the reference if the reset reaches the cluster model. So no word may be
+`error` and `cycles` of the reference if the reset reaches the cluster model: `error` at 0,
+`cycles` at the knob `cycles_at_reset` of `hostlink_cfg`, which the cluster model's count also
+starts from (0 by default; the hostlink copies `cycles` whatever its value). So no word may be
 lost, repeated or reordered, before or after a reset. An answer to a `READ` from before a reset
 that the link took would show as an extra result.
 
@@ -51,7 +53,7 @@ that the link took would show as an extra result.
 | H7 | Return results in the order of their commands | `hostlink_order_test`: on every tile a `READ` before, between and after `WRITE`s of the same row, no gaps; `READ`s, `RUN`, `READ`s, 20 times; `WRITE`, `READ`, `RUN`, `LOAD` mixed with no gaps and the host stalling half the time; `RUN` and `READ` mixed with runs of 1 to 60 clocks | | Scoreboard |
 | H8 | Reach 100% of the coverage model | `hostlink_closure_test`: every sequence above in one simulation | All 12 covergroups | The test fails below 100% |
 | H9 | Issue one `READ` per cluster clock when nothing blocks | `hostlink_burst_test`: bursts of 1 to 40 `READ`s back to back with the host taking at once, then the same with host stalls up to 40 clocks | `READ`s in flight: 1, 2, 3-5, 6+ | `a_read_rate`; the sequence fails a burst of n that takes more than n cluster clocks from first to last `row_re` (40 of 40 passed); scoreboard |
-| H10 | Run a `RUN` of N cycles, stop it on `error`, keep it behind `READ`s | `hostlink_run_test`: N = 0, 1, 2, 3, 9, 10, 57, 200; `error` high in the first, a middle and the last cycle (N = 1, 5, 40); `RUN` right behind 1 to 6 `READ`s and right behind a `WRITE`; `error` high before the `RUN` (N = 0, 3, 5, 9, 13). `hostlink_cycles_test`: one `RUN` of N = 65,540 with runs of 1 clock, so the cluster's `cycles` passes 2^16 (`+LONG_N=n` for another N) | `RUN` count 0, 1, 2-9, 10+; ended by count, by `error`; `RUN` waited for a `READ` in flight | Scoreboard (starts and results), `a_run_starts`, `a_no_start_reading`, `a_idle_cluster_only` |
+| H10 | Run a `RUN` of N cycles, stop it on `error`, keep it behind `READ`s | `hostlink_run_test`: N = 0, 1, 2, 3, 9, 10, 57, 200; `error` high in the first, a middle and the last cycle (N = 1, 5, 40); `RUN` right behind 1 to 6 `READ`s and right behind a `WRITE`; `error` high before the `RUN` (N = 0, 3, 5, 9, 13). `hostlink_cycles_test`: the cluster model's count restarts at 0, `ffff_fff0`, `5555_5554`, `aaaa_aaa8` and 0 over resets (`cycles_at_reset`), with `RUN`s of 1, 3 or 20 and 0 after each, so every bit of `cycles` rises and falls in a checked result and the count wraps from `ffff_ffff` to 0 | `RUN` count 0, 1, 2-9, 10+; ended by count, by `error`; `RUN` waited for a `READ` in flight | Scoreboard (starts and results), `a_run_starts`, `a_no_start_reading`, `a_idle_cluster_only` |
 | H11 | Hold `LOAD` until the row port is quiet | `hostlink_load_test`: `LOAD` right behind 1 to 6 `READ`s; right behind a `WRITE` and behind 1 to 6 `WRITE`s in a row; `WRITE` and `READ` right behind a `LOAD` | `LOAD` waited for a `READ` in flight; `LOAD` waited for the window after a `WRITE` | `a_load_quiet`, scoreboard |
 
 ## Do the tests fail when they should?
@@ -157,15 +159,18 @@ What the covergroups cannot show: which RTL lines and which signal bits the test
 simulation), runs every test of `make regress` once on `SEED` (12 at the link level, 7 at the
 register front-end level) and merges the 19 data files with
 [`tools/coverage.py`](../../../../tools/coverage.py). A line point is one block of statements. A
-toggle point is one bit in one direction, so a bit has two.
+toggle point is one bit in one direction, so a bit has two. The `cycles` input of `hostlink` and
+`hostlink_exec` is in both builds; its points are hit at the link level (`hostlink_cycles_test`),
+and points are merged by file and line, so the register front-end level needs no test of its own
+for them.
 
 Every point is hit by a test or listed with its reason in
 [`coverage_exclude.txt`](coverage_exclude.txt). `make coverage` runs `tools/coverage.py --strict`:
 it fails on a point neither hit nor excluded, on an exclusion that excludes nothing and on one
 that matches a hit point.
 
-Measured 2026-12-06 from a clean tree (`git clean -xfdq`), `JOBS=2`: `SEED=1` 322 s with both
-builds, `build/cov/` 1.7 GB. The same numbers on seeds 2, 3 and 4 (24 s to 28 s each, builds
+Measured 2026-12-06 from a clean tree (`git clean -xfdq`), `JOBS=2`: `SEED=1` 318 s with both
+builds, `build/cov/` 1.7 GB. The same numbers on seeds 2, 3 and 4 (22 s to 23 s each, builds
 reused).
 
 | RTL file | Line hit | Line excluded | Line total | Toggle hit | Toggle excluded | Toggle total |
@@ -174,17 +179,17 @@ reused).
 | `hostlink_reset.sv` | 3 | 0 | 3 | 8 | 0 | 8 |
 | `hostlink_sync.sv` | 3 | 0 | 3 | 34 | 0 | 34 |
 | `hostlink_fifo.sv` | 12 | 0 | 12 | 500 | 0 | 500 |
-| `hostlink_exec.sv` | 25 | 0 | 25 | 1,409 | 33 | 1,442 |
+| `hostlink_exec.sv` | 25 | 0 | 25 | 1,440 | 2 | 1,442 |
 | `hostlink_rbuf.sv` | 6 | 0 | 6 | 300 | 0 | 300 |
-| `hostlink.sv` | 0 | 0 | 0 | 1,303 | 31 | 1,334 |
+| `hostlink.sv` | 0 | 0 | 0 | 1,334 | 0 | 1,334 |
 | `hostlink_regs.sv` | 24 | 0 | 24 | 740 | 2 | 742 |
-| Total | 73 | 0 | 73 | 4,294 | 66 | 4,360 |
+| Total | 73 | 0 | 73 | 4,356 | 4 | 4,360 |
 
 | Exclusion reason | Points | What |
 |---|---:|---|
 | Constant by construction | 2 | `late_ack` of `hostlink_regs`: set only with planted bug `BUG_REGS_LATE_ACK` |
 | Forbidden by the specification | 2 | `rd_cnt[3]`: the cluster answers every `row_re` 5 clocks later (rule 2), so at most 6 `READ`s are in flight |
-| Counter bits a simulation cannot reach | 62 | `cycles` bits 16 to 31, in `hostlink` and `hostlink_exec` (bit 16 rises, only its fall is excluded). `hostlink_cycles_test` takes bits 0 to 15 up and down |
+| Counter bits a simulation cannot reach | 0 | None. `cycles` is an input here, not a counter: `hostlink_cycles_test` starts the cluster model's count at chosen values, so all 32 bits rise and fall |
 
 ## Run it
 
@@ -207,7 +212,6 @@ Logs go to `build/logs/`. One build takes about 2 minutes with `JOBS=2`.
 | `+RUN_MIN`, `+RUN_MAX` | 1, 20 | Clocks `busy` stays high per run (most tests set their own) |
 | `+STALL=p`, `+STALL_MAX=n` | 0, 8 | % chance per host clock that the host stops taking results, and the longest stop |
 | `+TILES=n` | 16 | Tiles in the cluster model |
-| `+LONG_N=n` | 65,540 | N of the one `RUN` of `hostlink_cycles_test` |
 | `+WATCHDOG_US=n` | 100 | A test that moves nothing for this long reports the link stuck and ends |
 | `SEED=n` | 1 | Every random choice |
 
@@ -224,6 +228,7 @@ mismatch: commands to the cluster, results to the host.
 | 2026-12-05 | `READ`s in flight, return buffer, `RUN` with a count, `LOAD` and `RUN` as barriers, `head` and `spare` registers | 11 of 11 tests passed (`make regress`, seed 1, clean build; also seeds 2 and 3), 0 mismatches, 0 assertion errors, `hostlink_closure_test` at 100% of 12 covergroups. 9 of 9 planted bugs caught by both tests (`make mutants`). `make lint` clean. Measurements: the After column above |
 | 2026-12-06 | Planted bugs on 8 seeds; the tests of planted bug `0000000100000` are now backpressure and burst | `make mutants SEED=1,2,3,4,5,6,7,8` from a clean tree: 13 of 13 planted bugs (9 of `hostlink`, 4 of `hostlink_regs`) caught by both of their tests on all 8 seeds, 208 runs. `make regress SEED=1,2`: 11 of 11 link-level and 7 of 7 register front-end tests passed on both seeds |
 | 2026-12-06 | Code coverage closed: `hostlink_cycles_test` (one `RUN` of 65,540), `coverage_exclude.txt`, `make coverage` strict | `make coverage` from a clean tree, `JOBS=2`, seeds 1, 2, 3, 4 each by itself: passed, every point hit or excluded (table above). `make regress SEED=1,2,3,4`: 76 of 76 runs passed (19 tests; `regress-regs` 28 of 28). `make mutants SEED=1`: 13 of 13 bugs caught, 26 of 26 runs |
+| 2026-12-06 | `cycles` checked on every bit: the cluster model's count starts from `cycles_at_reset`; `hostlink_cycles_test` restarts it at 0, `ffff_fff0`, `5555_5554`, `aaaa_aaa8`, 0 (replaces the `RUN` of 65,540); no `cycles` exclusions | `make coverage` from a clean tree, `JOBS=2`, seeds 1, 2, 3, 4 each by itself: passed, every point hit or excluded, toggle 4,356 hit, 4 excluded. `make regress SEED=1,2,3,4`: 76 of 76 runs passed (`regress-regs` 28 of 28). `make mutants SEED=1`: 13 of 13 bugs caught, 26 of 26 runs |
 
 The real cluster in place of the model runs in the [top-level tests](../../../uvm/README.md). It
 found one gap in this testbench: `hostlink_cluster_monitor` kept its `READ`s in flight over a
