@@ -91,7 +91,7 @@ not time paths through `img_*`.
 
 ## system: interface
 
-`lanesim`'s figure [below](#lanesim) shows `system` inside it.
+`lanesim`'s figure [above](#lanesim) shows `system` inside it.
 
 | Signal | Direction | Bits | Meaning |
 |---|---|---:|---|

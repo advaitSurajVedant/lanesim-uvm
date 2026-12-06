@@ -159,6 +159,7 @@ and read data. See [Decisions](#decisions).
 `riscv64-unknown-elf-gcc` with `-march=rv32i -mabi=ilp32 -ffreestanding -nostdlib -nostartfiles`.
 The RAM is not reloaded by a reset, so a program must not rely on `.data` it changed before.
 
+## Numbers
 
 Size and clock speed measured on 2026-12-06 with the defaults (`RAM_WORDS` = 4,096, the core
 options in [Decisions](#decisions), no planted bug), with the input stream port.
