@@ -9,8 +9,9 @@ All the design and test code. The root holds only `README.md`, `Makefile`, `docs
 | `components/hostlink/` | Lets a host on its own clock queue work for the cluster | [hostlink](components/hostlink/README.md) |
 | `components/cpu/` | A small RISC-V computer (PicoRV32 core, vendored) | [cpu](components/cpu/README.md) |
 | `components/compiler/` | Turns a Verilog design into a program per tile | [compiler](components/compiler/README.md) |
-| `rtl/` | The components wired together: `system_cluster` and `system` | [rtl](rtl/README.md) |
+| `rtl/` | The components wired together: `system_cluster`, `system` and `lanesim` | [rtl](rtl/README.md) |
+| `fw/` | The firmware the cpu runs in `lanesim` (C) | [fw](fw/README.md) |
 | `uvm/` | UVM tests of the components together | [uvm](uvm/README.md) |
 
-Each component has its own `README.md` (specification), `rtl/`, `uvm/` or `tests/` (test plan),
+`rtl/`, `fw/` and `uvm/` are the top level, not components. Each component has its own `README.md` (specification), `rtl/`, `uvm/` or `tests/` (test plan),
 `docs/` and `Makefile`. Build and run from the root `Makefile` (`make help`) or inside a component.

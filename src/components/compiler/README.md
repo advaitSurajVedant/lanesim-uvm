@@ -40,6 +40,7 @@ or more tiles than `--tiles` (above 1).
 | File | For | What it is |
 |---|---|---|
 | `prog.hex` | The cluster | The program. One instruction per line as 20 hex digits, address 0 first |
+| `image.hex` | The CPU in [`lanesim`](../../rtl/README.md#lanesim) | The [image](#the-image): the whole compiled design as one stream of 32-bit words |
 | `design_map_pkg.sv` | The host | The design map as a SystemVerilog package |
 | `map.json` | The host | The design map as JSON |
 | `ref_lanes.sv` | Testbenches | 64 copies of the top module, one per lane, to compare the tile against |
@@ -74,6 +75,34 @@ value.
 | 0 to 7 | Constants. Even rows are all 0, odd rows all 1: one pair in each memory bank |
 | 8 to `FF_BASE` - 1 | Inputs and LUT results |
 | `FF_BASE` and up | Flip-flops, two rows each. `FF_BASE` is a multiple of 8 |
+
+### The image
+
+The image is the compiled design and nothing else: the tile programs, the exchange table, the
+starting rows and the map of input and output rows. No test vectors, no expected values, no
+checks added to the design ([README](../../../README.md#two-questions)). The CPU in `lanesim`
+takes it word by word from its input stream and passes it on to the tiles
+([fw/README.md](../../fw/README.md)).
+
+`image.hex` holds one 32-bit word per line as 8 hex digits, in stream order. The code is
+`lanesim/image.py`.
+
+| Order | Words | Content |
+|---:|---|---|
+| 1 | 1 | `0x4C534D31`, the format's mark and version |
+| 2 | 1 | Tiles, T |
+| 3 | per tile: 1 + 3 x instructions + 1 | The instruction count; each instruction as 3 words (bits 31:0, 63:32, 74:64); the tile's first flip-flop row |
+| 4 | 1 + entries | The exchange entry count; the entries (30 bits each) |
+| 5 | 1 + rows | The starting row count; one word per row: `{value, 16'b0, tile[3:0], field[10:0]}`, value 1 = every lane 1 |
+| 6 | 1 + rows | The input row count; one word per row to write: `{first, 16'b0, tile[3:0], field[10:0]}`. Rows of one input bit are together, in input bit order; `first` = 1 on the first row of each input bit |
+| 7 | 1 + rows | The output row count; one word per output bit, in output bit order: `{check, 16'b0, tile[3:0], field[10:0]}`, `check` = 1 for an output named `fail*` |
+| 8 | 1 | The sum of every word before it, by the [firmware's sum](../../fw/README.md#the-generator-and-the-sum) |
+
+The image holds what the design is, as data: words, rows and the cluster's
+[load kinds](../cluster/README.md#loading) by their order. It does not hold the hostlink's
+command format; the firmware's driver owns that. An input bit that no tile reads has no row, so
+the firmware draws no value for it. A single-tile build (`--tiles 1`) writes an image too, with
+T = 1 and no exchange entries.
 
 ## Steps
 
@@ -153,6 +182,7 @@ no entry reads a row that another writes, and no row is written twice.
 | `cluster_map_pkg.sv` | The host | The cluster map as a SystemVerilog package |
 | `map.json` | The host | The cluster map as JSON, with every tile's first flip-flop row, length and mailboxes, and the table |
 | `ref_lanes.sv` | Testbenches | 64 copies of the top module, as above |
+| `image.hex` | The CPU in `lanesim` | The [image](#the-image) of the split design |
 
 ### The cluster map
 

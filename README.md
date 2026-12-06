@@ -24,22 +24,40 @@ tests at once.
 
 3. **A tile runs the program.** One instruction reads four rows and writes one, so it computes
    one LUT for all 64 lanes in one clock. One run of the program is one clock cycle of the design.
-4. **The host feeds it.** For every clock cycle of the design the host writes the input rows,
-   starts the run and reads the output rows.
+4. **A small CPU feeds it.** The compiler also writes the design as an **image**, a list of
+   32-bit words. The image streams into the CPU, which passes each word on to the tiles and keeps
+   none of it, so the CPU's memory does not limit the size of the design. Then, for every step,
+   the CPU's firmware writes the input rows, starts the run and reads the output rows.
 
 So a simulated clock cycle costs one clock per instruction, whether 1 test is running or 64. On a
 [cluster](src/components/cluster/README.md) it costs one clock per instruction of the longest tile program, plus
 one per row copied between tiles.
 
+## Two questions
+
+LaneSim answers one question for its users. This repository must answer another one first. Every
+page keeps them apart.
+
+| | Question 1 | Question 2 |
+|---|---|---|
+| The question | Does LaneSim run the design (the input RTL) exactly as the RTL says? | Is the design (the input RTL) itself right? |
+| Who asks it | This repository | A user of LaneSim |
+| What answers it | The UVM testbenches: the same RTL in Verilator beside LaneSim, compared row by row. A bug planted in LaneSim's RTL must show as a mismatch | The design's own checks (outputs named `fail*`) and the outputs the host reads. LaneSim adds no checks and holds no expected values |
+| A bug in LaneSim | A mismatch against Verilator | Not this question's job |
+| A bug in the design | No mismatch: LaneSim and Verilator run the same RTL and agree | The design's check fires, in the lanes that hit the bug |
+
+A comparison with Verilator checks LaneSim, not the design. The image holds the design only: no
+test vectors, no expected values.
+
 ## Components
 
 | Component | What it does | State |
 |---|---|---|
-| [compiler](src/components/compiler/README.md) | Turns a Verilog design into a program, or into one program per tile of a cluster | Works for one tile and for a cluster |
+| [compiler](src/components/compiler/README.md) | Turns a Verilog design into a program, or into one program per tile of a cluster, and into an image the CPU streams in | Works for one tile and for a cluster. The image: specified, not built |
 | [tile](src/components/tile/README.md) | Runs a program on 64 lanes | RTL and UVM testbench. Synthesized, placed and routed (estimate) |
 | [cluster](src/components/cluster/README.md) | Starts several tiles together, waits for all, and copies rows between them. The tiles are outside it | RTL and UVM testbench of the cluster alone, with a tile responder. Synthesized, placed and routed alone (estimate) |
 | [hostlink](src/components/hostlink/README.md) | Lets a host on its own clock queue work for the cluster; registers for a CPU's bus | RTL and UVM testbench, against a cluster model and, for the registers, a bus agent in place of the CPU. Also tested with the real cluster at the top level. Synthesized, placed and routed (estimate) |
-| [cpu](src/components/cpu/README.md) | A small RISC-V computer (the PicoRV32 core, not this repository's work, with a RAM, status pins and an input stream port) that will run the controller's program | RTL and UVM testbench, against a model of the memory map. Synthesized, placed and routed (estimate) |
+| [cpu](src/components/cpu/README.md) | A small RISC-V computer (the PicoRV32 core, not this repository's work, with a RAM, status pins and an input stream port). At the top level it runs the firmware | RTL and UVM testbench, against a model of the memory map. Synthesized, placed and routed (estimate) |
 
 Each component's page says exactly what goes into it and what comes out.
 
@@ -50,8 +68,9 @@ The table of everything in `src/` is [src/README.md](src/README.md).
 
 | Folder | What it holds | State |
 |---|---|---|
-| [`src/rtl/`](src/rtl/README.md) | The components wired together: `system_cluster` (the cluster and its tiles) and `system` (the hostlink and `system_cluster`) | RTL. Both placed and routed with 2 tiles (estimate) |
-| [`src/uvm/`](src/uvm/README.md) | Tests of the components together | UVM, two levels. Tiles + cluster: the cluster's 9 row-level tests on real tiles, and the design split over 2 and 3 tiles against its RTL. System: a controller runs the design through the hostlink, 9 tests. 5 planted wiring bugs caught |
+| [`src/rtl/`](src/rtl/README.md) | The components wired together: `system_cluster` (the cluster and its tiles), `system` (the hostlink and `system_cluster`) and `lanesim` (the CPU, the hostlink's registers and `system`: the whole machine) | `system_cluster`, `system`: RTL, placed and routed with 2 tiles (estimate). `lanesim`: specified, not built |
+| [`src/fw/`](src/fw/README.md) | The firmware the CPU runs in `lanesim`: takes the image, loads it, runs the steps, reports | Specified, not built |
+| [`src/uvm/`](src/uvm/README.md) | Tests of the components together | UVM, three levels. Tiles + cluster: the cluster's 9 row-level tests on real tiles, and the design split over 2 and 3 tiles against its RTL. System: a controller runs the design through the hostlink, 9 tests. 5 planted wiring bugs caught. `lanesim`: tests that judge by the pins only, specified, not built. Question 1 is not yet answered at the `lanesim` level |
 
 ## Numbers so far
 

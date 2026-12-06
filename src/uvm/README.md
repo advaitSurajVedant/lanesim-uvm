@@ -3,6 +3,10 @@
 **What the system must do, which test shows it, and what decides pass or fail.** All testing is
 UVM. The specification is [../rtl/README.md](../rtl/README.md).
 
+This repository's tests answer question 1 only: does LaneSim run the design exactly as its RTL
+says ([the two questions](../../README.md#two-questions))? A comparison with the design's RTL
+checks LaneSim, not the design.
+
 This folder is the top level's tests: the components together. Each component's own tests are in its
 folder (`src/components/tile/uvm/`, `src/components/cluster/uvm/`, `src/components/hostlink/uvm/`) and test only that component.
 
@@ -11,8 +15,9 @@ folder (`src/components/tile/uvm/`, `src/components/cluster/uvm/`, `src/componen
 | Tiles + cluster, row level | [`system_cluster`](../rtl/system_cluster.sv), 3 tiles | `system_cluster/` | The cluster's 9 row-level tests, C1 to C8, C10, C11 ([cluster/uvm/README.md](../components/cluster/uvm/README.md)) | `rows-regress` |
 | Tiles + cluster, design level | `system_cluster`, `acc2` and `acc3` | `system_cluster/design/` | 5 design-level tests, C9 below | `design-regress` |
 | System | [`system`](../rtl/system.sv): the hostlink and `system_cluster` | `system/` | 9 sys tests, S1 to S10 below | `sys-regress` |
+| Machine | `lanesim`: the cpu with the firmware, `hostlink_regs` and `system` | `lanesim/` | 5 pin-level tests, L1 to L6 [below](#machine-lanesim-pin-level-tests) | `ls-regress` |
 
-`make regress` runs the three in this order.
+`make regress` runs the four in this order.
 
 **Block-to-top reuse.** The row level compiles the cluster's own environment
 (`src/components/cluster/uvm/rows/`) unchanged. Only the top module is new:
@@ -223,6 +228,66 @@ bound in, at every level. A boundary problem that breaks an inner rule is seen w
 
 Results are in [../rtl/README.md](../rtl/README.md#numbers).
 
+## Machine: `lanesim`, pin-level tests
+
+**Question 1 is not yet answered at this level: the machine is checked only by its own pins.**
+These tests stream an image and a plan into `lanesim` and judge the ends the firmware reports on
+`done`, `pass`, `fail`, `value` and `fault`. Nothing compares the design's rows with its RTL here;
+that is stage 2, below, not built.
+
+### How correctness is decided
+
+| What | Judged by | Why that is enough for now |
+|---|---|---|
+| The firmware loaded the image and ran every step | `done` and `pass`, no `fault` | Any lost or wrong command, result or stream word shows as code 1 or 3, a hang, or a different sum |
+| The machine is repeatable | The same image and plan give the same `value` after a reset, with other stream gaps; another seed gives another `value` | The sum covers every row read |
+| Wrong input is refused | A changed image word gives code 1; a 3-tile image on 2 tiles gives code 3 | |
+| A design's own check reaches the pins | The accumulator with a planted bug (`acc_bug`) gives code 4 | Question 2 as a user sees it |
+
+The pin scoreboard reads only what the pin monitor saw. The firmware's report codes are in
+[fw/README.md](../fw/README.md#reports).
+
+| Class | From | Job |
+|---|---|---|
+| Stream agent (`cpu_stream_agent`, `cpu_stream_seq`) | [cpu](../components/cpu/uvm/README.md), unchanged | Drives `img_*` with the image, then the plan, with random gaps. A sequence starts a new stream in reset with `stream_flush` |
+| Pin monitor (`lanesim_pin_monitor`) | New | Every rise of `done`, with `pass`, `fail`, `value`, `fault` and the host clocks since reset; every reset |
+| Command and result monitors | [hostlink](../components/hostlink/uvm/README.md), passive | On the wires between `hostlink_regs` and the hostlink. Count simulated cycles from the `RUN`s and feed the counters below. They judge nothing |
+| Pin scoreboard (`lanesim_scoreboard`) | New | Compares each end with what the sequence expects; prints `judged`, `mismatches` |
+| Sequences (`lanesim_*_vseq`) | New | Reset, stream, wait for the end, say what end is expected |
+
+### Requirements
+
+| # | The machine must | Test | Checked by |
+|---|---|---|---|
+| L1 | Load the `acc2` image and run 8 steps of 1 cycle | `ls_smoke_test` (also on `acc3` with 3 tiles) | `done`, `pass`, no `fault` |
+| L2 | Run 8 steps of 1 to 16 cycles | `ls_run_test` | `done`, `pass`, no `fault` |
+| L3 | Give the same `value` for the same stream after a reset, whatever the gaps; another for another seed | `ls_again_test`: the smoke stream; a reset and the same stream with other gaps; a reset and another seed | `value` of the three ends |
+| L4 | Refuse a changed image | `ls_image_test` (a): one instruction bit of tile 0 flipped | `done`, `fail`, code 1, detail 8 (the sum) |
+| L5 | Report a `RUN` error | `ls_image_test` (b): the `acc3` image on 2 tiles | `done`, `fail`, code 3 |
+| L6 | Bring a design's own check to the pins | `ls_design_bug_test`: the image of `acc_checked` around `designs/acc_bug/acc.v`, split over 2 tiles | `done`, `fail`, code 4 |
+
+### Planted wiring bugs
+
+Bits 5 to 8 of `BUGS` ([rtl/README.md](../rtl/README.md#planted-wiring-bugs)): each must be caught by
+at least 2 tests (`make ls-mutants`). Not run yet.
+
+### Counters
+
+`ls_run_test` prints, from the passive monitors: for every output bit, the lanes read as 0 and
+as 1; for input bits 0 and 1 (`rst` and `en` of the accumulator), the lanes and steps with each of
+their 4 values, which are the conditions of `fail[0]` (`rst`), `fail[1]` (neither) and `fail[2]`
+(`en` alone). No coverage classes yet. Not run yet.
+
+### Stage 2, not built
+
+| Part | Will do |
+|---|---|
+| Reference | The original Verilog in Verilator beside the machine, 64 copies, never through LaneSim's compiler or tiles |
+| Input follower | Takes every input row the firmware writes, from the command monitor, into the reference's lanes |
+| Row compare | The design's flip-flop rows in the tile RAMs against the reference after every simulated cycle |
+| Result compare | Every row the firmware reads, and the sum on `value` |
+| Planted bugs | LaneSim's own bugs must show as mismatches against Verilator |
+
 ## Run it
 
 From the main directory of the repository:
@@ -275,5 +340,5 @@ low. A pulse of half a cluster clock falls between two edges. It still resets th
 already did. The hostlink's own tests use such short pulses only with the cluster on its own
 reset, so their results do not change.
 
-Not run: a real soft CPU as the controller; timing of the paths between the two clocks (no
+Not run: a real soft CPU as the controller at the `system` level (`lanesim` has one, judged by its pins only); timing of the paths between the two clocks (no
 constraints written).
