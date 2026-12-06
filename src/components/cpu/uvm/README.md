@@ -142,6 +142,35 @@ The bus responder also checks bus rule 1 itself and counts a break as a check fa
 | Clocks per instruction, by class, per external transfer with 3 waits, and per read of `IN_DATA` with the words back to back and with a gap of 8 clocks after each take | `make perf` (`cpu_perf_test`, `prog/cpu_perf.S`) | The scoreboard notes every change of `value`; the program changes it before each block of 32 instructions of one class |
 | Simulation speed | `make regress` | Clocks checked and the wall time of each test |
 
+## Code coverage
+
+What the covergroups cannot show: which RTL lines and which signal bits the tests never exercise.
+`make coverage` builds the testbench again with Verilator's `--coverage-line --coverage-toggle`
+in `build/cov/` (the normal build stays without it, since coverage slows the simulation), runs
+every test of `make regress` once on `SEED`, and merges the 11 data files with
+[`tools/coverage.py`](../../../../tools/coverage.py). A line point is one block of statements. A
+toggle point is one bit in one direction, so a bit has two. In this build coverage is off for the
+testbench and UVM files: with a line counter inside `vif()`, Verilator 5.055 rejects
+`@(posedge vif().clk)` ("Impure function calls in sensitivity lists"). The RTL keeps it. The
+PicoRV32 core is third-party code: its row is shown apart, is not in the total, and its holes are
+not listed.
+
+Measured 2026-12-06 from a clean tree (`git clean -xfdq`), `SEED=1`, `JOBS=2`: 225 s,
+`build/cov/` 716 MB.
+
+| RTL file | Line points hit / total | % | Toggle points hit / total | % |
+|---|---:|---:|---:|---:|
+| `cpu_pkg.sv` | 0 / 0 | - | 0 / 0 | - |
+| `cpu_ram.sv` | 9 / 10 | 90.0 | 188 / 188 | 100.0 |
+| `cpu_map.sv` | 18 / 20 | 90.0 | 744 / 822 | 90.5 |
+| `cpu_regs.sv` | 10 / 10 | 100.0 | 158 / 224 | 70.5 |
+| `cpu.sv` | 0 / 0 | - | 1,000 / 1,290 | 77.5 |
+| Total | 37 / 40 | 92.5 | 2,090 / 2,524 | 82.8 |
+| `vendor/picorv32/picorv32.v`: vendored, not ours, no target | 314 / 524 | 59.9 | 3,140 / 4,944 | 63.5 |
+
+The 437 points of the component's own files never hit are listed in `build/cov/holes.txt`. They
+are not yet closed by a test or excluded with a reason (stage B).
+
 ## Run it
 
 ```bash
@@ -150,6 +179,7 @@ make regress                           # every test
 make sim TEST=cpu_ext_test SEED=7      # one of them
 make mutants                           # 9 planted bugs, one build each
 make perf                              # clocks per instruction class
+make coverage                          # line and toggle coverage of the RTL
 ./build/uvm/Vtb_cpu_top +UVM_TESTNAME=cpu_ext_test +WAIT_MIN=0 +WAIT_MAX=40 +COUNT=500
 ```
 
