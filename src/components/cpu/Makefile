@@ -57,7 +57,8 @@ UVM_FLAGS := --binary -j $(JOBS) --assert --timing --timescale 1ns/1ps $(VLT_QUI
 UVM_BIN := build/uvm/Vtb_cpu_top
 TB_SRCS := uvm/cpu_if.sv uvm/sva/cpu_sva.sv uvm/cpu/cpu_uvm_pkg.sv uvm/cpu/cpu_tests_pkg.sv uvm/cpu/tb_cpu_top.sv
 TESTS   := cpu_smoke_test cpu_selfcheck_test cpu_ram_test cpu_ext_test cpu_status_test \
-  cpu_fault_test cpu_reset_test cpu_stream_test cpu_closure_test
+  cpu_fault_test cpu_reset_test cpu_stream_test cpu_stream_reset_test \
+  cpu_stream_ext_test cpu_closure_test
 TEST    ?= cpu_smoke_test
 # CORE_OPTS: -G options for the core's timing options in tb_cpu_top, for measurements only
 CORE_OPTS ?=

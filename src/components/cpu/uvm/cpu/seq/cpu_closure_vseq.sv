@@ -13,8 +13,11 @@ class cpu_closure_vseq extends cpu_vseq_base;
     cpu_fault_vseq     fault  = cpu_fault_vseq::type_id::create("fault");
     cpu_reset_vseq     rst    = cpu_reset_vseq::type_id::create("reset");
     cpu_stream_vseq       strm     = cpu_stream_vseq::type_id::create("stream");
+    cpu_stream_reset_vseq strm_rst = cpu_stream_reset_vseq::type_id::create("stream_reset");
+    cpu_stream_ext_vseq   strm_ext = cpu_stream_ext_vseq::type_id::create("stream_ext");
     ext.count = count;
     strm.count = count;
+    strm_ext.count = count;
     smoke.start(m_sequencer, this);
     check.start(m_sequencer, this);
     ram.start(m_sequencer, this);
@@ -23,5 +26,7 @@ class cpu_closure_vseq extends cpu_vseq_base;
     fault.start(m_sequencer, this);
     rst.start(m_sequencer, this);
     strm.start(m_sequencer, this);
+    strm_rst.start(m_sequencer, this);
+    strm_ext.start(m_sequencer, this);
   endtask
 endclass

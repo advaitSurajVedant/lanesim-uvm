@@ -59,7 +59,7 @@ package cpu_uvm_pkg;
   } cause_e;
 
   // What the core was doing when rst_n went low, for coverage.
-  typedef enum {RST_IDLE, RST_RAM, RST_EXT_WAIT, RST_OTHER} rst_when_e;
+  typedef enum {RST_IDLE, RST_RAM, RST_EXT_WAIT, RST_IN_WAIT, RST_OTHER} rst_when_e;
 
   // A request to load a hex file into the cpu's RAM. tb_cpu_top serves it on the next falling
   // edge of clk and clears req. (In this simulator a virtual interface cannot carry a string

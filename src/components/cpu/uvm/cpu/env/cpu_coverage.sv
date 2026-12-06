@@ -1,5 +1,6 @@
 // Coverage (uvm/README.md, Coverage model). The scoreboard samples it from what the monitors saw:
-// every finished transfer, every trap, every fall of rst_n.
+// every finished transfer, every take from the input stream, every read of IN_STATUS, every
+// trap, every fall of rst_n.
 class cpu_coverage extends uvm_component;
   `uvm_component_utils(cpu_coverage)
 
@@ -51,7 +52,22 @@ class cpu_coverage extends uvm_component;
   // What the core was doing when rst_n went low.
   covergroup cg_reset with function sample(rst_when_e w);
     option.per_instance = 1;
-    cp_when: coverpoint w { bins idle = {RST_IDLE}; bins ram = {RST_RAM}; bins ext_wait = {RST_EXT_WAIT}; }
+    cp_when: coverpoint w { bins idle = {RST_IDLE}; bins ram = {RST_RAM}; bins ext_wait = {RST_EXT_WAIT};
+                            bins in_wait = {RST_IN_WAIT}; }
+  endgroup
+
+  // Every take from the input stream: the clocks its read of IN_DATA waited, and whether the
+  // word came back to back (in_valid high in every clock since the take before).
+  covergroup cg_stream with function sample(int unsigned waited, bit b2b);
+    option.per_instance = 1;
+    cp_wait: coverpoint waited { bins w0 = {0}; bins w1 = {1}; bins many = {[2:$]}; }
+    cp_b2b: coverpoint b2b { bins after_gap = {0}; bins back_to_back = {1}; }
+  endgroup
+
+  // Every read of IN_STATUS: a word offered or not.
+  covergroup cg_poll with function sample(bit full);
+    option.per_instance = 1;
+    cp_full: coverpoint full { bins empty = {0}; bins full = {1}; }
   endgroup
 
   function new(string name, uvm_component parent);
@@ -61,6 +77,8 @@ class cpu_coverage extends uvm_component;
     cg_fetch  = new();
     cg_fault  = new();
     cg_reset  = new();
+    cg_stream = new();
+    cg_poll   = new();
   endfunction
 
   function void sample_transfer(map_region_e r, logic [3:0] wstrb, bit instr, int unsigned waits);
@@ -73,10 +91,12 @@ class cpu_coverage extends uvm_component;
 
   // A read of IN_DATA that ended with a take: the clocks it waited, back to back or not.
   function void sample_take(int unsigned waited, bit b2b);
+    cg_stream.sample(waited, b2b);
   endfunction
 
   // A read of IN_STATUS: what it showed.
   function void sample_poll(bit full);
+    cg_poll.sample(full);
   endfunction
 
   function void sample_trap(cause_e c);
@@ -86,24 +106,29 @@ class cpu_coverage extends uvm_component;
   function void sample_reset(cpu_obs o);
     map_region_e r = cpu_model::region(o.addr);
     rst_when_e   w = !o.valid ? RST_IDLE : r == MAP_RAM ? RST_RAM :
-                     r == MAP_EXT && !o.ready ? RST_EXT_WAIT : RST_OTHER;
+                     r == MAP_EXT && !o.ready ? RST_EXT_WAIT :
+                     r == MAP_IN_DATA && o.wstrb == '0 && !o.ready ? RST_IN_WAIT : RST_OTHER;
     cg_reset.sample(w);
   endfunction
 
   function real total();
     return (cg_access.get_coverage() + cg_wait.get_coverage() + cg_fetch.get_coverage() +
-            cg_fault.get_coverage() + cg_reset.get_coverage()) / 5.0;
+            cg_fault.get_coverage() + cg_reset.get_coverage() + cg_stream.get_coverage() +
+            cg_poll.get_coverage()) / 7.0;
   endfunction
 
   function void report_phase(uvm_phase phase);
     `uvm_info("COVERAGE", $sformatf({"\n",
-      "  region x read or write x byte enables (5 x 8)                 %5.1f%%\n",
+      "  region x read or write x byte enables (7 x 8)                 %5.1f%%\n",
       "  external waits (0, 1, 2-5, 6-20) x read or write              %5.1f%%\n",
       "  fetch or data x region                                        %5.1f%%\n",
       "  fault cause (unmapped read, write, illegal, misaligned)       %5.1f%%\n",
-      "  reset while idle, in a RAM access, in a waiting transfer      %5.1f%%\n",
+      "  reset while idle, in a RAM access, a bus wait, an IN_DATA wait %5.1f%%\n",
+      "  stream takes: waits 0, 1, many; back to back, after a gap     %5.1f%%\n",
+      "  IN_STATUS seen empty, seen full                               %5.1f%%\n",
       "  coverage          %0.1f%%   over %0d transfers"},
       cg_access.get_coverage(), cg_wait.get_coverage(), cg_fetch.get_coverage(),
-      cg_fault.get_coverage(), cg_reset.get_coverage(), total(), n_transfers), UVM_NONE)
+      cg_fault.get_coverage(), cg_reset.get_coverage(), cg_stream.get_coverage(),
+      cg_poll.get_coverage(), total(), n_transfers), UVM_NONE)
   endfunction
 endclass
