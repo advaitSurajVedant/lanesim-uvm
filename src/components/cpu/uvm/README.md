@@ -146,31 +146,43 @@ The bus responder also checks bus rule 1 itself and counts a break as a check fa
 ## Code coverage
 
 What the covergroups cannot show: which RTL lines and which signal bits the tests never exercise.
-`make coverage` builds the testbench again with Verilator's `--coverage-line --coverage-toggle`
-in `build/cov/` (the normal build stays without it, since coverage slows the simulation), runs
-every test of `make regress` once on `SEED`, and merges the 11 data files with
-[`tools/coverage.py`](../../../../tools/coverage.py). A line point is one block of statements. A
-toggle point is one bit in one direction, so a bit has two. In this build coverage is off for the
-testbench and UVM files: with a line counter inside `vif()`, Verilator 5.055 rejects
-`@(posedge vif().clk)` ("Impure function calls in sensitivity lists"). The RTL keeps it. The
-PicoRV32 core is third-party code: its row is shown apart, is not in the total, and its holes are
-not listed.
+`make coverage` builds the testbench twice more with Verilator's `--coverage-line
+--coverage-toggle` in `build/cov/` (the normal build stays without it, since coverage slows the
+simulation): once as `make regress` builds it, and once with `RAM_INIT` =
+`build/prog/cpu_smoke.hex`, as the top level builds the cpu. It runs every test of `make regress`
+(11) on the first and `cpu_init_test` on the second, once on `SEED`, and merges the 12 data files
+with [`tools/coverage.py`](../../../../tools/coverage.py). A line point is one block of
+statements. A toggle point is one bit in one direction, so a bit has two. In these builds coverage
+is off for the testbench and UVM files: with a line counter inside `vif()`, Verilator 5.055
+rejects `@(posedge vif().clk)` ("Impure function calls in sensitivity lists"). The RTL keeps it.
+The PicoRV32 core is third-party code: its row is shown apart, is not in the total, and its holes
+are not listed.
 
-Measured 2026-12-06 from a clean tree (`git clean -xfdq`), `SEED=1`, `JOBS=2`: 225 s,
-`build/cov/` 716 MB.
+Every point of the component's own files is hit by a test or listed with its reason in
+[`coverage_exclude.txt`](coverage_exclude.txt). `make coverage` runs `tools/coverage.py --strict`:
+it fails on a point neither hit nor excluded, on an exclusion that excludes nothing and on one
+that matches a hit point.
 
-| RTL file | Line points hit / total | % | Toggle points hit / total | % |
-|---|---:|---:|---:|---:|
-| `cpu_pkg.sv` | 0 / 0 | - | 0 / 0 | - |
-| `cpu_ram.sv` | 9 / 10 | 90.0 | 188 / 188 | 100.0 |
-| `cpu_map.sv` | 18 / 20 | 90.0 | 744 / 822 | 90.5 |
-| `cpu_regs.sv` | 10 / 10 | 100.0 | 158 / 224 | 70.5 |
-| `cpu.sv` | 0 / 0 | - | 1,000 / 1,290 | 77.5 |
-| Total | 37 / 40 | 92.5 | 2,090 / 2,524 | 82.8 |
-| `vendor/picorv32/picorv32.v`: vendored, not ours, no target | 314 / 524 | 59.9 | 3,140 / 4,944 | 63.5 |
+Measured 2026-12-06 from a clean tree (`git clean -xfdq`), `JOBS=2`: `SEED=1` 345 s with both
+builds, `build/cov/` 1.4 GB. The same numbers on seeds 2, 3 and 4 (71 s to 74 s each, builds
+reused).
 
-The 437 points of the component's own files never hit are listed in `build/cov/holes.txt`. They
-are not yet closed by a test or excluded with a reason.
+| RTL file | Line hit | Line excluded | Line total | Toggle hit | Toggle excluded | Toggle total |
+|---|---:|---:|---:|---:|---:|---:|
+| `cpu_pkg.sv` | 0 | 0 | 0 | 0 | 0 | 0 |
+| `cpu_ram.sv` | 10 | 0 | 10 | 188 | 0 | 188 |
+| `cpu_map.sv` | 18 | 2 | 20 | 752 | 70 | 822 |
+| `cpu_regs.sv` | 10 | 0 | 10 | 166 | 58 | 224 |
+| `cpu.sv` | 0 | 0 | 0 | 1,016 | 274 | 1,290 |
+| Total | 38 | 2 | 40 | 2,122 | 402 | 2,524 |
+| `vendor/picorv32/picorv32.v`: vendored, not ours, no target | 314 | - | 524 | 3,140 | - | 4,944 |
+
+| Exclusion reason | Points | What |
+|---|---:|---|
+| Constant by construction | 2 line | The `if` of planted bugs `BUG_RAM_ALIAS` and `BUG_BYTE_ORDER` in `cpu_map.sv` |
+| Constant by construction | 204 toggle | Core outputs of features `cpu.sv` switches off: `pcpi_valid`, `pcpi_insn` (no PCPI, MUL, DIV), `eoi` (no IRQ), `trace_valid`, `trace_data` (no trace) |
+| Constant by construction | 24 toggle | Address bits 1:0 of `core_addr`, `core_la_addr`, `bus_addr`: the core's addresses are word aligned |
+| Constant by construction | 174 toggle | `regs_status` bits 31:3, tied to 0 |
 
 ## Run it
 
@@ -212,3 +224,4 @@ checked with `rst_n` high. `lanes ok` counts the runs of a program that ended as
 | 2026-12-06 | Input stream: stream agent, model of `IN_DATA` and `IN_STATUS`, 3 tests, 3 assertions, 2 covergroups, 2 planted bugs | 11 of 11 tests passed (`make regress`, seed 1), 0 mismatches, 0 assertion errors, 69 of 69 runs ended as they must, `cpu_closure_test` 100% of 7 covergroups. `make mutants` (seed 1): 9 of 9 caught by both tests, counts in the table above. `cpu_stream_reset_test` on `010000000` runs 3 times to `MAX_CLOCKS` (no read ever waits, so the reset point is never found): 91 s |
 | 2026-12-06 | Final, from a clean tree (`git clean -xfdq`) | `make check` at the root: 13 of 13 steps passed. `make regress` seeds 1 and 2: 11 of 11 tests passed each, 0 mismatches, 0 assertion errors, 69 of 69 runs ended as they must, `cpu_closure_test` 100%. `make mutants`: 9 of 9 caught by both tests, the same counts. `make synth`, `make fmax`, `make perf` gave the numbers in `src/components/cpu/README.md` |
 | 2026-12-06 | The stream agent as a standard UVM agent (item, sequencer, driver, sequence; words taken from the monitor), from a clean tree | `make regress` seeds 1 and 2: 11 of 11 tests passed each, 0 mismatches, 0 assertion errors, 69 of 69 runs ended as they must, `cpu_closure_test` 100%. `make mutants`: 9 of 9 caught by both tests. The seven older bugs gave the same counts; the two stream bugs the counts in the table above |
+| 2026-12-06 | Code coverage closed: `cpu_status.c` writes `value` all ones and all zeros, `cpu_init_test` on a `RAM_INIT` build, `coverage_exclude.txt`, `make coverage` strict | `make coverage` from a clean tree, `JOBS=2`, seeds 1, 2, 3, 4 each by itself: passed, every point hit or excluded (table above) |
