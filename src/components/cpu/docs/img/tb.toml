@@ -38,7 +38,7 @@ at    = [3.0, 0.1]
 size  = [1, 0.85]
 kind  = "testbench"
 title = "stream agent"
-text  = ["driver (gaps, back", "to back), monitor"]
+text  = ["sequencer, driver,", "monitor"]
 
 [[block]]
 id    = "pmon"

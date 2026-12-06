@@ -12,7 +12,7 @@ core's own results, as a smoke test of the core as configured, not as verificati
 
 | Level | What runs | The cpu's behaviour is compared with | Why that is trusted |
 |---|---|---|---|
-| Wrapper (`src/components/cpu/`) | Test programs on the core; the external bus answered by a responder with waits; the input stream fed by a driver with gaps; resets | A model of the memory map. It sees every request the core makes on its memory interface (a probe inside `cpu`) and predicts, clock by clock, what the wrapper must do with it | The model is written from the specification's memory map and transfer rules, and knows nothing of the wrapper's RTL. Its RAM starts from the same hex file as the cpu's RAM |
+| Wrapper (`src/components/cpu/`) | Test programs on the core; the external bus answered by a responder with waits; the input stream fed by an agent with gaps; resets | A model of the memory map. It sees every request the core makes on its memory interface (a probe inside `cpu`) and predicts, clock by clock, what the wrapper must do with it | The model is written from the specification's memory map and transfer rules, and knows nothing of the wrapper's RTL. Its RAM starts from the same hex file as the cpu's RAM |
 | Core | `cpu_selfcheck_test`: a program that computes known results and ends in `pass` or `fail` | The program's own expected values | A smoke test of the core as configured. The core is verified upstream with riscv-formal |
 
 ![The UVM environment](../docs/img/tb.svg)
@@ -21,10 +21,10 @@ core's own results, as a smoke test of the core as configured, not as verificati
 |---|---|
 | Program | C or assembly in `prog/`, built with `riscv64-unknown-elf-gcc` into a hex file under `build/`. The testbench loads it into the cpu's RAM through the hierarchy, in reset |
 | Bus responder | Plays the external bus. A memory of its own; answers each transfer after 0 to N clocks (knobs). A sequence may preset its words: the programs read their knobs from it |
-| Stream agent | Plays the source of the input stream. Its driver offers the words a sequence gives it, each after a gap of 0 to N clocks (knobs; 0 is back to back), and holds each word until it is taken. Its monitor is passive: every clock, `in_valid`, `in_ready`, `in_data`, and whether a take is back to back |
+| Stream agent | A UVM agent on the input stream: sequencer, driver and monitor; passive (`is_active` = `UVM_PASSIVE`), the monitor only. `cpu_stream_seq` sends `cpu_stream_item`s (a word and its gap) from a list of words, with a gap of 0 to N clocks before each (knobs; 0 is back to back). The driver leaves the gap, then holds the word until it is taken. A reset takes nothing and the word stays offered. A new stream, started in reset, first drops the words not yet taken: the sequence stops sending and the driver ends its item untaken (the reset pattern of `hostlink_bus_driver`, no process killed). The monitor is passive: every clock, `in_valid`, `in_ready`, `in_data`, whether a word is taken and whether the take is back to back. The agent's analysis port carries its reports |
 | Core monitor | Passive. Every clock: the core's request (`mem_valid`, address, data, byte enables, fetch or data), the answer the wrapper gave (`mem_ready`, read data) and the core's `trap`. Probes inside `cpu` |
 | Pin monitor | Passive. Every clock: the external bus and the status pins |
-| Stream program | `prog/cpu_stream.c`: reads a length word, then that many words, by waiting on `IN_DATA`, by polling `IN_STATUS` first, or by byte and half-word loads; stores each word it read to the external bus. The sequence compares those words with the ones it gave the driver, so the testbench sees both ends |
+| Stream program | `prog/cpu_stream.c`: reads a length word, then that many words, by waiting on `IN_DATA`, by polling `IN_STATUS` first, or by byte and half-word loads; stores each word it read to the external bus. The scoreboard compares those words with the ones the sequence sent, so the testbench sees both ends |
 | Model and scoreboard | Predicts and compares, below |
 | Coverage | Sampled from what the monitors saw |
 
@@ -50,10 +50,11 @@ A difference in any of these is a mismatch. `rst_n` low resets the model's regis
 and drops a request in progress. So every RAM write, every read, every bus transfer, every take
 from the stream and every change of a pin is checked in the clock it happens.
 
-At the end of a run of `prog/cpu_stream.c` the sequence also checks both ends of the stream: the
-driver must have had exactly the length word and the words after it taken, in order, and the
-words the program stored on the external bus must be those words (or, for a byte or half-word
-load, those bytes). A difference is a mismatch.
+At the end of a run of `prog/cpu_stream.c` the scoreboard also checks both ends of the stream. The
+words taken, as the stream monitor saw them (never the driver's own record), must be exactly the
+length word and the words after it that the sequence sent, in order. The words the program stored
+on the external bus must be those words (or, for a byte or half-word load, those bytes). A
+difference is a mismatch.
 
 ## Requirements
 
@@ -158,7 +159,7 @@ Logs go to `build/logs/`. One build takes about 2 minutes with `JOBS=2` (1 min 5
 |---|---:|---|
 | `+WAIT_MIN`, `+WAIT_MAX` | set by each test | Clocks the bus responder waits before `bus_ready` |
 | `+P_WAIT=p` | set by each test | % of external transfers that wait at all |
-| `+GAP_MIN`, `+GAP_MAX` | set by each test | Clocks the stream driver leaves `in_valid` low before each word |
+| `+GAP_MIN`, `+GAP_MAX` | set by each test | Clocks of `in_valid` low that `cpu_stream_seq` gives each word |
 | `+P_GAP=p` | set by each test | % of words with a gap at all |
 | `+COUNT=n` | 100 | Random accesses per run of `prog/cpu_ext.c`; words per run of `prog/cpu_stream.c` (64 if not given) |
 | `+MAX_CLOCKS=n` | 2,000,000 | A run that has not ended after n clocks is stuck: an error |
