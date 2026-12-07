@@ -354,23 +354,26 @@ One testbench build per design and tile count, because the reference is compiled
 | `accbug2` | `acc_checked` around the accumulator with a planted bug | 2 | `--tile-instr 20` | Question 2 only shows the bug (J8) |
 | `mac4` | `mac12`, the compiler's test design (`compiler/tests/designs/mac/`): a 12-bit multiply-accumulate, 463 LUTs, 28 flip-flops, 26 input bits, 28 output bits | 4 | `--tile-rows 570` | Question 1 only: `mac12` has no `fail*` output, so it holds no check of its own |
 
-**`mac4`, the plan (2026-12-06).** Not built yet; results will replace this paragraph.
+**`mac4`, the split and how it is tested** (2026-12-07). `mac12` has no check of its own, so
+`mac4` shows question 1 only.
 
-| Item | Plan |
+| Item | What |
 |---|---|
-| Split | `--tiles 4 --tile-rows 570`. Measured with the compiler (`lanesim/split.py`): no `--tile-instr` value spreads `mac12` over 4 tiles. The cone of `acc[27]` alone needs 419 instructions; below 419 the split is refused, at 419 or more it uses at most 3 tiles (419: 413, 418, 419 instructions and one `EDGE`). Rows are the tighter limit: `--tile-rows` 566 to 581 gives 4 tiles, 564 and 565 need 5, 582 and up 3. 570 is in the middle of 566 to 573, where the split is the same: 378, 401, 411, 419 instructions, 64 exchange entries, 0 stalls. The same command gives the same image (compared twice) |
-| Tests | J1 `ls_smoke_test`, J2 `ls_run_test` (`RUN` N of 1 to 16), J3 `ls_long_test` (N of 1 to 256), unchanged. The other tests check the firmware, the stream, resets and refused images, which do not depend on the design's size |
+| Split | `lsc.py --tiles 4 --tile-rows 570` (`make ls-images`). No `--tile-instr` spreads `mac12` over 4 tiles: the logic of `acc[27]` alone needs 419 instructions; below 419 the split is refused, from 419 up it takes at most 3 tiles (at 419: 413, 418, 419 instructions and one `EDGE`). Rows are the tighter limit: `--tile-rows` 566 to 581 gives 4 tiles, 564 and 565 need 5, 582 and up 3. 570 is inside 566 to 573, where the split is the same. Measured with `lanesim/split.py`, 2026-12-06. The same command gave the same `image.hex`, `xchg.hex`, `cluster_map_pkg.sv`, `ref_lanes.sv` and `map.json` twice (`cmp`) |
+| Tiles | Instructions 378, 401, 411, 419; LUTs 377, 399, 406, 411 (1,593 for a design of 463); flip-flops 18, 4, 2, 4; mailboxes 0, 18, 22, 24; first flip-flop rows 472, 528, 552, 544 |
+| Logic on more than one tile | 402 of the 463 LUTs: 337 on all 4 tiles, 54 on 3, 11 on 2; 61 on one tile only |
+| Exchange | 64 entries, 0 stalls |
+| Image | 5,190 words; per step 104 input `WRITE`s, one `RUN`, 28 output `READ`s |
+| Tests | J1 `ls_smoke_test`, J2 `ls_run_test` with `+STEPS=16`, J3 `ls_long_test` with `+STEPS=3`, `+MAX_CLOCKS=4000000` for all three (`make ls-regress`). At full length (64 and 12 steps) in `make ls-long`, which `make mutants` runs (the full level). The other tests check the firmware, the stream, resets and refused images, which do not depend on the design's size |
 | Checks | K0 to K5 unchanged. K4's branch for code 4 cannot apply: `mac12` has no `fail*` output, so every compared run must end with `pass` and the sum |
-| Coverage | No new bins. Tiles 2 and 3, the program length and the rows per step are fixed by the image: every run of `mac4` would hit such bins, so they would measure nothing. The 6 groups and `cg_mailbox` are built as for any split design |
-| Planted bugs | Bits 3 (row read data of tiles 0 and 1 swapped: the exchange reads its 64 sources through it) and 4 (every tile gets tile 0's first flip-flop row: the bank rule places every flip-flop row from it; `mac4`'s 4 first rows differ). Each built on `mac4`, all 3 tests, seeds 1 to 4. The tile's forwarding bugs are tile parameters, out of reach of `lanesim`'s `BUGS` |
-| Time | At most 300 s more for `make check`'s default level. If the build and the 3 tests take more, `ls_long_test` gets fewer steps on `mac4` and its full length runs in the full level |
-| Measured at the end | Image words; host clocks from reset to `done` in `ls_smoke_test`; clocks per simulated cycle with a `RUN` of 1 per step and inside one `RUN` of 100 (`make ls-perf LS_DESIGN=mac4`); instructions per tile; exchange entries; time of each test and of the build |
+| Coverage | No new bins. Tiles 2 and 3, the program length and the rows per step are fixed by the image: every run of `mac4` hits them, so such bins would measure nothing. The 6 groups and `cg_mailbox` are built as for any split design |
+| Planted bugs | Bits 0, 3 and 4 on `mac4`, results [below](#planted-problems-results). The tile's forwarding bugs are tile parameters, out of reach of `lanesim`'s `BUGS` |
 
 | # | The machine must | Test | Builds | Checked by |
 |---|---|---|---|---|
-| J1 | Run the design exactly as its RTL: 8 steps of 1 cycle | `ls_smoke_test` | `acc2`, `acc3`, `mac4` (planned) | K0 to K5 |
-| J2 | The same over many steps and cycles, the stream with gaps | `ls_run_test`: 64 steps of 1 to 16 cycles, gaps of 1 to 200 clocks before 20 % of the words | `acc2`, `acc3`, `mac4` (planned) | K0 to K5 |
-| J3 | Long runs: every cycle inside a `RUN` of N is compared | `ls_long_test`: 12 steps of 1 to 256 cycles | `acc2`, `acc3`, `mac4` (planned) | K0 to K5 |
+| J1 | Run the design exactly as its RTL: 8 steps of 1 cycle | `ls_smoke_test` | `acc2`, `acc3`, `mac4` | K0 to K5 |
+| J2 | The same over many steps and cycles, the stream with gaps | `ls_run_test`: 64 steps of 1 to 16 cycles, gaps of 1 to 200 clocks before 20 % of the words | `acc2`, `acc3`, `mac4` | K0 to K5 |
+| J3 | Long runs: every cycle inside a `RUN` of N is compared | `ls_long_test`: 12 steps of 1 to 256 cycles | `acc2`, `acc3`, `mac4` | K0 to K5 |
 | J4 | Give the same answer after a reset; each run compared on a fresh reference | `ls_again_test`: 3 runs, back to back, with gaps, another seed | `acc2` | K0 to K5; the same `value`, then another |
 | J5 | Refuse a changed image, a wrong tile count (both directions), a bad plan; then run the good image, compared | `ls_image_test`: one bit flipped (code 1, detail 8); the image of the other tile count (code 3, step 1); `steps` = 0 (code 2, detail 2); `run_max` = 3 (code 2, detail 3); the good image | `acc2`, `acc3` | K4; K0 to K5 on the good image |
 | J6 | Recover from a reset in the stream, in a `LOAD`, with a `RUN` in flight and with `READ`s in flight; the run after each is compared | `ls_reset_test` | `acc2` | K0 to K5 on the 4 runs after the resets |
@@ -433,7 +436,7 @@ and `tile_sva` stay bound in.
 | LaneSim's RTL | Each of the 9 wiring bugs of `system_pkg`, one build each | Mismatches (K0 to K5) in at least 2 tests each, the checks that caught each named | `make ls-mutants` |
 | The compiler's output | The `acc2` image with one exchange entry changed and its sum made right again (`system_cluster/flip_entry.py`, as `make fault-demo` does for `xchg.hex`) | K0 or K2 mismatches | `make ls-fault-image` |
 | The input design | `accbug2` | No mismatch; code 4 (J8) | `make ls-design-bug` |
-| LaneSim's RTL, on `mac4` (planned) | Wiring bugs 3 and 4, one build each | Mismatches in J1, J2, J3 on seeds 1 to 4 | `make ls-mutants` |
+| LaneSim's RTL, on `mac4` | Wiring bugs 0, 3 and 4, one build each | Mismatches in J1, J2, J3 (`mac4`'s lengths) on seeds 1 to 4 | `make ls-mutants` |
 
 `make mutants` runs them all, after the planted bugs of the levels above, which still run where
 stage 1 caught them.
@@ -468,6 +471,19 @@ Results, clean tree, 2026-12-06, seed 1, host and cluster clock 10 ns:
 | The system level, host on the hostlink, `RUN` of 1 | 75.0 | 83.0 |
 | What the CPU as the controller costs per step, over the system level | 3,467 | 3,467 |
 
+`mac4`, clean tree, 2026-12-07, seed 1, the same clocks (`make ls-perf LS_DESIGN=mac4`):
+
+| Number | `mac4` |
+|---|---:|
+| Cluster clocks per simulated cycle, `RUN` of 1 per step (16 steps) | 20,588.00 |
+| Same, inside one `RUN` of 100 | 500.99 |
+| The cluster's formula: longest program 419 + 64 rows copied + 0 stalls + 16 | 499 |
+| Host clocks from reset to `done`, `ls_smoke_test` (5,190 words, 8 steps of 1 cycle; host 10 ns, cluster 7.3 ns) | 473,999 |
+
+The image takes about 310,000 of those host clocks: 473,999 less 8 steps of about 20,450. A
+step costs 5.8 times `acc2`'s 3,542: it sends 104 input `WRITE`s, one `RUN` and 28 `READ`s. How
+the 20,588 clocks divide between them is not measured.
+
 Host clocks equal cluster clocks here (both 10 ns). The firmware's step is about 47 times the
 system level's: the cost is the CPU's bus accesses, not the cluster. Inside a `RUN` of N the CPU
 waits, so the machine runs at the system level's speed.
@@ -487,7 +503,23 @@ waits, so the machine runs at the system level's speed.
 | Build of the testbench, `JOBS=2` | 172 s | 190 s | 178 s | |
 
 Times are wall clock from `tools/regress.py`; build times from Verilator's report and the build
-log's timestamps. `make check JOBS=2` took 2,440 s, of it 1,574 s for `make regress`.
+log's timestamps.
+
+`mac4`, clean tree, 2026-12-07, `JOBS=3`, seed 1 (seeds 1 to 4: 24 of 24 passed, 0 mismatches,
+0 assertion errors, 0 `UVM_ERROR`; `make ls-one LS_DESIGN=mac4 SEED=1,2,3,4` 563 s with the
+build, `make ls-long SEED=1,2,3,4` 811 s):
+
+| Test on `mac4` | Drives | Time, seeds 1 to 4 | Simulated cycles compared, seed 1 | Host clocks to `done`, seed 1 |
+|---|---|---:|---:|---:|
+| `ls_smoke_test` | 8 steps of 1 cycle | 28.9 to 32.1 s | 8 | 473,999 |
+| `ls_run_test`, `+STEPS=16` (`make ls-regress`) | 16 steps of 1 to 16 cycles, gaps | 46.1 to 49.0 s | 113 | |
+| `ls_long_test`, `+STEPS=3` (`make ls-regress`) | 3 steps of 1 to 256 cycles | 26.9 to 33.3 s | 464 | |
+| `ls_run_test`, 64 steps (`make ls-long`) | As J2 | 110.2 to 117.3 s | 525 | 1,847,141 |
+| `ls_long_test`, 12 steps (`make ls-long`) | As J3 | 46.9 to 71.0 s | 1,822 | 1,217,770 |
+| Build of the testbench, `JOBS=3` | | 146 s | | |
+
+In `ls_run_test` at 64 steps, seed 1, the checks compared K0 1,678, K1 10,342, K2 63,092, K3
+1,856 values; in `ls_long_test` at 12 steps K2 218,732. All right. `make check JOBS=2` took 2,440 s, of it 1,574 s for `make regress`.
 
 ### Planted problems, results
 
@@ -511,6 +543,34 @@ mismatches and the design's check.
 | Bit 8, `pass` and `fail` swapped | 7 of 7 | K4 | K4 1 of 1 |
 | `acc2`'s image, exchange entry 0 bit 0 changed, sum made right (`make ls-fault-image`) | 2 of 2 (`ls_smoke_test`, `ls_run_test`) | K2, K3, K4, K5 | K2 9 of 144, K3 2 of 27, K4 1 of 1, K5 2 of 4. K0 0 of 57: it compares with the image |
 | `accbug2`, a bug in the design (`make ls-design-bug`) | Not a mismatch: 0 of 0 wrong in every check | None | `ls_design_bug_test`: code 4, 6 check bits read as 1 |
+
+On `mac4`, clean tree, 2026-12-07, seeds 1 to 4 (`make mutant-ls LS_DESIGN=mac4 MUT_MASK=<mask>
+SEED=1,2,3,4`), one build each, 36 runs: every one `FAULT CAUGHT`. The tests are `mac4`'s: 
+`ls_smoke_test`, `ls_run_test` (16 steps), `ls_long_test` (3 steps). Mismatches per run:
+
+| Planted on `mac4` | Why this one | Seed | Smoke | Run | Long | Checks |
+|---|---|---:|---:|---:|---:|---|
+| Bit 3, row read data of tiles 0 and 1 swapped | The exchange reads its 64 sources through it | 1 | 740 | 9,638 | 38,358 | K2, K3, K4 |
+| | | 2 | 755 | 13,889 | 17,493 | K2, K3, K4 |
+| | | 3 | 755 | 10,191 | 21,698 | K2, K3, K4 |
+| | | 4 | 743 | 8,402 | 10,236 | K2, K3, K4 |
+| Bit 4, every tile gets tile 0's first flip-flop row | The bank rule places every flip-flop row from it; `mac4`'s 4 first rows differ | 1 | 3 | 3 | 3 | K0 only; `tile_sva` 616, 8,701, 35,728 |
+| | | 2 | 3 | 3 | 3 | K0 only; `tile_sva` 616, 12,551, 16,324 |
+| | | 3 | 3 | 3 | 3 | K0 only; `tile_sva` 616, 9,240, 20,251 |
+| | | 4 | 3 | 3 | 3 | K0 only; `tile_sva` 616, 7,623, 9,625 |
+| Bit 0, tile numbers 1 and 2 swapped | On 4 tiles both tiles exist: no access is an error, only rows show it | 1 | 225 | 3,332 | 13,907 | K2, K3, K4 |
+| | | 2 | 224 | 4,924 | 6,320 | K2, K3, K4 |
+| | | 3 | 231 | 3,555 | 7,883 | K2, K3, K4 |
+| | | 4 | 221 | 2,934 | 3,721 | K2, K3, K4 |
+
+- **Bit 3** leaves 0 to 30 of 64 lanes right. In `ls_smoke_test`, seed 1: K2 572 of 1,052, K3 167 of 232.
+- **Bit 4 changes no output on `mac4`.** On `acc2` it did (K2 8, K3 4). Here every tile's own
+  flip-flop rows lie above tile 0's first row 472, so the bank bit still applies to them, and
+  the rows from 472 to a tile's own first row are written and read in the same cycle. K0 sees
+  the 3 wrong `cfg_ff_base` values (528, 552, 544 read as 472); `tile_sva` sees LUTs write rows
+  it takes for flip-flop rows with `nb` = 0. K2, K3, K4 show nothing.
+- **Bit 0** is seen by the rows: K2, then K3 and the end (K4 1 of 1); K5 0 of 4. On `acc2` the
+  same bug sends tile 1's accesses to tile 2, which does not exist there, and `error` rises.
 
 The 7 tests are `ls_smoke_test`, `ls_run_test`, `ls_long_test`, `ls_again_test`,
 `ls_image_test`, `ls_reset_test` and `ls_ratio_test`. Bit 7 runs only the 2 tests with long
@@ -641,6 +701,8 @@ make mutants                                   # every planted bug of every leve
 make ls-mutants                                # the 9 wiring bugs against the judge of lanesim
 make ls-fault-image                            # acc2's image with one exchange entry changed
 make ls-design-bug                             # accbug2: 0 mismatches, code 4
+make ls-one LS_DESIGN=mac4 SEED=1,2,3,4        # mac4's 3 tests on 4 seeds
+make ls-long                                   # mac4's tests at full length (in make mutants)
 make ls-perf                                   # the machine's clocks per simulated cycle
 make fault-demo SPLIT=2                        # only the changed exchange entry
 make perf                                      # the measurements
@@ -666,8 +728,9 @@ Logs go to `build/rows3/logs/`, `build/acc<SPLIT>/design-logs/`, `build/acc<SPLI
 The machine's tests take `+SEED=n` (the plan's seed), `+GAP=p`, `+GAP_MIN=n`, `+GAP_MAX=n` (the
 stream's gaps), `+MAX_CLOCKS=n` (host clocks per run, default 400,000), `+HOST_NS`, `+CLUSTER_NS`,
 `+PHASE_NS` (default 10, 7.3, 1.1), `+FW=file`, `+IMG_DIR=dir`, `+SETTLE=n` (cluster clocks
-before the cycle monitor reads rows, default 3) and `+MAX_MSGS=n` (mismatch messages printed per
-check, default 10; every mismatch is counted).
+before the cycle monitor reads rows, default 3), `+MAX_MSGS=n` (mismatch messages printed per
+check, default 10; every mismatch is counted) and `+STEPS=n` (steps of `ls_run_test` and
+`ls_long_test`, default 64 and 12; `make ls-regress` gives `mac4` 16 and 3).
 
 `tools/regress.py` reads `cycles` as compared simulated cycles, and `mismatches` as wrong design
 bits plus wrong, lost or extra link results; for the machine, as K0 to K5 together.
