@@ -136,7 +136,7 @@ The script is `tools/run_checks.py`.
 |---|---|
 | quick | `tools/check_repo.py`; `make lint` in every component and in the main directory; the compiler's pytest; `make fw` |
 | default | quick, plus `make regress` (and `isa-regress` for the tile) in every component and `make regress` in the main directory |
-| full | default, plus `make mutants` everywhere, then `make coverage`, then `perf`, `synth`, `depth`, `fmax` where a component has them |
+| full | default, plus `make mutants` everywhere (in the main directory after `make ls-long`: `mac4`'s machine tests at full length), then `make coverage`, then `perf`, `synth`, `depth`, `fmax` where a component has them |
 
 Measured 2026-12-05 from a clean tree (`git clean -xfdq`), `JOBS=2`, on a shared 4-core machine
 with 15 GB RAM:

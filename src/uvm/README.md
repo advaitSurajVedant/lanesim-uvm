@@ -364,7 +364,7 @@ One testbench build per design and tile count, because the reference is compiled
 | Logic on more than one tile | 402 of the 463 LUTs: 337 on all 4 tiles, 54 on 3, 11 on 2; 61 on one tile only |
 | Exchange | 64 entries, 0 stalls |
 | Image | 5,190 words; per step 104 input `WRITE`s, one `RUN`, 28 output `READ`s |
-| Tests | J1 `ls_smoke_test`, J2 `ls_run_test` with `+STEPS=16`, J3 `ls_long_test` with `+STEPS=3`, `+MAX_CLOCKS=4000000` for all three (`make ls-regress`). At full length (64 and 12 steps) in `make ls-long`, which `make mutants` runs (the full level). The other tests check the firmware, the stream, resets and refused images, which do not depend on the design's size |
+| Tests | J1 `ls_smoke_test`, J2 `ls_run_test` with `+STEPS=16`, J3 `ls_long_test` with `+STEPS=3`, `+MAX_CLOCKS=4000000` for all three (`make ls-regress`). At full length (64 and 12 steps) in `make ls-long`, step `main-ls-long` of the full level (`make check-full`). The other tests check the firmware, the stream, resets and refused images, which do not depend on the design's size |
 | Checks | K0 to K5 unchanged. K4's branch for code 4 cannot apply: `mac12` has no `fail*` output, so every compared run must end with `pass` and the sum |
 | Coverage | No new bins. Tiles 2 and 3, the program length and the rows per step are fixed by the image: every run of `mac4` hits them, so such bins would measure nothing. The 6 groups and `cg_mailbox` are built as for any split design |
 | Planted bugs | Bits 0, 3 and 4 on `mac4`, results [below](#planted-problems-results). The tile's forwarding bugs are tile parameters, out of reach of `lanesim`'s `BUGS` |
@@ -702,7 +702,7 @@ make ls-mutants                                # the 9 wiring bugs against the j
 make ls-fault-image                            # acc2's image with one exchange entry changed
 make ls-design-bug                             # accbug2: 0 mismatches, code 4
 make ls-one LS_DESIGN=mac4 SEED=1,2,3,4        # mac4's 3 tests on 4 seeds
-make ls-long                                   # mac4's tests at full length (in make mutants)
+make ls-long                                   # mac4's tests at full length (make check-full)
 make ls-perf                                   # the machine's clocks per simulated cycle
 make fault-demo SPLIT=2                        # only the changed exchange entry
 make perf                                      # the measurements

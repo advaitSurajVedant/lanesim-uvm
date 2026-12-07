@@ -275,7 +275,7 @@ LS_ARGS      := --test-args ls_fault_test=+FW=$(LS_FAULT_HEX)
 # mac4: the cpu streams 5,190 words and sends 132 commands per step, so a run needs more than the
 # default 400,000 host clocks. In make regress ls_run_test and ls_long_test run fewer steps
 # (+STEPS) to keep make check's default level within its time; ls-long runs them at full length
-# in the full level (make mutants).
+# in the full level (tools/run_checks.py, step main-ls-long).
 LS_CLOCKS_mac4 := $(foreach t,$(LS_TESTS_mac4),--test-args $(t)=+MAX_CLOCKS=4000000)
 LS_ARGS_mac4   := $(LS_CLOCKS_mac4) --test-args ls_run_test=+STEPS=16 --test-args ls_long_test=+STEPS=3
 LS_ARGS_D  = $(LS_ARGS) $(LS_ARGS_$(LS_DESIGN))
@@ -331,7 +331,7 @@ ls-one: $(LS_BIN) $(FW_HEX) $(LS_FAULT_HEX) $(LS_IMAGES)
 	@echo "the machine, $(LS_DESIGN) on lanesim with $(LS_TILES) tiles:"
 	@$(PYTHON) tools/regress.py --bin $(LS_BIN) --logs $(LS_DIR)/logs --seed $(SEED) $(LS_ARGS_D) $(LS_TESTS)
 
-ls-long: ## mac4's tests at full length (ls_run_test 64 steps, ls_long_test 12), run by make mutants
+ls-long: ## mac4's tests at full length (ls_run_test 64 steps, ls_long_test 12); a step of make check-full
 	@$(MAKE) --no-print-directory ls-build LS_DESIGN=mac4
 	@echo "the machine, mac4 on lanesim with 4 tiles, full length:"
 	@$(PYTHON) tools/regress.py --bin build/ls_mac4/uvm/Vtb_lanesim_top --logs build/ls_mac4/logs-long --seed $(SEED) \
@@ -496,7 +496,6 @@ mutants: ## the 9 planted wiring bugs at their levels, a changed exchange entry;
 	  echo "changed exchange entry, acc split over $$s tiles:"; \
 	  $(MAKE) --no-print-directory fault-demo SPLIT=$$s || exit 1; \
 	done
-	@$(MAKE) --no-print-directory ls-long
 	@$(MAKE) --no-print-directory ls-mutants
 	@$(MAKE) --no-print-directory ls-fault-image
 	@$(MAKE) --no-print-directory ls-design-bug
