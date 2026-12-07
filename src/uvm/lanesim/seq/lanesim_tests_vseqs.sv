@@ -271,8 +271,9 @@ endclass
 // J12: the program ls_mirror.S in place of the firmware (+FW=build/fw/ls_mirror.hex): it WRITEs
 // and READs a row through hostlink_regs' registers mirrored at 0x8000_0000 + 2^k, k = 5 to 30, and
 // writes the sum of the words it took to VALUE. Not compared: the end must be pass with the sum of
-// the words written (lo = 2^k, hi = 2^k ^ 5A5A5A5A), computed here with the firmware's sum. Twice,
-// so the bits of VALUE that are 1 also fall at the reset between.
+// the words written (lo = 2^k, hi = 2^k ^ 5A5A5A5A), computed here with the firmware's sum. It sets
+// VALUE to all ones first, so the bits that are 0 in the sum fall before done. Twice, so the bits
+// that are 1 fall at the reset between.
 class lanesim_mirror_vseq extends lanesim_vseq_base;
   `uvm_object_utils(lanesim_mirror_vseq)
   function new(string name = "lanesim_mirror_vseq");

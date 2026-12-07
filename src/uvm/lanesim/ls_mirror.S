@@ -5,10 +5,14 @@
 # 0x8000_0000 + 2^k: it WRITEs lo = 2^k, hi = 2^k ^ 0x5A5A5A5A to row 600 of tile 0, READs the row
 # back and takes the result from RSP0 and RSP1. It adds each word taken to the firmware's sum
 # (src/fw/README.md: s = (s << 5) + (s >> 27) + w), lo then hi, writes the sum to VALUE and returns
-# 0: done and pass. The test computes the same sum from the words it expects.
+# 0: done and pass. The test computes the same sum from the words it expects. VALUE is first set
+# to all ones, so every bit of it rises, and each bit that is 0 in the sum falls before done.
 	.section .text
 	.globl	main
 main:
+	li	t0, 0x40000004		# VALUE
+	li	t1, -1
+	sw	t1, 0(t0)		# all ones
 	li	s0, 0x80000000		# EXT_BASE
 	li	s1, 5			# k
 	li	s2, 31			# k stops here
