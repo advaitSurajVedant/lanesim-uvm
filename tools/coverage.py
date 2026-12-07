@@ -2,7 +2,8 @@
 """coverage.py: line and toggle coverage of a component's RTL, from Verilator coverage data files.
 
     tools/coverage.py --flist <file list> [--flist ...] [--rtl <file> ...] --out <folder>
-                      [--vendored <glob> ...] [--exclude <file>] [--strict] <data file> ...
+                      [--vendored <glob> ...] [--component <glob> ...] [--exclude <file>] [--strict]
+                      <data file> ...
     tools/coverage.py --flist rtl/tile.f --out build/cov build/cov/isa/data/*.dat
 
 Reads the data files a simulator built with `verilator --coverage-line --coverage-toggle` writes
@@ -25,7 +26,9 @@ are added into one (same file, line, column, kind and name).
 
 Only the RTL files given are counted: testbench, UVM, interface and other files in the data are
 dropped. Files matching --vendored (a glob on the path as printed) get their own rows, marked
-"vendored, not ours, no target", stay out of the total, and their holes are not listed.
+"vendored, not ours, no target", stay out of the total, and their holes are not listed. Files
+matching --component get the same treatment in a block of their own, marked "closed in its
+component, no target": a level that compiles another component's RTL counts only its own files.
 
 --exclude names a file of exclusions, one per line, three fields separated by white space:
 
@@ -54,6 +57,7 @@ from collections import defaultdict
 
 KINDS = ('line', 'toggle')
 VENDORED = 'vendored, not ours, no target'
+COMPONENT = 'closed in its component, no target'
 
 
 def read_flist(path):
@@ -132,6 +136,8 @@ def main():
     ap.add_argument('--rtl', action='append', default=[], help='one more RTL file')
     ap.add_argument('--out', required=True, help='output folder')
     ap.add_argument('--vendored', action='append', default=[], help='glob of third-party RTL files')
+    ap.add_argument('--component', action='append', default=[],
+                    help="glob of another component's RTL files, closed in that component")
     ap.add_argument('--exclude', help='exclusion file')
     ap.add_argument('--strict', action='store_true', help='exit 1 on a point neither hit nor excluded')
     ap.add_argument('--title', default='', help='first line of the table')
@@ -179,6 +185,8 @@ def main():
 
     excl = read_exclusions(args.exclude) if args.exclude else []
     vendored = lambda name: any(fnmatch.fnmatch(name, g) for g in args.vendored)  # noqa: E731
+    component = lambda name: any(fnmatch.fnmatch(name, g) for g in args.component)  # noqa: E731
+    apart = lambda name: vendored(name) or component(name)  # noqa: E731
     stats = defaultdict(lambda: {k: [0, 0, 0] for k in KINDS})      # file: kind: [hit, excl, total]
     holes = defaultdict(list)
     for (real, _, _, kind, _), p in sorted(points.items(), key=lambda kv: (order[kv[0][0]], kv[0][1:])):
@@ -190,7 +198,7 @@ def main():
             s[0] += 1
         elif e:
             s[1] += 1
-        elif not vendored(fname):
+        elif not apart(fname):
             holes[real].append(p)
 
     names = sorted(order, key=order.get)
@@ -210,17 +218,23 @@ def main():
         return text + (f'  {note}' if note else '')
 
     total = {k: [0, 0, 0] for k in KINDS}
-    vend_rows = []
+    vend_rows, comp_rows = [], []
     for real in names:
         st = stats[real]
         if vendored(show(real)):
             vend_rows.append(row(show(real), st, VENDORED))
+            continue
+        if component(show(real)):
+            comp_rows.append(row(show(real), st, COMPONENT))
             continue
         lines.append(row(show(real), st))
         for k in KINDS:
             total[k] = [a + b for a, b in zip(total[k], st[k])]
     lines.append(row('total', total))
     lines += vend_rows
+    if comp_rows:
+        lines.append(f'{COMPONENT}:')
+        lines += comp_rows
     n_holes = sum(len(v) for v in holes.values())
     lines.append(f'{len(args.data)} data files; {n_holes} points of our RTL never hit'
                  + (' and not excluded' if has_excl else '') + f', listed in {show(args.out)}/holes.txt')

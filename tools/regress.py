@@ -84,7 +84,8 @@ def main():
         ap.error(f'--seed takes a number or numbers separated by commas, not "{args.seed}"')
     os.makedirs(args.logs, exist_ok=True)
 
-    print(f'{"test":<18} {"cycles":>6} {"lanes ok":>8} {"mismatch":>8} {"checks":>6} '
+    w = max([18] + [len(t) for t in args.tests])    # the test column fits the longest name
+    print(f'{"test":<{w}} {"cycles":>6} {"lanes ok":>8} {"mismatch":>8} {"checks":>6} '
           f'{"SVA":>5} {"cov":>6} {"clk/cycle":>9} {"time":>6}  result')
     all_ok = True
     for seed, test in [(x, t) for x in seeds for t in args.tests]:
@@ -114,7 +115,7 @@ def main():
             ok = ran and r['uvm_errors'] == 0
             verdict = 'PASS' if ok else 'FAIL'
         all_ok &= ok
-        print(f'{test:<18} {r["cycles"]:>6} {r["lanes_passed"]:>8} {r["mismatches"]:>8} '
+        print(f'{test:<{w}} {r["cycles"]:>6} {r["lanes_passed"]:>8} {r["mismatches"]:>8} '
               f'{r["check_fails"]:>6} {r["sva"]:>5} '
               f'{"-" if r["cov"] is None else format(r["cov"], ".1f") + "%":>6} '
               f'{"-" if not r["clocks"] else r["clocks"].group(1) + "+" + format(float(r["clocks"].group(2)) - float(r["clocks"].group(1)), ".1f"):>9} '
