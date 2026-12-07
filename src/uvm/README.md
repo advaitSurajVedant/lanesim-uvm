@@ -359,7 +359,7 @@ One testbench build per design and tile count, because the reference is compiled
 
 | Item | What |
 |---|---|
-| Split | `lsc.py --tiles 4 --tile-rows 570` (`make ls-images`). No `--tile-instr` spreads `mac12` over 4 tiles: the logic of `acc[27]` alone needs 419 instructions; below 419 the split is refused, from 419 up it takes at most 3 tiles (at 419: 413, 418, 419 instructions and one `EDGE`). Rows are the tighter limit: `--tile-rows` 566 to 581 gives 4 tiles, 564 and 565 need 5, 582 and up 3. 570 is inside 566 to 573, where the split is the same. Measured with `lanesim/split.py`, 2026-12-06. The same command gave the same `image.hex`, `xchg.hex`, `cluster_map_pkg.sv`, `ref_lanes.sv` and `map.json` twice (`cmp`) |
+| Split | `lsc.py --tiles 4 --tile-rows 570` (`make ls-images`). No `--tile-instr` spreads `mac12` over 4 tiles: the logic of `acc[27]` alone needs 419 instructions; below 419 the split is refused, from 419 up it takes at most 3 tiles (at 419: 413, 418, 419 instructions and one `EDGE`). Rows are the tighter limit: `--tile-rows` 566 to 581 gives 4 tiles, 564 and 565 need 5, 582 and up 3. 570 is inside 566 to 573, where the split is the same. Measured with `src/components/compiler/lanesim/split.py` on 2026-12-06 (UTC, as every date of `mac4` on this page; the runs were on 2026-12-07). The same command gave the same `image.hex`, `xchg.hex`, `cluster_map_pkg.sv`, `ref_lanes.sv` and `map.json` twice (`cmp`) |
 | Tiles | Instructions 378, 401, 411, 419; LUTs 377, 399, 406, 411 (1,593 for a design of 463); flip-flops 18, 4, 2, 4; mailboxes 0, 18, 22, 24; first flip-flop rows 472, 528, 552, 544 |
 | Logic on more than one tile | 402 of the 463 LUTs: 337 on all 4 tiles, 54 on 3, 11 on 2; 61 on one tile only |
 | Exchange | 64 entries, 0 stalls |
@@ -503,7 +503,8 @@ waits, so the machine runs at the system level's speed.
 | Build of the testbench, `JOBS=2` | 172 s | 190 s | 178 s | |
 
 Times are wall clock from `tools/regress.py`; build times from Verilator's report and the build
-log's timestamps.
+log's timestamps. `make check JOBS=2` took 2,440 s, of it 1,574 s for `make regress` (2026-12-06,
+before `mac4`; with `mac4`, `JOBS=3`, see [Status](#status), 2026-12-07).
 
 `mac4`, clean tree, 2026-12-07, `JOBS=3`, seed 1 (seeds 1 to 4: 24 of 24 passed, 0 mismatches,
 0 assertion errors, 0 `UVM_ERROR`; `make ls-one LS_DESIGN=mac4 SEED=1,2,3,4` 563 s with the
@@ -519,7 +520,7 @@ build, `make ls-long SEED=1,2,3,4` 811 s):
 | Build of the testbench, `JOBS=3` | | 146 s | | |
 
 In `ls_run_test` at 64 steps, seed 1, the checks compared K0 1,678, K1 10,342, K2 63,092, K3
-1,856 values; in `ls_long_test` at 12 steps K2 218,732. All right. `make check JOBS=2` took 2,440 s, of it 1,574 s for `make regress`.
+1,856 values; in `ls_long_test` at 12 steps K2 218,732. All right.
 
 ### Planted problems, results
 
