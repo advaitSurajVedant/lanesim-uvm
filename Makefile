@@ -340,11 +340,12 @@ ls-long: ## mac4's tests at full length (ls_run_test 64 steps, ls_long_test 12),
 # The planted problems of the machine (src/uvm/README.md, Machine, Planted problems).
 # ls-mutants: each of the 9 wiring bugs of system_pkg, one build each on acc2; each listed test must
 # show mismatches. Bit 7 (in_valid tied high) shows only when the cpu reads during a gap of the
-# stream, so only the tests with long gaps are listed for it. Then bits 3 (row read data of tiles 0
-# and 1 swapped: the exchange's reads) and 4 (tile 0's first flip-flop row for every tile) on mac4,
-# against mac4's tests. Each build is deleted after its run; the logs stay.
+# stream, so only the tests with long gaps are listed for it. Then bits 0 (tile numbers 1 and 2
+# swapped: on 4 tiles both exist), 3 (row read data of tiles 0 and 1 swapped: the exchange's reads)
+# and 4 (tile 0's first flip-flop row for every tile) on mac4, against mac4's tests. Each build is
+# deleted after its run; the logs stay.
 LS_MUTANTS ?= 000000001 000000010 000000100 000001000 000010000 000100000 001000000 010000000 100000000
-LS_MUTANTS_mac4 ?= 000001000 000010000
+LS_MUTANTS_mac4 ?= 000000001 000001000 000010000
 LS_MUT_DIR := build/ls_$(LS_DESIGN)_mut_$(MUT_MASK)
 LS_MUT_ALL := ls_smoke_test ls_run_test ls_long_test ls_again_test ls_image_test ls_reset_test ls_ratio_test
 LS_MUT_TESTS_010000000 := ls_run_test ls_again_test
@@ -352,7 +353,7 @@ LS_MUT_TESTS_mac4 := $(LS_TESTS_mac4)
 LS_MUT_TESTS = $(or $(LS_MUT_TESTS_$(LS_DESIGN)),$(LS_MUT_TESTS_$(MUT_MASK)),$(LS_MUT_ALL))
 
 .PHONY: ls-fault-image ls-design-bug
-ls-mutants: ## the 9 planted wiring bugs, each against the machine's tests on acc2; bits 3 and 4 on mac4
+ls-mutants: ## the 9 planted wiring bugs, each against the machine's tests on acc2; bits 0, 3 and 4 on mac4
 	@for m in $(LS_MUTANTS); do \
 	  $(MAKE) --no-print-directory mutant-ls MUT_MASK=$$m LS_DESIGN=acc2 || exit 1; \
 	done
