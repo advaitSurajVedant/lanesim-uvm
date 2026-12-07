@@ -400,7 +400,7 @@ One testbench build per design and tile count, because the reference is compiled
 | J9 | Reach 100 % of the coverage model | `ls_closure_test`; fails below 100 % | `acc2`, `accbug2` | Coverage |
 | J10 | Show a trap on `fault` | `ls_fault_test`: a program of one illegal instruction (`lanesim/ls_fault.S`, built with the cpu's `sw/`) given by `+FW`, twice (a reset between) | `acc2` | `fault` 1, `done` 0 |
 | J11 | Report a tile's `error` as the firmware's specification says: code 3, the step ([fw/README.md](../fw/README.md#reports)); then run the good image, compared | `ls_tile_error_test`: for every tile and 2 causes, the build's image with one instruction before the tile's `EDGE` made bad (as S11) and the sum made right again (`lanesim_image::with_instr`, as `ls_image_test` and `ls-fault-image` change images); then the good image, 8 steps. `mac4`: tile 3 only in `make ls-regress` (`+ERR_FIRST_TILE=3`), all 4 tiles in `make ls-long` | `acc2`, `acc3`, `mac4` | K4: `fail`, code 3, detail 1, only that tile in `error` (probe); K0 to K5 on the good image |
-| J12 | Answer at every address `hostlink_regs` decodes: its registers repeat every 32 bytes from `0x8000_0000` ([rtl/README.md](../rtl/README.md#lanesim)) | `ls_mirror_test`: a program in place of the firmware (`lanesim/ls_mirror.S`, `+FW`) `WRITE`s and `READ`s a row through the registers at `0x8000_0000` + 2^k, k = 5 to 30, and writes the sum of the words read to `VALUE`, after `VALUE` = all ones. Twice (a reset between) | `acc2` | K4: `pass`, the sum computed in the sequence, no tile in `error` |
+| J12 | Answer at every address `hostlink_regs` decodes: its registers repeat every 32 bytes from `0x8000_0000` ([rtl/README.md](../rtl/README.md#lanesim)) | `ls_mirror_test`: a program in place of the firmware (`lanesim/ls_mirror.S`, `+FW`) `WRITE`s and `READ`s a row through the registers at `0x8000_0000` + 2^k, k = 5 to 30, and writes the sum of the words read to `VALUE`, after `VALUE` = all ones. Between the `WRITE` and the `READ` it stores the inverted words to `CMD0` and `CMD1`, so the row's value is in no register and the result must come from the tile. Twice (a reset between) | `acc2` | K4: `pass`, the sum computed in the sequence, no tile in `error` |
 
 **An image is for one tile count.** Stage 1 measured: the `acc2` image on a 3-tile machine ends
 with code 3 at step 1, as the `acc3` image on 2 tiles does. On 2 tiles the `LOAD`s and `WRITE`s
@@ -562,7 +562,7 @@ mismatches and the design's check.
 | Bit 3, row read data swapped | 7 of 7 | K2, K3, K4 | K2 143 of 334, K3 35 of 72, K4 1 of 1 |
 | Bit 4, one first flip-flop row | 7 of 7 | K0, K2, K3, K4, K5 | K0 1 of 57, K2 8 of 106, K3 4 of 18, K4 1 of 1, K5 2 of 4 |
 | Bit 5, `bus_ready` high | 7 of 7 | K4, K5 | K4 1 of 1, K5 3 of 4 |
-| Bit 6, `bus_addr[4]` low | 7 of 7 | K4, K5 | K4 1 of 1, K5 3 of 4 |
+| Bit 6, `bus_addr[4]` low | 7 of 7, and `ls_mirror_test` (2026-12-07; seeds 1 to 8: K4 2 of 2 each) | K4, K5 | K4 1 of 1, K5 3 of 4 |
 | Bit 7, `in_valid` high | 2 of 2 (`ls_run_test`, `ls_again_test`) | K1, K4, K5 | Not run. `ls_run_test`: K1 15 of 20, K4 1 of 1, K5 3 of 4 |
 | Bit 8, `pass` and `fail` swapped | 7 of 7 | K4 | K4 1 of 1 |
 | Bit 9, tile 0's `error` low (2026-12-07; seeds 1 to 8: caught on all 8, K4 2 of 5 each) | 1 of 1 (`ls_tile_error_test`) | K4 | Not run. `ls_tile_error_test`: K4 2 of 5: the 2 runs with tile 0 bad end with code 4 and with `pass` in place of code 3; tile 0's own `error` (probe) is high in both |
@@ -598,7 +598,8 @@ SEED=1,2,3,4`), one build each, 36 runs: every one `FAULT CAUGHT`. The tests are
   same bug sends tile 1's accesses to tile 2, which does not exist there, and `error` rises.
 
 The 7 tests are `ls_smoke_test`, `ls_run_test`, `ls_long_test`, `ls_again_test`,
-`ls_image_test`, `ls_reset_test` and `ls_ratio_test`. Bit 7 runs only the 2 tests with long
+`ls_image_test`, `ls_reset_test` and `ls_ratio_test`. Bit 6 also runs `ls_mirror_test` (J12),
+which uses the same registers at other addresses. Bit 7 runs only the 2 tests with long
 gaps (see below). K1 shows only bit 7: the other bugs change no command the firmware sends
 before the end. Bits 5, 6 and 8 end the run before any result is compared, so only K4 and K5
 show them.

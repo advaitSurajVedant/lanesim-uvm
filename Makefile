@@ -345,7 +345,8 @@ ls-long: ## mac4's tests at full length (ls_run_test 64 steps, ls_long_test 12);
 # The planted problems of the machine (src/uvm/README.md, Machine, Planted problems).
 # ls-mutants: each of the 10 wiring bugs of system_pkg, one build each on acc2; each listed test must
 # show mismatches. Bit 7 (in_valid tied high) shows only when the cpu reads during a gap of the
-# stream, so only the tests with long gaps are listed for it. Bit 9 (tile 0's error tied low) shows
+# stream, so only the tests with long gaps are listed for it. Bit 6 (bus_addr[4] tied low) also
+# runs ls_mirror_test, which uses the same registers. Bit 9 (tile 0's error tied low) shows
 # only when a tile raises error, so only ls_tile_error_test is listed for it. Then bits 0 (tile
 # numbers 1 and 2 swapped: on 4 tiles both exist), 3 (row read data of tiles 0 and 1 swapped: the
 # exchange's reads) and 4 (tile 0's first flip-flop row for every tile) on mac4, against mac4's
@@ -355,6 +356,7 @@ LS_MUTANTS ?= 0000000001 0000000010 0000000100 0000001000 0000010000 0000100000 
 LS_MUTANTS_mac4 ?= 0000000001 0000001000 0000010000
 LS_MUT_DIR := build/ls_$(LS_DESIGN)_mut_$(MUT_MASK)
 LS_MUT_ALL := ls_smoke_test ls_run_test ls_long_test ls_again_test ls_image_test ls_reset_test ls_ratio_test
+LS_MUT_TESTS_0001000000 := $(LS_MUT_ALL) ls_mirror_test
 LS_MUT_TESTS_0010000000 := ls_run_test ls_again_test
 LS_MUT_TESTS_1000000000 := ls_tile_error_test
 LS_MUT_TESTS_mac4 := $(LS_TESTS_mac4)
@@ -369,11 +371,11 @@ ls-mutants: ## the 10 planted wiring bugs, each against the machine's tests on a
 	  $(MAKE) --no-print-directory mutant-ls MUT_MASK=$$m LS_DESIGN=mac4 || exit 1; \
 	done
 
-mutant-ls: $(FW_HEX) $(LS_IMAGES)
+mutant-ls: $(FW_HEX) $(LS_FW_TESTS) $(LS_IMAGES)
 	@echo "planted bug mask $(MUT_MASK), lanesim, $(LS_DESIGN):"
 	$(call ls_build,$(LS_MUT_DIR)/uvm,"+define+LANESIM_BUGS=10'b$(MUT_MASK)")
 	@$(PYTHON) tools/regress.py --expect-mismatch --bin $(LS_MUT_DIR)/uvm/Vtb_lanesim_top \
-	  --logs $(LS_MUT_DIR)/logs --seed $(SEED) $(LS_ARGS_$(LS_DESIGN)) $(LS_MUT_TESTS)
+	  --logs $(LS_MUT_DIR)/logs --seed $(SEED) $(LS_ARGS_D) $(LS_MUT_TESTS)
 	@rm -r $(LS_MUT_DIR)/uvm
 
 # The compiler's output changed: entry 0 of acc2's exchange table with bit 0 flipped, in image.hex

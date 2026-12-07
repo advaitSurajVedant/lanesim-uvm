@@ -2,8 +2,9 @@
 # J12). Built with the cpu's start code (src/components/cpu/sw/). Every address from 0x8000_0000 up
 # reaches hostlink_regs, which decodes bus_addr[4:2] only, so its registers repeat every 32 bytes
 # (src/rtl/README.md, lanesim). For k = 5 to 30 the program uses the registers at
-# 0x8000_0000 + 2^k: it WRITEs lo = 2^k, hi = 2^k ^ 0x5A5A5A5A to row 600 of tile 0, READs the row
-# back and takes the result from RSP0 and RSP1. It adds each word taken to the firmware's sum
+# 0x8000_0000 + 2^k: it WRITEs lo = 2^k, hi = 2^k ^ 0x5A5A5A5A to row 600 of tile 0, stores ~lo and
+# ~hi to CMD0 and CMD1 (so the row's value is in no register), READs the row back and takes the
+# result from RSP0 and RSP1. It adds each word taken to the firmware's sum
 # (src/fw/README.md: s = (s << 5) + (s >> 27) + w), lo then hi, writes the sum to VALUE and returns
 # 0: done and pass. The test computes the same sum from the words it expects. VALUE is first set
 # to all ones, so every bit of it rises, and each bit that is 0 in the sum falls before done.
@@ -27,6 +28,10 @@ main:
 	sw	t0, 0(t1)		# CMD0 = lo
 	sw	t2, 4(t1)		# CMD1 = hi
 	sw	s5, 8(t1)		# CMD2: push the WRITE
+	not	t5, t0
+	not	t6, t2
+	sw	t5, 0(t1)		# CMD0 = ~lo: the result must come from the row, not from a register
+	sw	t6, 4(t1)		# CMD1 = ~hi
 	sw	s6, 8(t1)		# CMD2: push the READ
 	lw	t3, 16(t1)		# RSP0: bits 31:0, waits for the result
 	lw	t4, 20(t1)		# RSP1: bits 63:32, takes it
