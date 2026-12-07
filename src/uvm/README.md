@@ -14,8 +14,8 @@ folder (`src/components/tile/uvm/`, `src/components/cluster/uvm/`, `src/componen
 |---|---|---|---|---|
 | Tiles + cluster, row level | [`system_cluster`](../rtl/system_cluster.sv), 3 tiles | `system_cluster/` | The cluster's 9 row-level tests, C1 to C8, C10, C11 ([cluster/uvm/README.md](../components/cluster/uvm/README.md)) | `rows-regress` |
 | Tiles + cluster, design level | `system_cluster`, `acc2` and `acc3` | `system_cluster/design/` | 5 design-level tests, C9 below | `design-regress` |
-| System | [`system`](../rtl/system.sv): the hostlink and `system_cluster` | `system/` | 9 sys tests, S1 to S10 below | `sys-regress` |
-| Machine | `lanesim`: the cpu with the firmware, `hostlink_regs` and `system` | `lanesim/` | 10 tests, J1 to J10 [below](#machine-lanesim-lanesim), judged against the design's RTL | `ls-regress` |
+| System | [`system`](../rtl/system.sv): the hostlink and `system_cluster` | `system/` | 10 sys tests, S1 to S11 below | `sys-regress` |
+| Machine | `lanesim`: the cpu with the firmware, `hostlink_regs` and `system` | `lanesim/` | 12 tests, J1 to J12 [below](#machine-lanesim-lanesim), judged against the design's RTL | `ls-regress` |
 
 `make regress` runs the four in this order.
 
@@ -37,6 +37,13 @@ clock of `done` (`c_tile_error_at_done`). A real tile hits only the first: on 20
 `c_tile_error_in_run` and `c_tile_access_before_start`, not `c_tile_error_at_done`, which the
 tile responder makes in the cluster's own tests. `system_sva` and `system_cluster_sva` have no
 cover points.
+
+**A tile's `error` at the host.** That the error then reaches the host is tested with real tiles
+under the hostlink (S11, `sys_tile_error_test`) and under the cpu (J11, `ls_tile_error_test`). A
+tile error from an illegal program is LaneSim reporting a bad program; it says nothing about the
+design. The host sees one bit, `error`, in the `RUN` result ([hostlink](../components/hostlink/README.md),
+command 1): it cannot tell which tile raised it. The tests read which tile did through a probe of
+`tile_error[k]` inside `system_cluster`.
 
 ## Tiles + cluster, design level (`system_cluster/design/`)
 
@@ -88,6 +95,7 @@ The rest of this page is the system level: a controller runs the design through 
 | Design | The accumulator (`acc_checked`) split over 2 and over 3 tiles, run by a controller through the hostlink on the cluster, 64 lanes | 64 copies of the design's own RTL in the same simulator (`ref_lanes`), and the design's own `fail*` checks | The reference is the design's source, not a model of LaneSim. The scoreboard is the tile's (`lanes_scoreboard`) |
 | Link | Every `RUN` result, every `READ` of a scratch row or of a tile at or above `TILES`, every result lost or extra | A prediction from the commands the controller sent: cycles since reset, the sticky `error`, each tile's first flip-flop row, the bank, and the scratch rows it wrote | Written from the [hostlink](../components/hostlink/README.md), [cluster](../components/cluster/README.md) and [tile](../components/tile/README.md) specifications. It knows nothing about the RTL |
 | Boundary | Every clock between the hostlink and the cluster | Assertions (`system_sva`, and the inner components' own) and toggle coverage | The assertions read only the wires |
+| Tile errors | Each rise of a tile's `error` (probe of `tile_error[k]`), between two resets | The tiles the controller's model names: those whose program, loaded by the controller, breaks a rule of the tile before its `EDGE`. Each must rise while `busy` is high | Written from the [tile's errors](../components/tile/README.md#errors). It knows nothing about the RTL |
 
 ![The UVM environment](../../docs/img/system_tb.svg)
 
@@ -97,9 +105,10 @@ The rest of this page is the system level: a controller runs the design through 
 | Command agent, result agent | [hostlink](../components/hostlink/uvm/README.md) | Drive `cmd` and `rsp_ready` on the host clock, with gaps and stalls by knob. Unchanged |
 | Cluster monitor (`hostlink_cluster_monitor`) | hostlink | On the boundary: `READ`s in flight, return buffer level and barrier waits (probes), and `row_rvalid` exactly 5 clocks after `row_re`. One change, see [Status](#status) |
 | Boundary monitor (`system_boundary_monitor`) | New | Every bit of the boundary on every cluster clock, and each reset with what was in progress |
+| Tile-error monitor (`system_tile_monitor`) | New | Each rise of a tile's `error` (probe `system_probe_if`), with `busy` at that clock, and each fall of `rst_n` |
 | Lane stimulus, `batch_seq`, `cycle_item`, `ref_monitor`, `lanes_scoreboard`, `acc_*_stim`, `acc_base_test` | [tile](../components/tile/uvm/README.md) | As at the design level above. Compiled unchanged |
 | `cluster_map_pkg`, `ref_lanes` | [compiler](../components/compiler/README.md) | Tiles, rows, inputs and outputs of the split design |
-| Scoreboard (`system_scoreboard`) | Extends the tile's | The tile's row compare, plus the link checks. `mismatches` counts both |
+| Scoreboard (`system_scoreboard`) | Extends the tile's | The tile's row compare, plus the link checks and the tiles in error. `mismatches` counts all three |
 | Coverage (`system_coverage`), perf (`system_perf`) | New | From what the monitors saw |
 
 **Why a driver, not a layered sequence.** The design-level sequences (`batch_seq` and the lane
@@ -131,17 +140,18 @@ them every flip-flop of the accumulator holds the same value on both sides.
 | S6 | Work after a reset in traffic | `sys_reset_test`: 3 resets during a `RUN` of 20, 3 with `READ`s in flight, 3 pulses of half a cluster clock with `READ`s in flight. After each: load, 2 cycles to align, random stimulus | Reset idle, while busy, with `READ`s in flight | Scoreboard (0 mismatches after each reset, no extra result); `a_reset_on_edge` |
 | S7 | Report errors | `sys_error_test`, 3 times: a `READ` of tile `TILES` and of tile 15 returns 0; the next `RUN` of 1 has `error` = 1; a `RUN` of 5 after it stops after 1 cycle. Then a reset | `READ` of a missing tile; `RUN` with `error`; `RUN` of N > 1 stopped after 1 | Scoreboard (link checks) |
 | S8 | Keep neighbouring commands right on the real cluster | `sys_neighbour_test`: a `READ` directly behind a `WRITE` of the same row, a `WRITE` directly behind a `READ` of the same row (every tile); a `READ` directly behind `LOAD_FF_BASE` (every tile, both banks); `LOAD_FF_BASE` of every tile directly before a `RUN` (30 cycles); a `WRITE` in the clock before `start` (every cycle); 3 `READ`s of a scratch row directly before a `RUN` (30 cycles); a burst of 30 `READ`s with the host stalled for 600 host clocks | 8 pairs at the boundary, below | Scoreboard (scratch rows, the design's rows) |
-| S9 | Reach 100% of the coverage model | `sys_closure_test`: all of the above, smaller, in one simulation, a toggle sweep and one `RUN` of 8,192 | All 7 components | The test fails below 100% |
+| S9 | Reach 100% of the coverage model | `sys_closure_test`: all of the above, smaller (S11 with one cause per tile), in one simulation, a toggle sweep and one `RUN` of 8,192 (32,768 in `make coverage` on `acc2`, `+LONG_RUN`) | All 7 components | The test fails below 100% |
 | S10 | Keep the boundary rules | Every test | Toggles of the boundary | `system_sva`; `hostlink_sva`, `cluster_sva` and `tile_sva` stay bound in |
+| S11 | Report a tile's `error` to the host, then run the design again after a reset | `sys_tile_error_test`, for every tile and 2 causes: `LOAD_PROG` puts one bad instruction before the tile's `EDGE` (an unknown opcode 3 to 15; a `LUT` with one source outside its memory bank); a `RUN` of 1 has `error` = 1 and one more cycle; a `RUN` of 5 stops after 1 cycle; then a reset, the design loaded again, random stimulus. 70 cycles | `RUN` result with a tile's `error` | Scoreboard: link checks; the tiles in error (only that tile, raised while `busy`); the rows after the reset |
 
 `sys_perf_test` measures; it is not in `make regress`.
 
 ## Do the tests fail when they should?
 
-`BUGS` is a 9-bit parameter of `lanesim`, `system` and `system_cluster`, one bit per planted
-wiring bug (`BUG_*` in [`rtl/system_pkg.sv`](../rtl/system_pkg.sv)). Bits 0 to 4 are below;
+`BUGS` is a 10-bit parameter of `lanesim`, `system` and `system_cluster`, one bit per planted
+wiring bug (`BUG_*` in [`rtl/system_pkg.sv`](../rtl/system_pkg.sv)). Bits 0 to 4 and 9 are below;
 bits 5 to 8, in `lanesim`, are in [Machine](#planted-problems). The tables name a mask by its
-low bits: `001` is `9'b000000001`. `make mutants` builds each and runs
+low bits: `001` is `10'b0000000001`. `make mutants` builds each and runs
 the tests below. Each must report mismatches. Then it changes one exchange entry
 (`system_cluster/flip_entry.py`) of `acc2` and of `acc3` and runs `acc_mixed_test`
 (`make fault-demo`). Results of 2026-12-05, seed 1. On seeds 1 to 8
@@ -173,6 +183,14 @@ other set's runs right after the inputs.
 | `10000` | Every tile gets tile 0's first flip-flop row | Caught by all 3. Mismatches 11,689, 2,214 and 59,114. `tile_sva` "a LUT writes flip-flop row ... with nb = 0" 528, 110 and 9,000 times: a tile's flip-flop rows overlap its other rows |
 | `xchg.hex` | Bit 0 of entry 0's `dst_row` flipped: a mailbox is never filled | Caught on both splits by `acc_mixed_test`: 7,250 mismatches on `acc2`, 7,472 on `acc3`, 56 of 64 lanes. The 8 lanes that pass run `acc_idle_stim`, which never enables the accumulator |
 
+Bit 9, between the tiles and the cluster: `system` on `acc2`, `sys_tile_error_test` only (`make
+mutant-sys MUT_MASK=1000000000`). No other planted bug breaks the path from a tile's `error` to
+the host, and no other test makes a tile raise `error` through the hostlink.
+
+| `BUGS` | Planted problem | Result: `sys_tile_error_test` |
+|---|---|---|
+| `1000000000` | Tile 0's `error` tied low on the way to the cluster | Caught (2026-12-07, seed 1): 4 mismatches, all `RUN` results. For tile 0 and each cause, the `RUN` of 1 came back with `error` = 0 and the `RUN` of 5 ran 5 cycles with `error` = 0. The probe still saw tile 0 raise `error` while busy: the tile set is right, only the host's view is wrong. No assertion fires. Seeds 1 to 8 (`make mutant-sys MUT_MASK=1000000000 SEED=1,2,3,4,5,6,7,8`): caught on all 8, 4 mismatches each |
+
 ## Coverage model (`system/env/system_coverage.sv`)
 
 Sampled from what the monitors saw and from the controller's link checks.
@@ -183,7 +201,7 @@ Sampled from what the monitors saw and from the controller's link checks.
 | `cg_run_n` | Every `RUN` taken | N: 1, 2-9, 10-20, 21+ |
 | `cg_pair` | Every cluster clock | `LOAD_FF_BASE` then `start` in the next clock; `LOAD_FF_BASE` then a row access in the next clock; `row_we` then `start`; a `RUN` held by a `READ` in flight (probe); `row_re` behind `row_we` of the same row; `row_we` behind `row_re` of the same row; 6+ `READ`s in flight; return buffer full (probe) |
 | `cg_reset` | Every fall of `rst_n` | Nothing in progress; `busy` high; `READ`s in flight |
-| `cg_error` | Boundary and link checks | `row_re` of a tile at or above `TILES`; a `RUN` result with `error` = 1, as predicted; a `RUN` of N > 1 that stopped after 1 cycle |
+| `cg_error` | Boundary and link checks | `row_re` of a tile at or above `TILES`; a `RUN` result with `error` = 1, as predicted; a `RUN` of N > 1 that stopped after 1 cycle; a `RUN` result with `error` = 1 from a tile's `error` |
 | `cg_host` | Host monitors | A result stall of 32+ host clocks; `cmd_ready` low while a command waits |
 | Toggles | Every cluster clock | Each bit of `load_*`, `row_*`, `start`, `busy`, `done`, `error` and `cycles`, rising and falling: 256 of 274 bits, 512 bins |
 
@@ -364,7 +382,7 @@ One testbench build per design and tile count, because the reference is compiled
 | Logic on more than one tile | 402 of the 463 LUTs: 337 on all 4 tiles, 54 on 3, 11 on 2; 61 on one tile only |
 | Exchange | 64 entries, 0 stalls |
 | Image | 5,190 words; per step 104 input `WRITE`s, one `RUN`, 28 output `READ`s |
-| Tests | J1 `ls_smoke_test`, J2 `ls_run_test` with `+STEPS=16`, J3 `ls_long_test` with `+STEPS=3`, `+MAX_CLOCKS=4000000` for all three (`make ls-regress`). At full length (64 and 12 steps) in `make ls-long`, step `main-ls-long` of the full level (`make check-full`). The other tests check the firmware, the stream, resets and refused images, which do not depend on the design's size |
+| Tests | J1 `ls_smoke_test`, J2 `ls_run_test` with `+STEPS=16`, J3 `ls_long_test` with `+STEPS=3`, J11 `ls_tile_error_test` on tile 3 only (`+ERR_FIRST_TILE=3`), `+MAX_CLOCKS=4000000` for all four (`make ls-regress`). At full length (64 and 12 steps, J11 on all 4 tiles) in `make ls-long`, step `main-ls-long` of the full level (`make check-full`). The other tests check the firmware, the stream, resets and refused images, which do not depend on the design's size |
 | Checks | K0 to K5 unchanged. K4's branch for code 4 cannot apply: `mac12` has no `fail*` output, so every compared run must end with `pass` and the sum |
 | Coverage | No new bins. Tiles 2 and 3, the program length and the rows per step are fixed by the image: every run of `mac4` hits them, so such bins would measure nothing. The 6 groups and `cg_mailbox` are built as for any split design |
 | Planted bugs | Bits 0, 3 and 4 on `mac4`, results [below](#planted-problems-results). The tile's forwarding bugs are tile parameters, out of reach of `lanesim`'s `BUGS` |
@@ -380,7 +398,9 @@ One testbench build per design and tile count, because the reference is compiled
 | J7 | Work at other clock ratios | `ls_ratio_test`: f_host : f_cluster 1:1, 1:3, 3:1 | `acc2` | K0 to K5 |
 | J8 | Show a bug in the input design as question 2 only | `ls_design_bug_test`: 0 mismatches against Verilator, code 4 at the step the reference says | `accbug2` | K0 to K5 |
 | J9 | Reach 100 % of the coverage model | `ls_closure_test`; fails below 100 % | `acc2`, `accbug2` | Coverage |
-| J10 | Show a trap on `fault` | `ls_fault_test`: a program of one illegal instruction (`lanesim/ls_fault.S`, built with the cpu's `sw/`) given by `+FW` | `acc2` | `fault` 1, `done` 0 |
+| J10 | Show a trap on `fault` | `ls_fault_test`: a program of one illegal instruction (`lanesim/ls_fault.S`, built with the cpu's `sw/`) given by `+FW`, twice (a reset between) | `acc2` | `fault` 1, `done` 0 |
+| J11 | Report a tile's `error` as the firmware's specification says: code 3, the step ([fw/README.md](../fw/README.md#reports)); then run the good image, compared | `ls_tile_error_test`: for every tile and 2 causes, the build's image with one instruction before the tile's `EDGE` made bad (as S11) and the sum made right again (`lanesim_image::with_instr`, as `ls_image_test` and `ls-fault-image` change images); then the good image, 8 steps. `mac4`: tile 3 only in `make ls-regress` (`+ERR_FIRST_TILE=3`), all 4 tiles in `make ls-long` | `acc2`, `acc3`, `mac4` | K4: `fail`, code 3, detail 1, only that tile in `error` (probe); K0 to K5 on the good image |
+| J12 | Answer at every address `hostlink_regs` decodes: its registers repeat every 32 bytes from `0x8000_0000` ([rtl/README.md](../rtl/README.md#lanesim)) | `ls_mirror_test`: a program in place of the firmware (`lanesim/ls_mirror.S`, `+FW`) `WRITE`s and `READ`s a row through the registers at `0x8000_0000` + 2^k, k = 5 to 30, and writes the sum of the words read to `VALUE`, after `VALUE` = all ones. Twice (a reset between) | `acc2` | K4: `pass`, the sum computed in the sequence, no tile in `error` |
 
 **An image is for one tile count.** Stage 1 measured: the `acc2` image on a 3-tile machine ends
 with code 3 at step 1, as the `acc3` image on 2 tiles does. On 2 tiles the `LOAD`s and `WRITE`s
@@ -403,7 +423,7 @@ are not listed.
 |---|---|---|
 | `cg_run_n` | Command monitor, every `RUN` | N: 1, 2 to 9, 10 to 99, 100 and more |
 | `cg_gap` | Stream monitor, every word taken | Gap before it: 0, 1 to 5, 6 and more clocks |
-| `cg_end` | Pin monitor | pass, codes 1, 2, 3 |
+| `cg_end` | Pin monitor | pass, codes 1, 2, 3; code 3 with a tile in `error` at the end (probe) |
 | `cg_reset` | Command and result monitors, every fall of `rst_n` | In the stream (no command in progress), in a `LOAD`, a `RUN` in flight, `READ`s in flight |
 | `cg_outputs` | Result monitor, every `READ` of an output row | One coverpoint over 2 x output bit + value: every output bit read as 0 and as 1 in some lane. The value 1 of a check output is an `ignore_bins` (a `with` clause on `out_bit_is_check`) |
 | `cg_rst_en` | Command monitor, the input `WRITE`s of a step | The 4 values of `rst`, `en` in some lane of a step |
@@ -433,7 +453,7 @@ and `tile_sva` stay bound in.
 
 | Planted in | What | Must show as | Run by |
 |---|---|---|---|
-| LaneSim's RTL | Each of the 9 wiring bugs of `system_pkg`, one build each | Mismatches (K0 to K5) in at least 2 tests each, the checks that caught each named | `make ls-mutants` |
+| LaneSim's RTL | Each of the 10 wiring bugs of `system_pkg`, one build each | Mismatches (K0 to K5) in at least 2 tests each (bit 9: in `ls_tile_error_test`, the only test that makes a tile raise `error`), the checks that caught each named | `make ls-mutants` |
 | The compiler's output | The `acc2` image with one exchange entry changed and its sum made right again (`system_cluster/flip_entry.py`, as `make fault-demo` does for `xchg.hex`) | K0 or K2 mismatches | `make ls-fault-image` |
 | The input design | `accbug2` | No mismatch; code 4 (J8) | `make ls-design-bug` |
 | LaneSim's RTL, on `mac4` | Wiring bugs 0, 3 and 4, one build each | Mismatches in J1, J2, J3 (`mac4`'s lengths) on seeds 1 to 4 | `make ls-mutants` |
@@ -498,7 +518,9 @@ waits, so the machine runs at the system level's speed.
 | `ls_reset_test` | 18.8 s | | | 76 |
 | `ls_ratio_test` | 11.4 s | | | 98 |
 | `ls_closure_test` | 19.4 s | | 14.3 s | 707 |
-| `ls_fault_test` | under 0.1 s | | | 0 |
+| `ls_fault_test` | under 0.1 s (2026-12-06); run twice, 8.2 to 8.5 s (2026-12-07, seeds 1 to 4) | | | 0 |
+| `ls_tile_error_test` (2026-12-07, seeds 1 to 4) | 19.9 to 20.7 s | 28.0 to 32.4 s | | 14 to 25 (the good image after) |
+| `ls_mirror_test` (2026-12-07, seeds 1 to 4) | 8.5 to 8.8 s | | | 0 |
 | `ls_design_bug_test` | | | 2.3 s | 5 (`accbug2`) |
 | Build of the testbench, `JOBS=2` | 172 s | 190 s | 178 s | |
 
@@ -515,6 +537,7 @@ build, `make ls-long SEED=1,2,3,4` 811 s):
 | `ls_smoke_test` | 8 steps of 1 cycle | 28.9 to 32.1 s | 8 | 473,999 |
 | `ls_run_test`, `+STEPS=16` (`make ls-regress`) | 16 steps of 1 to 16 cycles, gaps | 46.1 to 49.0 s | 113 | |
 | `ls_long_test`, `+STEPS=3` (`make ls-regress`) | 3 steps of 1 to 256 cycles | 26.9 to 33.3 s | 464 | |
+| `ls_tile_error_test`, `+ERR_FIRST_TILE=3` (`make ls-regress`, 2026-12-07) | Tile 3, 2 causes, then the good image | 86.2 to 90.8 s | 15 to 20 | |
 | `ls_run_test`, 64 steps (`make ls-long`) | As J2 | 110.2 to 117.3 s | 525 | 1,847,141 |
 | `ls_long_test`, 12 steps (`make ls-long`) | As J3 | 46.9 to 71.0 s | 1,822 | 1,217,770 |
 | Build of the testbench, `JOBS=3` | | 146 s | | |
@@ -542,6 +565,7 @@ mismatches and the design's check.
 | Bit 6, `bus_addr[4]` low | 7 of 7 | K4, K5 | K4 1 of 1, K5 3 of 4 |
 | Bit 7, `in_valid` high | 2 of 2 (`ls_run_test`, `ls_again_test`) | K1, K4, K5 | Not run. `ls_run_test`: K1 15 of 20, K4 1 of 1, K5 3 of 4 |
 | Bit 8, `pass` and `fail` swapped | 7 of 7 | K4 | K4 1 of 1 |
+| Bit 9, tile 0's `error` low (2026-12-07; seeds 1 to 8: caught on all 8, K4 2 of 5 each) | 1 of 1 (`ls_tile_error_test`) | K4 | Not run. `ls_tile_error_test`: K4 2 of 5: the 2 runs with tile 0 bad end with code 4 and with `pass` in place of code 3; tile 0's own `error` (probe) is high in both |
 | `acc2`'s image, exchange entry 0 bit 0 changed, sum made right (`make ls-fault-image`) | 2 of 2 (`ls_smoke_test`, `ls_run_test`) | K2, K3, K4, K5 | K2 9 of 144, K3 2 of 27, K4 1 of 1, K5 2 of 4. K0 0 of 57: it compares with the image |
 | `accbug2`, a bug in the design (`make ls-design-bug`) | Not a mismatch: 0 of 0 wrong in every check | None | `ls_design_bug_test`: code 4, 6 check bits read as 1 |
 
@@ -599,89 +623,85 @@ caught it. The gaps of up to 200 clocks in `ls_run_test` and `ls_again_test` cat
 ## Code coverage
 
 What the covergroups cannot show: which RTL lines and which signal bits the tests never exercise.
-`make coverage` builds two testbenches again with Verilator's `--coverage-line --coverage-toggle`
-in `build/cov/` (the normal builds stay without it, since coverage slows the simulation), on one
-design, `acc2`: the system level (every sys test, table for `src/rtl/system.f`, in
-`build/cov/sys_acc2/`) and the machine (every ls test of `acc2`, table for `src/rtl/lanesim.f`,
-in `build/cov/ls_acc2/`). Each test runs once on `SEED` and writes one data file;
-[`tools/coverage.py`](../../tools/coverage.py) merges them. A line point is one block of
-statements. A toggle point is one bit in one direction, so a bit has two. Coverage is off for the
-testbench and UVM files in these builds: with a line counter inside `vif()`, Verilator 5.055
-rejects `@(posedge vif().clk)` in the cpu's testbench. The PicoRV32 core is third-party code: its
-row is shown apart, is not in the total, and its holes are not listed. Paths are relative to `src/`.
+The top level closes only its own files, `src/rtl/*.sv`: `system_pkg.sv`, `system_cluster.sv`,
+`system.sv`, `lanesim.sv`. Each component closes its own RTL in its own folder; here those files
+are shown apart, "closed in its component", with no target, as the vendored PicoRV32 core is.
 
-Measured 2026-12-06 from a clean tree (`git clean -xfdq`), `SEED=1`, `JOBS=2`: 627 s for both,
-`build/cov/sys_acc2/` 864 MB, `build/cov/ls_acc2/` 936 MB.
+`make coverage` builds every level whose build compiles a top-level file again, with Verilator's
+`--coverage-line --coverage-toggle`, in `build/cov/` (the normal builds stay without it, since
+coverage slows the simulation), and runs the tests of `make regress` on each, once on `SEED`:
 
-System, 9 sys tests on `acc2`:
+| Build (`build/cov/`) | Level | DUT | Tests | Data files |
+|---|---|---|---|---:|
+| `rows3` | Row level, the cluster's tests on real tiles | `system_cluster`, 3 tiles | `rows-regress` | 9 |
+| `rows4` | The same, 4 tiles, so tile 3 is driven too | `system_cluster`, 4 tiles | `rows-regress` and `rows_count_test` (C8, 65,540 runs) | 10 |
+| `design_acc2`, `design_acc3` | Design level | `system_cluster` | `design-regress` | 5 + 5 |
+| `sys_acc2`, `sys_acc3` | System | `system` | The 10 sys tests; on `acc2` `sys_closure_test` with one `RUN` of 32,768 (`+LONG_RUN`) | 10 + 10 |
+| `ls_acc2`, `ls_acc3`, `ls_accbug2`, `ls_mac4` | Machine | `lanesim` | The ls tests of each design, as in `ls-regress` | 11 + 5 + 2 + 4 |
 
-| RTL file | Line points hit / total | % | Toggle points hit / total | % |
-|---|---:|---:|---:|---:|
-| `components/tile/rtl/tile_pkg.sv` | 0 / 0 | - | 0 / 0 | - |
-| `components/cluster/rtl/cluster_pkg.sv` | 0 / 0 | - | 0 / 0 | - |
-| `components/hostlink/rtl/hostlink_pkg.sv` | 0 / 0 | - | 0 / 0 | - |
-| `rtl/system_pkg.sv` | 0 / 0 | - | 0 / 0 | - |
-| `components/tile/rtl/tile_sdp_ram.sv` | 7 / 7 | 100.0 | 484 / 496 | 97.6 |
-| `components/tile/rtl/tile_ctrl.sv` | 11 / 15 | 73.3 | 146 / 256 | 57.0 |
-| `components/tile/rtl/tile_fetch.sv` | 9 / 10 | 90.0 | 295 / 370 | 79.7 |
-| `components/tile/rtl/tile_decode.sv` | 14 / 14 | 100.0 | 557 / 846 | 65.8 |
-| `components/tile/rtl/tile_state.sv` | 16 / 16 | 100.0 | 2,138 / 2,244 | 95.3 |
-| `components/tile/rtl/tile_read.sv` | 13 / 22 | 59.1 | 2,880 / 3,270 | 88.1 |
-| `components/tile/rtl/tile_execute.sv` | 8 / 8 | 100.0 | 2,416 / 2,462 | 98.1 |
-| `components/tile/rtl/tile.sv` | 0 / 0 | - | 2,519 / 2,806 | 89.8 |
-| `components/cluster/rtl/cluster_ctrl.sv` | 23 / 23 | 100.0 | 176 / 228 | 77.2 |
-| `components/cluster/rtl/cluster_exchange.sv` | 44 / 44 | 100.0 | 1,223 / 1,462 | 83.7 |
-| `components/cluster/rtl/cluster.sv` | 0 / 0 | - | 1,180 / 1,226 | 96.2 |
-| `rtl/system_cluster.sv` | 0 / 0 | - | 1,524 / 1,644 | 92.7 |
-| `components/hostlink/rtl/hostlink_reset.sv` | 3 / 3 | 100.0 | 8 / 8 | 100.0 |
-| `components/hostlink/rtl/hostlink_sync.sv` | 3 / 3 | 100.0 | 34 / 34 | 100.0 |
-| `components/hostlink/rtl/hostlink_fifo.sv` | 12 / 12 | 100.0 | 500 / 500 | 100.0 |
-| `components/hostlink/rtl/hostlink_exec.sv` | 24 / 25 | 96.0 | 1,364 / 1,442 | 94.6 |
-| `components/hostlink/rtl/hostlink_rbuf.sv` | 6 / 6 | 100.0 | 300 / 300 | 100.0 |
-| `components/hostlink/rtl/hostlink.sv` | 0 / 0 | - | 1,298 / 1,334 | 97.3 |
-| `rtl/system.sv` | 0 / 0 | - | 856 / 892 | 96.0 |
-| Total | 193 / 208 | 92.8 | 19,898 / 21,820 | 91.2 |
+[`tools/coverage.py`](../../tools/coverage.py) merges the 71 data files into one table. A line
+point is one block of statements. A toggle point is one bit in one direction, so a bit has two.
+A point of one file is the same point in every build that compiles it; a per-tile signal has a
+point per tile, so tile 3's points come from the 4-tile builds. The top-level files have no line
+points: they are continuous assignments, and a planted bug's `BUGS ? a : b` is folded to a wire
+when the bit is 0, so it leaves no point to hit or to exclude. Coverage is off for the testbench
+and UVM files in these builds: with a line counter inside `vif()`, Verilator 5.055 rejects
+`@(posedge vif().clk)` in the cpu's testbench.
 
-Machine, 9 ls tests on `acc2`:
+Every point is hit by a test or listed with its reason in
+[`coverage_exclude.txt`](coverage_exclude.txt). `make coverage` runs `tools/coverage.py
+--strict`: it fails on a point neither hit nor excluded (listed in `build/cov/holes.txt`), on an
+exclusion that excludes nothing and on one that matches a hit point. So does step
+`main-coverage` of `tools/run_checks.py --level full`.
 
-| RTL file | Line points hit / total | % | Toggle points hit / total | % |
-|---|---:|---:|---:|---:|
-| `components/cpu/rtl/cpu_pkg.sv` | 0 / 0 | - | 0 / 0 | - |
-| `components/cpu/rtl/cpu_ram.sv` | 9 / 10 | 90.0 | 188 / 188 | 100.0 |
-| `components/cpu/rtl/cpu_map.sv` | 16 / 20 | 80.0 | 685 / 822 | 83.3 |
-| `components/cpu/rtl/cpu_regs.sv` | 10 / 10 | 100.0 | 161 / 224 | 71.9 |
-| `components/cpu/rtl/cpu.sv` | 0 / 0 | - | 942 / 1,290 | 73.0 |
-| `components/tile/rtl/tile_pkg.sv` | 0 / 0 | - | 0 / 0 | - |
-| `components/cluster/rtl/cluster_pkg.sv` | 0 / 0 | - | 0 / 0 | - |
-| `components/hostlink/rtl/hostlink_pkg.sv` | 0 / 0 | - | 0 / 0 | - |
-| `rtl/system_pkg.sv` | 0 / 0 | - | 0 / 0 | - |
-| `components/tile/rtl/tile_sdp_ram.sv` | 7 / 7 | 100.0 | 468 / 496 | 94.4 |
-| `components/tile/rtl/tile_ctrl.sv` | 11 / 15 | 73.3 | 121 / 256 | 47.3 |
-| `components/tile/rtl/tile_fetch.sv` | 9 / 10 | 90.0 | 287 / 370 | 77.6 |
-| `components/tile/rtl/tile_decode.sv` | 14 / 14 | 100.0 | 509 / 846 | 60.2 |
-| `components/tile/rtl/tile_state.sv` | 16 / 16 | 100.0 | 2,022 / 2,244 | 90.1 |
-| `components/tile/rtl/tile_read.sv` | 13 / 22 | 59.1 | 2,920 / 3,270 | 89.3 |
-| `components/tile/rtl/tile_execute.sv` | 8 / 8 | 100.0 | 2,416 / 2,462 | 98.1 |
-| `components/tile/rtl/tile.sv` | 0 / 0 | - | 2,442 / 2,806 | 87.0 |
-| `components/cluster/rtl/cluster_ctrl.sv` | 23 / 23 | 100.0 | 141 / 228 | 61.8 |
-| `components/cluster/rtl/cluster_exchange.sv` | 44 / 44 | 100.0 | 1,202 / 1,462 | 82.2 |
-| `components/cluster/rtl/cluster.sv` | 0 / 0 | - | 1,105 / 1,226 | 90.1 |
-| `rtl/system_cluster.sv` | 0 / 0 | - | 1,409 / 1,644 | 85.7 |
-| `components/hostlink/rtl/hostlink_reset.sv` | 3 / 3 | 100.0 | 8 / 8 | 100.0 |
-| `components/hostlink/rtl/hostlink_sync.sv` | 3 / 3 | 100.0 | 34 / 34 | 100.0 |
-| `components/hostlink/rtl/hostlink_fifo.sv` | 12 / 12 | 100.0 | 484 / 500 | 96.8 |
-| `components/hostlink/rtl/hostlink_exec.sv` | 21 / 25 | 84.0 | 1,266 / 1,442 | 87.8 |
-| `components/hostlink/rtl/hostlink_rbuf.sv` | 6 / 6 | 100.0 | 300 / 300 | 100.0 |
-| `components/hostlink/rtl/hostlink.sv` | 0 / 0 | - | 1,252 / 1,334 | 93.9 |
-| `rtl/system.sv` | 0 / 0 | - | 821 / 892 | 92.0 |
-| `components/hostlink/rtl/hostlink_regs.sv` | 24 / 24 | 100.0 | 690 / 742 | 93.0 |
-| `rtl/lanesim.sv` | 0 / 0 | - | 672 / 746 | 90.1 |
-| Total | 249 / 272 | 91.5 | 22,545 / 25,832 | 87.3 |
-| `components/cpu/vendor/picorv32/picorv32.v`: vendored, not ours, no target | 274 / 524 | 52.3 | 2,970 / 4,944 | 60.1 |
+Measured 2026-12-07 from a clean tree (`git clean -xfdq`), `SEED=1`, `JOBS=2`: 2,700 s (45.0
+minutes) with the 10 builds, the firmware and the images; `build/cov/` 8.3 GB. Per build, `JOBS=3`
+(build and tests): `rows3` 133 s, `rows4` 200 s, `design_acc2` 114 s, `design_acc3` 109 s,
+`sys_acc2` 272 s, `sys_acc3` 213 s, `ls_acc2` 339 s, `ls_acc3` 252 s, `ls_accbug2` 164 s,
+`ls_mac4` 395 s; 2,191 s in all. Seeds 1 to 4, each by itself from a clean tree, `JOBS=3`: the same table on
+each, 2,294 s, 2,397 s, 2,425 s and 2,416 s. Seed 2 first left `value[27]` 1 to 0 unhit (a
+random end value had closed it on seed 1); `ls_mirror_test` now sets `VALUE` to all ones first,
+and seed 2 passed with it (`ls_acc2` run again in the same tree). The 2,700 s at `JOBS=2` were
+measured before that change, which adds one store to the program. 3 of the 10 builds would do
+(below): about 811 s at `JOBS=3`.
 
-The points never hit, 1,937 at the system level and 3,310 on the machine, are listed in
-`build/cov/sys_acc2/holes.txt` and `build/cov/ls_acc2/holes.txt`. They are not yet closed by a
-test or excluded with a reason.
+| RTL file | Line hit | Line excluded | Line total | Toggle hit | Toggle excluded | Toggle total |
+|---|---:|---:|---:|---:|---:|---:|
+| `rtl/system_pkg.sv` | 0 | 0 | 0 | 0 | 0 | 0 |
+| `rtl/system_cluster.sv` | 0 | 0 | 0 | 2,273 | 171 | 2,444 |
+| `rtl/system.sv` | 0 | 0 | 0 | 860 | 32 | 892 |
+| `rtl/lanesim.sv` | 0 | 0 | 0 | 738 | 8 | 746 |
+| Total | 0 | 0 | 0 | 3,871 | 211 | 4,082 |
+
+| Exclusion reason | Points | What |
+|---|---:|---|
+| Constant by construction | 8 | `bus_addr[1:0]` and `regs_bus_addr[1:0]` in `lanesim`: the cpu's `bus_addr` is word aligned, bits 1:0 always 0 ([cpu specification](../components/cpu/README.md), ports) |
+| Forbidden by the specification | 16 | Bit 0 of each tile's first flip-flop row (`tile_cfg_ff_base`, `tiles_cfg_ff_base`, 4 tiles): `cfg_ff_base` is even ([tile specification](../components/tile/README.md), ports) |
+| Counter bits a simulation cannot reach | 187 | Bits 16 to 31 of the cluster's `cycles` (31) and of every tile's `cycles` (124, 4 tiles), in `system_cluster`: `rows_count_test` takes bits 0 to 15 up and down and bit 16 up (only its fall is excluded). Bits 16 to 31 of the hostlink's `cycles` (32), in `system`: the `RUN` of 32,768 takes bits 0 to 15 up, the reset after it down. Bit N first rises after 2^N runs or simulated cycles |
+
+Before this closure (2026-12-07, seed 1, the same 10 builds and the tests before S11, J11 and
+J12; and the earlier `make coverage`, `sys` and `ls` on `acc2` only):
+
+| RTL file | Toggle hit / total, earlier `make coverage` | Toggle hit / total, 10 builds merged | Toggle hit + excluded / total, now |
+|---|---:|---:|---:|
+| `rtl/system_cluster.sv` | 1,524 / 1,644 (`sys`) | 2,265 / 2,436 | 2,273 + 171 / 2,444 |
+| `rtl/system.sv` | 856 / 892 (`sys`) | 856 / 892 | 860 + 32 / 892 |
+| `rtl/lanesim.sv` | 672 / 746 | 672 / 746 | 738 + 8 / 746 |
+| Total | 3,052 / 3,282 | 3,793 / 4,074 | 3,871 + 211 / 4,082 |
+
+Merging the 10 builds closed the per-tile, address and opcode holes of `acc2` (more tiles, longer
+programs, the row level's random programs) and the tiles' `error` (the row level's
+`rows_error_test` on real tiles). What still needed a test:
+
+| Points | Closed by |
+|---|---|
+| `system.sv` `cycles[15:14]` | `sys_closure_test`'s long `RUN` of 32,768 in `make coverage` (`+LONG_RUN`); 8,192 in `make regress` |
+| `lanesim.sv` `bus_addr[29:14]`, `regs_bus_addr[29:14]` | `ls_mirror_test` (J12): the registers at `0x8000_0000` + 2^k |
+| `lanesim.sv` `value[8]` 1 to 0, `fault` 1 to 0; on seed 2 `value[27]` 1 to 0 (random values had closed it on seed 1) | `ls_mirror_test`: `VALUE` all ones, then the sum, then a reset, so every bit of `VALUE` rises and falls whatever the seed; `ls_fault_test` twice, a reset between |
+| 8 new points: `clu_tile_error[3:0]`, planted bug 9's wire | Every tile error (S11, J11, the row level) |
+
+Only `rows4`, `sys_acc2` and `ls_acc2` hold points no other build hits (52, 4 and 93 points with
+that build left out). Those three alone close every point.
 
 ## Run it
 
@@ -699,7 +719,7 @@ make fw ls-images ls-regress                   # the machine: acc2, acc3, accbug
 make ls-sim LS_TEST=ls_again_test SEED=3       # one of them, on acc2
 make ls-sim LS_DESIGN=acc3 LS_TEST=ls_run_test # on acc3 (3 tiles)
 make mutants                                   # every planted bug of every level, one build each
-make ls-mutants                                # the 9 wiring bugs against the judge of lanesim
+make ls-mutants                                # the 10 wiring bugs against the judge of lanesim
 make ls-fault-image                            # acc2's image with one exchange entry changed
 make ls-design-bug                             # accbug2: 0 mismatches, code 4
 make ls-one LS_DESIGN=mac4 SEED=1,2,3,4        # mac4's 3 tests on 4 seeds
@@ -707,7 +727,7 @@ make ls-long                                   # mac4's tests at full length (ma
 make ls-perf                                   # the machine's clocks per simulated cycle
 make fault-demo SPLIT=2                        # only the changed exchange entry
 make perf                                      # the measurements
-make coverage                                  # line and toggle coverage of the RTL, sys and ls on acc2
+make coverage                                  # line and toggle coverage of src/rtl/, every level, strict
 ./build/acc2/uvm/Vtb_system_top +UVM_TESTNAME=sys_random_test +PROG=build/acc2 \
   +HOST_NS=10 +CLUSTER_NS=13.7 +PHASE_NS=2.9
 ```
@@ -731,7 +751,9 @@ stream's gaps), `+MAX_CLOCKS=n` (host clocks per run, default 400,000), `+HOST_N
 `+PHASE_NS` (default 10, 7.3, 1.1), `+FW=file`, `+IMG_DIR=dir`, `+SETTLE=n` (cluster clocks
 before the cycle monitor reads rows, default 3), `+MAX_MSGS=n` (mismatch messages printed per
 check, default 10; every mismatch is counted) and `+STEPS=n` (steps of `ls_run_test` and
-`ls_long_test`, default 64 and 12; `make ls-regress` gives `mac4` 16 and 3).
+`ls_long_test`, default 64 and 12; `make ls-regress` gives `mac4` 16 and 3) and
+`+ERR_FIRST_TILE=n` (the first tile `ls_tile_error_test` makes bad, default 0; `mac4` 3 in `make
+ls-regress`). `sys_closure_test` takes `+LONG_RUN=n` (its long `RUN`, default 8,192).
 
 `tools/regress.py` reads `cycles` as compared simulated cycles, and `mismatches` as wrong design
 bits plus wrong, lost or extra link results; for the machine, as K0 to K5 together.
@@ -750,6 +772,7 @@ bits plus wrong, lost or extra link results; for the machine, as K0 to K5 togeth
 | 2026-12-06 | Coverage as SystemVerilog covergroups (`cg_bug` only on `accbug2`, `cg_mailbox` only with mailboxes); the scoreboard counts the words taken for `ls_reset_test`, the coverage steers nothing | Clean tree (`git clean -xfdq`). `make ls-regress JOBS=2`, seeds 1 and 2: `acc2` 9 of 9, `acc3` 4 of 4, `accbug2` 2 of 2, 0 mismatches, 0 assertion errors, 0 `UVM_ERROR` in 30 logs, closure 100.0% on `acc2` and `accbug2`. Coverage per test unchanged on `acc2` and `acc3`; `ls_design_bug_test` 54.0% to 57.3% (seed 1) and 57.6% to 60.4% (seed 2), as the mean on `accbug2` is now over 8 groups. `make mutant-ls MUT_MASK=000000010`: 7 of 7 tests caught, every per-check count as before. `make lint` clean. `tools/check_repo.py` 0 problems. Not rerun: `acc3` and `accbug2` with a planted bug, `make perf` |
 | 2026-12-06 | Planted problems on 8 seeds | `make mutants SEED=1,2,3,4,5,6,7,8`: 616 runs with a planted problem, every one caught by its test (bits 0 to 4 at the levels below the machine 120, changed exchange entries 16, the 9 bits on the machine 464, the changed image 16); `ls_design_bug_test` 8 of 8 with 0 mismatches and the design's check |
 | 2026-12-07 | `mac4`: `mac12` over 4 tiles on the machine (`--tile-rows 570`), J1 to J3 on it, `+STEPS`, `make ls-long`, bits 0, 3 and 4 planted on it | Clean tree (`git clean -xfdq`), `JOBS=3`. `make ls-one LS_DESIGN=mac4 SEED=1,2,3,4`: 12 of 12, `make ls-long SEED=1,2,3,4`: 12 of 12, 0 mismatches, 0 assertion errors. `make mutant-ls LS_DESIGN=mac4`, seeds 1 to 4: bits 0, 3, 4 each caught by 12 of 12 runs (bit 4 by K0 alone). `tools/run_checks.py --level default`: seed 1 14 of 14 in 2,276 s, `main-regress` 1,568 s (1,492 s before `mac4`, same tree, same day); seed 2 14 of 14 in 2,363 s, `main-regress` 1,601 s. In `main-regress` `mac4` took 113.5 s of tests (seed 1) and its build 146 s. The 52 other tests of `main-regress`, seed 1: the same cycles, lanes, mismatches and coverage as before. `--level quick` 8 of 8, 47 s. `make ls-perf LS_DESIGN=mac4`: 20,588.00 and 500.99 |
+| 2026-12-07 | Top-level code coverage closed (`make coverage`: 10 builds merged, strict, `coverage_exclude.txt`); S11 `sys_tile_error_test`, J11 `ls_tile_error_test`, J12 `ls_mirror_test`; `ls_fault_test` twice; planted bug 9 (tile 0's `error` low); `tools/coverage.py --component` | Each from a clean tree (`git clean -xfdq`), `JOBS=3` unless named. `make coverage`: seeds 1, 2, 3, 4 each by itself, every point hit or excluded (table in [Code coverage](#code-coverage)); seed 1 at `JOBS=2` 2,700 s. `make regress SEED=1,2,3,4`: 244 of 244 runs passed (61 tests), 0 mismatches. `make mutants`, seed 1, in its parts: 92 of 92 runs caught; bit 9 on seeds 1 to 8: `sys_tile_error_test` 8 of 8, `ls_tile_error_test` 8 of 8. `tools/run_checks.py --level default`, step by step: seed 1 14 of 14, `main-regress` 2,032 s (main before this work, same machine, same day: `make regress` 1,893 s; tests 608.0 s before, 755.7 s after, so the new and changed tests add 148 s); seed 2 14 of 14, `main-regress` 2,066 s. `--level quick` 8 of 8, 56 s. The cluster's `make coverage` still passes (seed 1, 424 s). `make lint` clean. `tools/check_repo.py` 0 problems |
 
 The hostlink's cluster monitor cleared its `READ`s in flight only on a clock edge with `rst_n`
 low. A pulse of half a cluster clock falls between two edges. It still resets the real cluster

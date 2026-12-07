@@ -61,7 +61,7 @@ the CPU's 16 KB do not limit the size of the design. The image's format is the
 | `DEPTH` | 16 | Words in each hostlink FIFO |
 | `RAM_WORDS` | 4,096 | The CPU's RAM in 32-bit words (16 KB) |
 | `RAM_INIT` | `""` | The firmware: a `$readmemh` file for the CPU's RAM. `""` for synthesis |
-| `BUGS` | 0 | One bit per planted wiring bug (`system_pkg`), 9 bits. Bits 0 to 4 go down to `system`. Only testbenches change it |
+| `BUGS` | 0 | One bit per planted wiring bug (`system_pkg`), 10 bits. Bits 0 to 4 and 9 go down to `system`. Only testbenches change it |
 
 | Block | Module | Clock | Does |
 |---|---|---|---|
@@ -199,7 +199,7 @@ The testbench then runs 2 simulated cycles with the design's own reset input hig
 
 ## Planted wiring bugs
 
-`BUGS` is 9 bits (`BUG_*` in [`system_pkg.sv`](system_pkg.sv)). With `BUGS` = 0 every signal is
+`BUGS` is 10 bits (`BUG_*` in [`system_pkg.sv`](system_pkg.sv)). With `BUGS` = 0 every signal is
 a plain wire. Only testbenches change it. `lanesim` passes its `BUGS` down to `system`, and
 `system` to `system_cluster`; each uses only its own bits.
 
@@ -214,6 +214,7 @@ a plain wire. Only testbenches change it. `lanesim` passes its `BUGS` down to `s
 | 6 | `lanesim` | `bus_addr[4]` tied low on the way to `hostlink_regs` (`BUG_ADDR4_LOW`) |
 | 7 | `lanesim` | The CPU's `in_valid` tied high (`BUG_IMG_VALID_HIGH`) |
 | 8 | `lanesim` | The `pass` and `fail` pins swapped (`BUG_PASS_FAIL`) |
+| 9 | `system_cluster` | Tile 0's `error` tied low on the way to the cluster (`BUG_ERROR_LOW`): the host never hears of it |
 
 ## Numbers
 
@@ -299,7 +300,7 @@ From the main directory of the repository:
 tools/setup_tools.sh      # once: Yosys, Verilator, UVM into ~/tools
 make lint                 # Verilator lint of lanesim, system and system_cluster, 1, 2, 3 and 16 tiles, each planted bug
 make regress              # UVM: tiles + cluster (row level, design level), then through the hostlink
-make mutants              # 9 planted wiring bugs, a changed exchange entry and image, accbug2: each must show
+make mutants              # 10 planted wiring bugs, a changed exchange entry and image, accbug2: each must show
 make perf                 # clocks per simulated cycle, driven directly, through the hostlink, on lanesim
 make fmax                 # clock speed of system, system_cluster and lanesim, 2 tiles, Lattice ECP5-85
 make synth                # LUTs, flip-flops and RAMs of lanesim, 2 tiles, AMD 7 series
