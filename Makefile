@@ -11,7 +11,8 @@
 #   sys-regress     through the hostlink (src/uvm/system/): the same split design, run by a
 #                   controller through the hostlink on system
 #   ls-regress      the machine (src/uvm/lanesim/): lanesim with the firmware, fed images of the
-#                   accumulator, judged against the design's RTL in Verilator (checks K0 to K5)
+#                   accumulator and of mac12, judged against the design's RTL in Verilator (checks
+#                   K0 to K5)
 # One build per set and split or design, under build/rows<TILES>/, build/acc<SPLIT>/ and
 # build/ls_<LS_DESIGN>/.
 
@@ -232,17 +233,25 @@ regress: ## all four sets in order: rows-regress, design-regress, sys-regress, l
 
 # ---- The machine: src/uvm/lanesim/ on lanesim with the firmware, judged against the RTL -------
 # One build per design, because the reference (the design's RTL, ref_lanes.sv) is compiled in:
-# acc2 (acc_checked over 2 tiles), acc3 (over 3) and accbug2 (acc_checked around acc_bug, over 2).
-# Each under build/ls_<LS_DESIGN>/. The images are the compiler's image.hex of each.
+# acc2 (acc_checked over 2 tiles), acc3 (over 3), accbug2 (acc_checked around acc_bug, over 2) and
+# mac4 (the compiler's mac12, a 12-bit multiply-accumulate, over 4 tiles). Each under
+# build/ls_<LS_DESIGN>/. The images are the compiler's image.hex of each.
 LS_DESIGN  ?= acc2
-LS_DESIGNS := acc2 acc3 accbug2
+LS_DESIGNS := acc2 acc3 accbug2 mac4
 LS_TILES_acc2    := 2
 LS_TILES_acc3    := 3
 LS_TILES_accbug2 := 2
+LS_TILES_mac4    := 4
 ACCBUG_DIR := src/components/tile/uvm/designs/acc_bug
+MAC_DIR    := src/components/compiler/tests/designs/mac
 LS_DSRC_acc2     := $(ACC_SRCS)
 LS_DSRC_acc3     := $(ACC_SRCS)
 LS_DSRC_accbug2  := $(ACCBUG_DIR)/acc.v $(ACC_DIR)/acc_checked.v
+LS_DSRC_mac4     := $(MAC_DIR)/mac.v $(MAC_DIR)/mac12.v
+# mac12 over 4 tiles: no --tile-instr spreads it over 4 (the logic of acc[27] alone needs 419
+# instructions, and from 419 up the split takes at most 3 tiles); --tile-rows 566 to 581 does.
+# 570: 378, 401, 411 and 419 instructions, 64 exchange entries (src/uvm/README.md, Requirements).
+MAC4_SPLIT := --tiles 4 --tile-rows 570
 LS_TILES   := $(LS_TILES_$(LS_DESIGN))
 LS_DIR     := build/ls_$(LS_DESIGN)
 LS_BIN     := $(LS_DIR)/uvm/Vtb_lanesim_top
@@ -254,14 +263,22 @@ LS_SRCS    := $(CPU_VLT) $(LS_RTL) $(LS_SVA) src/components/cpu/uvm/cpu_if.sv sr
   src/components/hostlink/uvm/hostlink/hostlink_uvm_pkg.sv src/uvm/lanesim/lanesim_uvm_pkg.sv \
   src/uvm/lanesim/lanesim_tests_pkg.sv src/uvm/lanesim/tb_lanesim_top.sv
 LS_DEPS    := $(LS_SRCS) $(shell find src/uvm/lanesim src/components/cpu/uvm/cpu src/components/hostlink/uvm/hostlink -name "*.sv")
-LS_IMAGES  := build/acc2/image.hex build/acc3/image.hex build/accbug2/image.hex
+LS_IMAGES  := build/acc2/image.hex build/acc3/image.hex build/accbug2/image.hex build/mac4/image.hex
 LS_TESTS_acc2    := ls_smoke_test ls_run_test ls_long_test ls_again_test ls_image_test ls_reset_test \
   ls_ratio_test ls_closure_test ls_fault_test
 LS_TESTS_acc3    := ls_smoke_test ls_run_test ls_long_test ls_image_test
 LS_TESTS_accbug2 := ls_design_bug_test ls_closure_test
+LS_TESTS_mac4    := ls_smoke_test ls_run_test ls_long_test
 # ls_fault_test runs a program of one illegal instruction in place of the firmware.
 LS_FAULT_HEX := build/fw/ls_fault.hex
 LS_ARGS      := --test-args ls_fault_test=+FW=$(LS_FAULT_HEX)
+# mac4: the cpu streams 5,190 words and sends 132 commands per step, so a run needs more than the
+# default 400,000 host clocks. In make regress ls_run_test and ls_long_test run fewer steps
+# (+STEPS) to keep make check's default level within its time; ls-long runs them at full length
+# in the full level (make mutants).
+LS_CLOCKS_mac4 := $(foreach t,$(LS_TESTS_mac4),--test-args $(t)=+MAX_CLOCKS=4000000)
+LS_ARGS_mac4   := $(LS_CLOCKS_mac4) --test-args ls_run_test=+STEPS=16 --test-args ls_long_test=+STEPS=3
+LS_ARGS_D  = $(LS_ARGS) $(LS_ARGS_$(LS_DESIGN))
 LS_TESTS   = $(LS_TESTS_$(LS_DESIGN))
 LS_TEST    ?= ls_smoke_test
 
@@ -278,8 +295,8 @@ define ls_build
 	  > $(1)/build.log 2>&1 || (grep -m 20 -A3 '%Error' $(1)/build.log; false)
 endef
 
-.PHONY: ls-images ls-build ls-sim ls-regress ls-one ls-mutants mutant-ls
-ls-images: $(LS_IMAGES) ## the images the machine's tests stream: acc2, acc3 and accbug2 (acc_bug over 2 tiles)
+.PHONY: ls-images ls-build ls-sim ls-regress ls-one ls-long ls-mutants mutant-ls
+ls-images: $(LS_IMAGES) ## the images the machine's tests stream: acc2, acc3, accbug2 (acc_bug over 2 tiles), mac4
 
 build/acc2/image.hex build/acc3/image.hex: build/acc%/image.hex: $(ACC_SRCS) $(COMPILER)
 	@$(MAKE) --no-print-directory split SPLIT=$*
@@ -294,45 +311,60 @@ build/accbug2/image.hex: $(ACCBUG_DIR)/acc.v $(ACC_DIR)/acc_checked.v $(COMPILER
 	$(PYTHON) src/components/compiler/lsc.py --top acc_checked --out build/accbug2 --tiles 2 \
 	  --tile-instr $(SPLIT_INSTR_2) $(ACCBUG_DIR)/acc.v $(ACC_DIR)/acc_checked.v
 
-ls-build: $(LS_BIN) ## build the machine's testbench for LS_DESIGN (acc2, acc3 or accbug2; default acc2)
+build/mac4/image.hex: $(LS_DSRC_mac4) $(COMPILER)
+	$(PYTHON) src/components/compiler/lsc.py --top mac12 --out build/mac4 $(MAC4_SPLIT) $(LS_DSRC_mac4)
+
+ls-build: $(LS_BIN) ## build the machine's testbench for LS_DESIGN (acc2, acc3, accbug2 or mac4; default acc2)
 
 $(LS_BIN): $(LS_DEPS) $(LS_RTL) build/$(LS_DESIGN)/image.hex
 	$(call ls_build,$(LS_DIR)/uvm,)
 
 ls-sim: $(LS_BIN) $(FW_HEX) $(LS_FAULT_HEX) $(LS_IMAGES) ## run one test of the machine: make ls-sim LS_DESIGN=acc3 LS_TEST=ls_run_test SEED=3
-	@$(PYTHON) tools/regress.py --bin $(LS_BIN) --logs $(LS_DIR)/logs --seed $(SEED) $(LS_ARGS) $(LS_TEST)
+	@$(PYTHON) tools/regress.py --bin $(LS_BIN) --logs $(LS_DIR)/logs --seed $(SEED) $(LS_ARGS_D) $(LS_TEST)
 
-ls-regress: ## the machine: its tests on acc2, acc3 and accbug2, one build each
+ls-regress: ## the machine: its tests on acc2, acc3, accbug2 and mac4, one build each
 	@for d in $(LS_DESIGNS); do \
 	  $(MAKE) --no-print-directory ls-one LS_DESIGN=$$d || exit 1; \
 	done
 
 ls-one: $(LS_BIN) $(FW_HEX) $(LS_FAULT_HEX) $(LS_IMAGES)
 	@echo "the machine, $(LS_DESIGN) on lanesim with $(LS_TILES) tiles:"
-	@$(PYTHON) tools/regress.py --bin $(LS_BIN) --logs $(LS_DIR)/logs --seed $(SEED) $(LS_ARGS) $(LS_TESTS)
+	@$(PYTHON) tools/regress.py --bin $(LS_BIN) --logs $(LS_DIR)/logs --seed $(SEED) $(LS_ARGS_D) $(LS_TESTS)
+
+ls-long: ## mac4's tests at full length (ls_run_test 64 steps, ls_long_test 12), run by make mutants
+	@$(MAKE) --no-print-directory ls-build LS_DESIGN=mac4
+	@echo "the machine, mac4 on lanesim with 4 tiles, full length:"
+	@$(PYTHON) tools/regress.py --bin build/ls_mac4/uvm/Vtb_lanesim_top --logs build/ls_mac4/logs-long --seed $(SEED) \
+	  $(LS_CLOCKS_mac4) $(LS_TESTS_mac4)
 
 # The planted problems of the machine (src/uvm/README.md, Machine, Planted problems).
 # ls-mutants: each of the 9 wiring bugs of system_pkg, one build each on acc2; each listed test must
 # show mismatches. Bit 7 (in_valid tied high) shows only when the cpu reads during a gap of the
-# stream, so only the tests with long gaps are listed for it. Each build is deleted after its run;
-# the logs stay.
+# stream, so only the tests with long gaps are listed for it. Then bits 3 (row read data of tiles 0
+# and 1 swapped: the exchange's reads) and 4 (tile 0's first flip-flop row for every tile) on mac4,
+# against mac4's tests. Each build is deleted after its run; the logs stay.
 LS_MUTANTS ?= 000000001 000000010 000000100 000001000 000010000 000100000 001000000 010000000 100000000
-LS_MUT_DIR := build/ls_acc2_mut_$(MUT_MASK)
+LS_MUTANTS_mac4 ?= 000001000 000010000
+LS_MUT_DIR := build/ls_$(LS_DESIGN)_mut_$(MUT_MASK)
 LS_MUT_ALL := ls_smoke_test ls_run_test ls_long_test ls_again_test ls_image_test ls_reset_test ls_ratio_test
 LS_MUT_TESTS_010000000 := ls_run_test ls_again_test
-LS_MUT_TESTS = $(or $(LS_MUT_TESTS_$(MUT_MASK)),$(LS_MUT_ALL))
+LS_MUT_TESTS_mac4 := $(LS_TESTS_mac4)
+LS_MUT_TESTS = $(or $(LS_MUT_TESTS_$(LS_DESIGN)),$(LS_MUT_TESTS_$(MUT_MASK)),$(LS_MUT_ALL))
 
 .PHONY: ls-fault-image ls-design-bug
-ls-mutants: ## the 9 planted wiring bugs, each against the machine's tests on acc2
+ls-mutants: ## the 9 planted wiring bugs, each against the machine's tests on acc2; bits 3 and 4 on mac4
 	@for m in $(LS_MUTANTS); do \
 	  $(MAKE) --no-print-directory mutant-ls MUT_MASK=$$m LS_DESIGN=acc2 || exit 1; \
 	done
+	@for m in $(LS_MUTANTS_mac4); do \
+	  $(MAKE) --no-print-directory mutant-ls MUT_MASK=$$m LS_DESIGN=mac4 || exit 1; \
+	done
 
 mutant-ls: $(FW_HEX) $(LS_IMAGES)
-	@echo "planted bug mask $(MUT_MASK), lanesim, acc2:"
+	@echo "planted bug mask $(MUT_MASK), lanesim, $(LS_DESIGN):"
 	$(call ls_build,$(LS_MUT_DIR)/uvm,"+define+LANESIM_BUGS=9'b$(MUT_MASK)")
 	@$(PYTHON) tools/regress.py --expect-mismatch --bin $(LS_MUT_DIR)/uvm/Vtb_lanesim_top \
-	  --logs $(LS_MUT_DIR)/logs --seed $(SEED) $(LS_MUT_TESTS)
+	  --logs $(LS_MUT_DIR)/logs --seed $(SEED) $(LS_ARGS_$(LS_DESIGN)) $(LS_MUT_TESTS)
 	@rm -r $(LS_MUT_DIR)/uvm
 
 # The compiler's output changed: entry 0 of acc2's exchange table with bit 0 flipped, in image.hex
@@ -462,6 +494,7 @@ mutants: ## the 9 planted wiring bugs at their levels, a changed exchange entry;
 	  echo "changed exchange entry, acc split over $$s tiles:"; \
 	  $(MAKE) --no-print-directory fault-demo SPLIT=$$s || exit 1; \
 	done
+	@$(MAKE) --no-print-directory ls-long
 	@$(MAKE) --no-print-directory ls-mutants
 	@$(MAKE) --no-print-directory ls-fault-image
 	@$(MAKE) --no-print-directory ls-design-bug
