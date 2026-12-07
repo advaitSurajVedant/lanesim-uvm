@@ -2,7 +2,8 @@
 // Every compared run takes a fresh reference copy; a run cut by a reset, or with an image or
 // plan the firmware must refuse, is not compared and takes none.
 
-// J2: 64 steps of 1 to 16 simulated cycles, compared. The test sets the stream's gaps.
+// J2: 64 steps of 1 to 16 simulated cycles, compared (+STEPS=n: n steps). The test sets the
+// stream's gaps.
 class lanesim_run_vseq extends lanesim_vseq_base;
   `uvm_object_utils(lanesim_run_vseq)
   function new(string name = "lanesim_run_vseq");
@@ -10,11 +11,13 @@ class lanesim_run_vseq extends lanesim_vseq_base;
   endfunction
   task body();
     int idx;
-    run(own_image(), seed, 64, 16, compared("64 steps of 1 to 16 cycles"), idx);
+    int unsigned steps = p_sequencer.cfg.steps != 0 ? p_sequencer.cfg.steps : 64;
+    run(own_image(), seed, steps, 16, compared($sformatf("%0d steps of 1 to 16 cycles", steps)), idx);
   endtask
 endclass
 
-// J3: 12 steps of 1 to 256 simulated cycles: every cycle inside a RUN of N is compared.
+// J3: 12 steps of 1 to 256 simulated cycles: every cycle inside a RUN of N is compared
+// (+STEPS=n: n steps).
 class lanesim_long_vseq extends lanesim_vseq_base;
   `uvm_object_utils(lanesim_long_vseq)
   function new(string name = "lanesim_long_vseq");
@@ -22,7 +25,8 @@ class lanesim_long_vseq extends lanesim_vseq_base;
   endfunction
   task body();
     int idx;
-    run(own_image(), seed, 12, 256, compared("12 steps of 1 to 256 cycles"), idx);
+    int unsigned steps = p_sequencer.cfg.steps != 0 ? p_sequencer.cfg.steps : 12;
+    run(own_image(), seed, steps, 256, compared($sformatf("%0d steps of 1 to 256 cycles", steps)), idx);
   endtask
 endclass
 
