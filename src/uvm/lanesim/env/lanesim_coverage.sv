@@ -47,8 +47,11 @@ class lanesim_coverage extends uvm_component;
   endgroup
 
   // every output bit read as 0 and as 1 in some lane: sample 2 * bit + value. A check output
-  // read as 1 is left out here; it is cg_bug's.
-  covergroup cg_outputs with function sample(int k);
+  // read as 1 is left out here; it is cg_bug's. k is only as wide as the outputs need: the
+  // ignore_bins' "with" walks every value of k's type, and with a 32-bit k that took 8 s at the
+  // start of every test.
+  localparam int OUT_KW = $clog2(2 * N_OUT + 1);
+  covergroup cg_outputs with function sample(bit [OUT_KW-1:0] k);
     option.per_instance = 1;
     cp: coverpoint k {
       bins bit_value[] = {[0:2 * N_OUT - 1]};
@@ -148,9 +151,9 @@ class lanesim_coverage extends uvm_component;
     if (o.kind != hostlink_uvm_pkg::OBS_RSP || pending.size() == 0) return;
     b = pending.pop_front();
     if (b < 0 || b >= N_OUT) return;
-    if (o.value != '1) cg_outputs.sample(2 * b);
+    if (o.value != '1) cg_outputs.sample(OUT_KW'(2 * b));
     if (o.value != '0) begin
-      if (!out_bit_is_check(b))  cg_outputs.sample(2 * b + 1);
+      if (!out_bit_is_check(b))  cg_outputs.sample(OUT_KW'(2 * b + 1));
       else if (design_bug)       cg_bug.sample(1);
     end
   endfunction
