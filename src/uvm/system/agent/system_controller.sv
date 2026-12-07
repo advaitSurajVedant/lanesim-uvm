@@ -15,11 +15,15 @@
 // The controller does not wait for results before it sends the next commands: they come back in
 // command order, and a queue of expectations (system_expect) says what each one is. It keeps a
 // small model of what its commands did to the cluster, from the specifications alone: simulated
-// cycles since reset, the sticky error, each tile's first flip-flop row, the bank (cycles mod 2)
-// and the value of every scratch row it wrote. From it, it predicts the result of every RUN and of
-// every READ of a scratch row or of a tile at or above TILES, and sends each such check to the
-// scoreboard (system_link_item). Scratch rows are rows at or above SCRATCH_LO, which the design
-// never uses.
+// cycles since reset, the sticky error, each tile's first flip-flop row, the bank (cycles mod 2),
+// the value of every scratch row it wrote, and every program word it loaded (a reset keeps them).
+// From it, it predicts the result of every RUN and of every READ of a scratch row or of a tile at
+// or above TILES, and sends each such check to the scoreboard (system_link_item). A tile whose
+// program breaks a rule of the tile before its EDGE (an unknown opcode, a LUT source outside its
+// memory bank: src/components/tile/README.md, Errors) raises error in the first cycle it runs, so
+// that RUN stops after it with error = 1. The tiles that must have raised error go to the
+// scoreboard as rst_n falls and at the end. Scratch rows are rows at or above SCRATCH_LO, which the
+// design never uses.
 class system_controller extends uvm_driver #(cycle_item);
   `uvm_component_utils(system_controller)
   uvm_analysis_port #(cycle_result)     ap;        // output rows of one simulated cycle
@@ -44,6 +48,10 @@ class system_controller extends uvm_driver #(cycle_item);
   bit            err;
   logic [9:0]    ff_base [MAX_TILES];
   logic [63:0]   scratch [int];                    // tile * 1024 + physical row
+  logic [IW-1:0] pmem [MAX_TILES][int];            // program words loaded; a reset keeps them
+  bit            pmem_new = 1'b1;                  // a program word changed since bad was computed
+  logic [15:0]   bad;                              // tiles whose program breaks a rule before EDGE
+  logic [15:0]   terr;                             // tiles that must have raised error since reset
 
   system_expect  exp_q [$];
   mailbox #(system_ref_job) ref_mb = new();
@@ -91,6 +99,7 @@ class system_controller extends uvm_driver #(cycle_item);
   function void model_reset();
     runs = 0;
     err  = 1'b0;
+    terr = '0;
     foreach (ff_base[k]) ff_base[k] = '0;
     scratch.delete();         // a reset in the middle of an access may leave a row changed
   endfunction
@@ -100,6 +109,41 @@ class system_controller extends uvm_driver #(cycle_item);
     logic [9:0] a    = f[9:0];
     logic       flip = (a >= ff_base[t]) && ((runs[0] ^ f[10]) == 1'b1);
     return t * 1024 + int'({a[9:1], a[0] ^ flip});
+  endfunction
+
+  // An instruction that breaks a rule of the tile: an unknown opcode, or a LUT with a source
+  // outside its memory bank (source k must be in memory bank k = addr[2:1]). The read-after-write
+  // distance is not modelled: the compiler keeps it, and the directed tests do not break it.
+  static function bit breaks_rule(logic [IW-1:0] w);
+    instr_t i = instr_t'(w);
+    if (!(i.op inside {OP_NOP, OP_LUT, OP_EDGE})) return 1'b1;
+    if (i.op != OP_LUT) return 1'b0;
+    return i.src0.addr[2:1] != 2'd0 || i.src1.addr[2:1] != 2'd1 ||
+           i.src2.addr[2:1] != 2'd2 || i.src3.addr[2:1] != 2'd3;
+  endfunction
+
+  // The tiles whose program, from address 0 to its first EDGE, breaks a rule. A word never loaded
+  // ends the walk (the design's programs end with EDGE).
+  function logic [15:0] bad_tiles();
+    logic [15:0] b = '0;
+    for (int t = 0; t < TILES; t++)
+      for (int a = 0; a < 1024 && pmem[t].exists(a); a++) begin
+        if (instr_t'(pmem[t][a]).op == OP_EDGE) break;
+        if (breaks_rule(pmem[t][a])) begin
+          b[t] = 1'b1;
+          break;
+        end
+      end
+    return b;
+  endfunction
+
+  // Tell the scoreboard which tiles must have raised error since the last reset.
+  function void send_tiles();
+    system_link_item l = system_link_item::type_id::create("tiles");
+    l.kind = LINK_TILES;
+    l.what = "tiles that raised error";
+    l.want = 64'(terr);
+    link_ap.write(l);
   endfunction
 
   // What a command does to the model, and what its result must be (null: it has no result).
@@ -123,17 +167,28 @@ class system_controller extends uvm_driver #(cycle_item);
         end
       end
       CMD_RUN: begin
-        e        = new();
-        e.is_run = 1'b1;
-        e.n      = c.data[31:0];
-        e.ran    = e.n == 0 ? 0 : err ? 1 : e.n;
-        runs    += e.ran;
-        e.check  = 1'b1;
-        e.want   = {31'b0, err, 32'(runs)};
+        bit tile_err;
+        if (pmem_new) bad = bad_tiles();
+        pmem_new    = 1'b0;
+        e           = new();
+        e.is_run    = 1'b1;
+        e.n         = c.data[31:0];
+        tile_err    = e.n != 0 && bad != '0;      // a bad tile raises error in this RUN's first cycle
+        e.ran       = e.n == 0 ? 0 : (err || tile_err) ? 1 : e.n;
+        runs       += e.ran;
+        err        |= tile_err;
+        if (tile_err) terr |= bad;
+        e.from_tile = terr != '0;
+        e.check     = 1'b1;
+        e.want      = {31'b0, err, 32'(runs)};
       end
       default: begin                                        // LOAD
         case (load_sel_e'(c.addr[11:10]))
           LOAD_PROG:     if (t >= TILES) err = 1'b1;
+                         else begin
+                           pmem[t][int'(c.addr[9:0])] = c.data[IW-1:0];
+                           pmem_new = 1'b1;
+                         end
           LOAD_FF_BASE:  if (t >= TILES) err = 1'b1; else ff_base[t] = c.data[9:0];
           LOAD_XCHG_LEN: if (int'(c.data[10:0]) > XCHG_DEPTH) err = 1'b1;
           default: ;
@@ -261,6 +316,7 @@ class system_controller extends uvm_driver #(cycle_item);
       default: @(posedge v.cluster_clk);
     endcase
     #0.3;                                         // off every clock edge of this time step
+    send_tiles();
     v.rst_n = 1'b0;
     exp_q.delete();
     model_reset();
@@ -335,6 +391,7 @@ class system_controller extends uvm_driver #(cycle_item);
     l.is_run = e.is_run;
     l.n      = e.n;
     l.ran    = e.ran;
+    l.from_tile = e.from_tile;
     return l;
   endfunction
 
@@ -362,5 +419,6 @@ class system_controller extends uvm_driver #(cycle_item);
   // Results still expected at the end were lost.
   function void check_phase(uvm_phase phase);
     foreach (exp_q[i]) link_ap.write(link_of(exp_q[i], LINK_LOST, 'x));
+    send_tiles();
   endfunction
 endclass

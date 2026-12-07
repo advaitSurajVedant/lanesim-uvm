@@ -32,10 +32,12 @@ class lanesim_coverage extends uvm_component;
     cp: coverpoint gap { bins gap0 = {0}; bins gap1_5 = {[1:5]}; bins gap6_up = {[6:$]}; }
   endgroup
 
-  // the end at the pins: 0 pass, else the code (code 4 is in cg_bug)
+  // the end at the pins: 0 pass, else the code (code 4 is in cg_bug); 5: code 3 with a tile in
+  // error at the end (a tile's error seen at the host)
   covergroup cg_end with function sample(int k);
     option.per_instance = 1;
-    cp: coverpoint k { bins pass = {0}; bins code1 = {1}; bins code2 = {2}; bins code3 = {3}; }
+    cp: coverpoint k { bins pass = {0}; bins code1 = {1}; bins code2 = {2}; bins code3 = {3};
+                       bins code3_tile_error = {5}; }
   endgroup
 
   // what a fall of rst_n cut
@@ -171,7 +173,10 @@ class lanesim_coverage extends uvm_component;
   function void write_cv_end(lanesim_end e);
     if (!e.done || e.fault) return;
     if (e.pass && !e.fail) cg_end.sample(0);
-    else if (e.fail && !e.pass && e.value[31:28] >= 1 && e.value[31:28] <= 3) cg_end.sample(e.value[31:28]);
+    else if (e.fail && !e.pass && e.value[31:28] >= 1 && e.value[31:28] <= 3) begin
+      cg_end.sample(e.value[31:28]);
+      if (e.value[31:28] == 3 && e.tile_error != '0) cg_end.sample(5);
+    end
     else if (e.fail && !e.pass && e.value[31:28] == 4 && design_bug) cg_bug.sample(0);
   endfunction
 

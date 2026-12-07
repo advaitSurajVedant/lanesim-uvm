@@ -11,10 +11,11 @@
 //
 // The ports are the cluster's host side. The signals between the cluster and the tiles carry the
 // cluster's tile-side port names (tile_<port>). A tile's busy, row_rvalid and cycles go nowhere;
-// system_cluster_sva reads busy and row_rvalid. Two signals pass through a planted bug (BUGS,
+// system_cluster_sva reads busy and row_rvalid. Three signals pass through a planted bug (BUGS,
 // system_pkg); with BUGS = 0 each is a plain wire:
 //   clu_tile_row_rdata  tile_row_rdata as the cluster gets it
 //   tiles_cfg_ff_base   tile_cfg_ff_base as the tiles get it
+//   clu_tile_error      tile_error as the cluster gets it
 module system_cluster
   import tile_pkg::*;
   import cluster_pkg::*;
@@ -73,9 +74,10 @@ module system_cluster
   logic             tile_row_rvalid  [TILES];
   logic [31:0]      tile_cycles      [TILES];
 
-  // the two wires a planted bug can change
+  // the three wires a planted bug can change
   logic [LANES-1:0] clu_tile_row_rdata [TILES];
   logic [AW-1:0]    tiles_cfg_ff_base  [TILES];
+  logic             clu_tile_error     [TILES];
 
   for (genvar k = 0; k < TILES; k++) begin : g_wire
     // BUG_RDATA_SWAP: tiles 0 and 1 trade their row read data (with 2 tiles or more)
@@ -88,6 +90,8 @@ module system_cluster
     // BUG_FF_BASE_0: every tile gets tile 0's first flip-flop row
     assign tiles_cfg_ff_base[k] = BUGS[system_pkg::BUG_FF_BASE_0] ? tile_cfg_ff_base[0]
                                                                   : tile_cfg_ff_base[k];
+    // BUG_ERROR_LOW: the cluster never sees tile 0's error
+    assign clu_tile_error[k] = BUGS[system_pkg::BUG_ERROR_LOW] && k == 0 ? 1'b0 : tile_error[k];
   end
 
   cluster #(.TILES(TILES), .XCHG_DEPTH(XCHG_DEPTH), .LANES(LANES)) u_cluster (
@@ -97,7 +101,7 @@ module system_cluster
     .start, .busy, .done, .error, .cycles,
     .tile_start, .tile_prog_we, .tile_prog_addr, .tile_prog_wdata, .tile_cfg_ff_base,
     .tile_row_we, .tile_row_re, .tile_row_addr, .tile_row_wdata,
-    .tile_row_rdata(clu_tile_row_rdata), .tile_done, .tile_error
+    .tile_row_rdata(clu_tile_row_rdata), .tile_done, .tile_error(clu_tile_error)
   );
 
   for (genvar k = 0; k < TILES; k++) begin : g_tile

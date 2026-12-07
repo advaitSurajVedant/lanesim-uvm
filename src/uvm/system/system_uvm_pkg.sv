@@ -37,6 +37,7 @@ package system_uvm_pkg;
   `uvm_analysis_imp_decl(_sys_hl)
   `uvm_analysis_imp_decl(_sys_bnd)
   `uvm_analysis_imp_decl(_sys_link)
+  `uvm_analysis_imp_decl(_sys_tile)
 
   `include "tile/uvm/design/seq/lane_stim.sv"
   `include "tile/uvm/design/agent/cycle_item.sv"
@@ -54,6 +55,8 @@ package system_uvm_pkg;
   `include "uvm/system/agent/system_ref_job.sv"
   `include "uvm/system/agent/system_boundary_obs.sv"
   `include "uvm/system/agent/system_boundary_monitor.sv"
+  `include "uvm/system/agent/system_tile_obs.sv"
+  `include "uvm/system/agent/system_tile_monitor.sv"
   `include "uvm/system/agent/system_controller.sv"
   `include "uvm/system/env/system_perf.sv"
   `include "uvm/system/env/system_sequencer.sv"

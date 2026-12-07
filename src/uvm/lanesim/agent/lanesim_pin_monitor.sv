@@ -1,6 +1,6 @@
 // Pin monitor: passive, on host_clk. Counts the host clocks since the release of rst_n and
 // reports the first rising edge of done or of fault after each release, with the pins at that
-// edge. A later change before the next reset is reported as an error: the firmware's report is
+// edge and every tile's error then (lanesim_probe_if). A later change before the next reset is reported as an error: the firmware's report is
 // final.
 class lanesim_pin_monitor extends uvm_monitor;
   `uvm_component_utils(lanesim_pin_monitor)
@@ -38,6 +38,7 @@ class lanesim_pin_monitor extends uvm_monitor;
         last.fail   = v.fail === 1'b1;
         last.fault  = v.fault === 1'b1;
         last.value  = v.value;
+        last.tile_error = cfg.pvif.tile_error;
         last.clocks = clocks;
         ended       = 1'b1;
         ap.write(last);

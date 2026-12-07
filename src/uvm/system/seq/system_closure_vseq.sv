@@ -1,9 +1,11 @@
 // Everything in one simulation, so the coverage sees all of it: every bit of the boundary both
 // ways, the four clock ratios, RUN counts, the neighbouring commands, the slow host, resets, the
-// error path, and one RUN of 2 ** (CYCLES_BITS - 1) cycles followed by a reset, so the counted
-// bits of cycles rise and fall.
+// error path, a tile's error on every tile, and one RUN of 2 ** (CYCLES_BITS - 1) cycles followed
+// by a reset, so the counted bits of cycles rise and fall. long_n (+LONG_RUN=n in the test) makes
+// that RUN longer: make coverage gives 32,768 on acc2, so bits 0 to 15 of cycles rise and fall.
 class system_closure_vseq extends system_vseq_base;
   `uvm_object_utils(system_closure_vseq)
+  int unsigned long_n = 1 << (system_coverage::CYCLES_BITS - 1);
 
   function new(string name = "system_closure_vseq");
     super.new(name);
@@ -16,6 +18,7 @@ class system_closure_vseq extends system_vseq_base;
     system_slow_host_vseq slow  = system_slow_host_vseq::type_id::create("slow");
     system_reset_vseq     rst   = system_reset_vseq::type_id::create("rst");
     system_error_vseq     err   = system_error_vseq::type_id::create("err");
+    system_tile_error_vseq terr = system_tile_error_vseq::type_id::create("terr");
     chunk(10);
     toggle_sweep();
     ratio.n_cycles = 40;  ratio.start(m_sequencer, this);
@@ -24,7 +27,8 @@ class system_closure_vseq extends system_vseq_base;
     slow.n_cycles  = 40;  slow.start(m_sequencer, this);
     rst.n_each     = 1;   rst.n_cycles = 40;  rst.start(m_sequencer, this);
     err.n_each     = 1;   err.n_cycles = 20;  err.start(m_sequencer, this);
-    long_run(1 << (system_coverage::CYCLES_BITS - 1));
+    terr.one_cause = 1'b1; terr.n_cycles = 20; terr.start(m_sequencer, this);
+    long_run(long_n);
     reset_and_reload(RST_IDLE);
     toggle_sweep();
     chunk(10);

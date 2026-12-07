@@ -5,6 +5,7 @@ class system_expect;
   logic [63:0] want;
   bit          is_run;
   int unsigned n, ran;               // RUN: its N, and the cycles it must run
+  bit          from_tile;            // RUN: a tile has raised error since the reset
   cycle_result res;                  // an output row of a simulated cycle: goes into res
   int unsigned out_k;                // which output bit
   bit          last;                 // the last output row of that cycle

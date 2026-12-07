@@ -125,3 +125,30 @@ class ls_perf_test extends lanesim_base_test;
     return lanesim_perf_vseq::type_id::create("vseq");
   endfunction
 endclass
+
+// J11: a real tile raises error: code 3 at step 1, that tile in error; then the good image,
+// compared. +ERR_FIRST_TILE=n: start at tile n (make ls-regress gives mac4 3).
+class ls_tile_error_test extends lanesim_base_test;
+  `uvm_component_utils(ls_tile_error_test)
+  function new(string name, uvm_component parent);
+    super.new(name, parent);
+  endfunction
+  function lanesim_vseq_base make_vseq();
+    lanesim_error_tile_vseq vs = lanesim_error_tile_vseq::type_id::create("vseq");
+    int unsigned            v;
+    if ($value$plusargs("ERR_FIRST_TILE=%d", v)) vs.first_tile = v;
+    return vs;
+  endfunction
+endclass
+
+// J12: hostlink_regs answers at every address from 0x8000_0000 up, its registers every 32 bytes
+// (run with +FW=build/fw/ls_mirror.hex).
+class ls_mirror_test extends lanesim_base_test;
+  `uvm_component_utils(ls_mirror_test)
+  function new(string name, uvm_component parent);
+    super.new(name, parent);
+  endfunction
+  function lanesim_vseq_base make_vseq();
+    return lanesim_mirror_vseq::type_id::create("vseq");
+  endfunction
+endclass

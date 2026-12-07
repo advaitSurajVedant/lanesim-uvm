@@ -40,7 +40,8 @@ class system_coverage extends uvm_component;
 
   covergroup cg_error with function sample(int k);
     option.per_instance = 1;
-    cp: coverpoint k { bins read_missing_tile = {0}; bins run_with_error = {1}; bins run_stopped_after_1 = {2}; }
+    cp: coverpoint k { bins read_missing_tile = {0}; bins run_with_error = {1}; bins run_stopped_after_1 = {2};
+                       bins tile_error_at_host = {3}; }
   endgroup
 
   covergroup cg_host with function sample(int k);
@@ -128,6 +129,7 @@ class system_coverage extends uvm_component;
     if (t.kind != LINK_CHECK || !t.is_run || t.got !== t.want || t.want[32] !== 1'b1) return;
     cg_error.sample(1);
     if (t.n > 1 && t.ran == 1) cg_error.sample(2);
+    if (t.from_tile) cg_error.sample(3);
   endfunction
 
   // Toggle coverage: both directions of every counted bit, in %.
@@ -158,7 +160,8 @@ class system_coverage extends uvm_component;
       "  RUN count (1, 2-9, 10-20, 21+)                                      %5.1f%%\n",
       "  neighbouring commands at the boundary (8 pairs)                     %5.1f%%\n",
       "  reset (idle, busy, READs in flight)                                 %5.1f%%\n",
-      "  error path (READ of a missing tile, RUN with error, stop after 1)   %5.1f%%\n",
+      "  error path (READ of a missing tile, RUN with error, stop after 1,   %5.1f%%\n",
+      "    a tile's error in a RUN result)\n",
       "  host (result stall of 32+ clocks, command FIFO full)                %5.1f%%\n",
       "  toggles of the boundary, both ways, %0d of %0d bits counted          %5.1f%%\n",
       "  not toggled both ways:%s\n",
