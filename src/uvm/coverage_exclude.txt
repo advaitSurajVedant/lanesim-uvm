@@ -1,0 +1,43 @@
+# Code coverage exclusions of the top level's own RTL, src/rtl/*.sv (make coverage, tools/coverage.py
+# --exclude --strict). One point per line or glob: <file> <line or signal[bit] glob> <reason>. Only
+# three reasons are allowed: constant by construction, forbidden by the specification, counter bits
+# a simulation cannot reach. README.md (Code coverage) has the counts. The other components' files
+# are closed in their own folders and have no target here.
+
+# ---- constant by construction ----
+# lanesim.sv passes the cpu's bus_addr on; the cpu's bus_addr is its core's word-aligned mem_addr
+# (src/components/cpu/README.md, ports: bits 1:0 are always 0).
+src/rtl/lanesim.sv  bus_addr[0]*       constant by construction: the cpu's bus_addr is word aligned, bits 1:0 are 0
+src/rtl/lanesim.sv  bus_addr[1]*       constant by construction: the cpu's bus_addr is word aligned, bits 1:0 are 0
+src/rtl/lanesim.sv  regs_bus_addr[0]*  constant by construction: bus_addr as hostlink_regs gets it, word aligned, bits 1:0 are 0
+src/rtl/lanesim.sv  regs_bus_addr[1]*  constant by construction: bus_addr as hostlink_regs gets it, word aligned, bits 1:0 are 0
+
+# ---- forbidden by the specification ----
+# LOAD_FF_BASE passes the first flip-flop row to the tile unchanged; src/components/tile/README.md
+# (ports) says cfg_ff_base is even.
+src/rtl/system_cluster.sv  tile_cfg_ff_base[*][0]*   forbidden by the specification: cfg_ff_base is even (tile README, ports), so bit 0 of a tile's first flip-flop row never rises
+src/rtl/system_cluster.sv  tiles_cfg_ff_base[*][0]*  forbidden by the specification: cfg_ff_base is even (tile README, ports), so bit 0 of a tile's first flip-flop row never rises
+
+# ---- counter bits a simulation cannot reach ----
+# The cluster's cycles counts finished runs, a tile's cycles its runs that ended with EDGE.
+# rows_count_test (4 tiles) runs 65,540, so bits 0 to 15 rise and fall and bit 16 rises. The
+# system level's longest run is 32,768 cycles (sys_closure_test in make coverage), then a reset:
+# bits 0 to 15 of system's cycles rise and fall.
+src/rtl/system_cluster.sv  cycles[16]:1->0          counter bits a simulation cannot reach: bit 16 rises at 2^16 runs (hit) and first falls after 2^17
+src/rtl/system_cluster.sv  cycles[17]*              counter bits a simulation cannot reach: bit 17 first rises after 2^17 runs
+src/rtl/system_cluster.sv  cycles[18]*              counter bits a simulation cannot reach: bit 18 first rises after 2^18 runs
+src/rtl/system_cluster.sv  cycles[19]*              counter bits a simulation cannot reach: bit 19 first rises after 2^19 runs
+src/rtl/system_cluster.sv  cycles[2?]*              counter bits a simulation cannot reach: bits 20 to 29, bit N first rises after 2^N runs
+src/rtl/system_cluster.sv  cycles[3?]*              counter bits a simulation cannot reach: bits 30 and 31, bit N first rises after 2^N runs
+src/rtl/system_cluster.sv  tile_cycles[*][16]:1->0  counter bits a simulation cannot reach: bit 16 rises at 2^16 runs (hit) and first falls after 2^17
+src/rtl/system_cluster.sv  tile_cycles[*][17]*      counter bits a simulation cannot reach: bit 17 first rises after 2^17 runs
+src/rtl/system_cluster.sv  tile_cycles[*][18]*      counter bits a simulation cannot reach: bit 18 first rises after 2^18 runs
+src/rtl/system_cluster.sv  tile_cycles[*][19]*      counter bits a simulation cannot reach: bit 19 first rises after 2^19 runs
+src/rtl/system_cluster.sv  tile_cycles[*][2?]*      counter bits a simulation cannot reach: bits 20 to 29, bit N first rises after 2^N runs
+src/rtl/system_cluster.sv  tile_cycles[*][3?]*      counter bits a simulation cannot reach: bits 30 and 31, bit N first rises after 2^N runs
+src/rtl/system.sv          cycles[16]*              counter bits a simulation cannot reach: bit 16 first rises after 2^16 simulated cycles (the system level runs at most 2^15)
+src/rtl/system.sv          cycles[17]*              counter bits a simulation cannot reach: bit 17 first rises after 2^17 simulated cycles (the system level runs at most 2^15)
+src/rtl/system.sv          cycles[18]*              counter bits a simulation cannot reach: bit 18 first rises after 2^18 simulated cycles (the system level runs at most 2^15)
+src/rtl/system.sv          cycles[19]*              counter bits a simulation cannot reach: bit 19 first rises after 2^19 simulated cycles (the system level runs at most 2^15)
+src/rtl/system.sv          cycles[2?]*              counter bits a simulation cannot reach: bits 20 to 29, bit N first rises after 2^N simulated cycles
+src/rtl/system.sv          cycles[3?]*              counter bits a simulation cannot reach: bits 30 and 31, bit N first rises after 2^N simulated cycles

@@ -394,18 +394,36 @@ ls-design-bug: $(FW_HEX) $(LS_IMAGES) ## accbug2: 0 mismatches against the refer
 	@$(PYTHON) tools/regress.py --expect-bug --bin build/ls_accbug2/uvm/Vtb_lanesim_top \
 	  --logs build/ls_accbug2/bug-logs --seed $(SEED) ls_design_bug_test
 
-# ---- Code coverage of the RTL: lines and toggles ----------------------------------------------
-# Separate builds with Verilator's line and toggle coverage in build/cov/ (coverage slows the
-# simulation, so the normal builds stay without it), one design: acc2. Through the hostlink: every
-# sys test on system, table for src/rtl/system.f, in build/cov/sys_acc2/. The machine: every ls
-# test of acc2 on lanesim, table for src/rtl/lanesim.f, in build/cov/ls_acc2/; the PicoRV32 core
-# (the cpu's vendor/) is third-party code, its row is marked as vendored and its holes are not
-# listed. Each test runs once on SEED and writes one data file into data/; tools/coverage.py
-# merges them. The points never hit are listed in holes.txt. A failed build or test fails the
-# target; holes do not.
+# ---- Code coverage of the top-level RTL: lines and toggles ------------------------------------
+# The top level closes its own files only, src/rtl/*.sv (src/uvm/README.md, Code coverage). Every
+# level whose build compiles them runs here with Verilator's line and toggle coverage, in builds of
+# its own under build/cov/ (coverage slows the simulation, so the normal builds stay without it):
+#   rows<T>      the row level on system_cluster with T real tiles (COV_ROWS_TILES: 3, as in
+#                rows-regress, and 4, so tile 3 is driven at the row level too)
+#   design_acc<S> the design level on acc2 and acc3
+#   sys_acc<S>   the system level on acc2 and acc3
+#   ls_<D>       the machine on acc2, acc3, accbug2 and mac4
+# Each test runs once on SEED and writes one data file, <build>/data/<test>_s<seed>.dat; the
+# tests are those of make regress, plus the COV_ARGS_* and COV_*_EXTRA below. tools/coverage.py
+# merges every data file. The other components' files are shown apart as "closed in its
+# component" (each closes its own in its folder) and the PicoRV32 core as vendored. Every point
+# of src/rtl/ must be hit or listed with its reason in src/uvm/coverage_exclude.txt: a point that
+# is neither (build/cov/holes.txt), a stale exclusion, or a failed build or test fails the target.
+# The builds stay for the next seed (about 1 GB each).
 COV_FLAGS := --coverage-line --coverage-toggle
-COV_SYS   := build/cov/sys_acc$(SPLIT)
-COV_LS    := build/cov/ls_$(LS_DESIGN)
+COV_DIR   := build/cov
+COV_ROWS  := $(COV_DIR)/rows$(TILES)
+COV_DES   := $(COV_DIR)/design_acc$(SPLIT)
+COV_SYS   := $(COV_DIR)/sys_acc$(SPLIT)
+COV_LS    := $(COV_DIR)/ls_$(LS_DESIGN)
+COV_ROWS_TILES := 3 4
+# rows_count_test (the cluster's C8, not in rows-regress): 65,540 runs, so bits 0 to 15 of the
+# cluster's and every tile's cycles rise and fall. On 4 tiles only: they include 3.
+COV_ROWS_EXTRA_4 := rows_count_test
+COV_ROWS_TESTS = $(ROWS_TESTS) $(COV_ROWS_EXTRA_$(TILES))
+# sys_closure_test on acc2: one RUN of 32,768 cycles (+LONG_RUN) in place of 8,192, so bits 0
+# to 15 of system's cycles rise and fall.
+COV_ARGS_SYS_2 := --test-args sys_closure_test=+LONG_RUN=32768
 # Verilator 5.055 rejects a function call in a sensitivity list (`@(posedge vif().clk)` in the
 # cpu's testbench) once line coverage puts a counter in the function. So the coverage builds
 # switch coverage off for the testbench and UVM files (tb_off.vlt); the RTL keeps it.
@@ -414,30 +432,55 @@ cov_vlt    = mkdir -p $(1) && printf '`verilator_config\ncoverage_off -file "*uv
 # $(1) = folder, $(2) = tests: one data file per test and seed, <folder>/data/<test>_s<seed>.dat
 cov_args   = $(foreach t,$(2),--test-args $(t)=+verilator+coverage+file+$(1)/data/$(t)_s{seed}.dat)
 
-.PHONY: coverage cov-sys cov-ls
-coverage: ## line and toggle coverage of the RTL over the sys and ls tests on acc2 (build/cov/)
-	@$(MAKE) --no-print-directory cov-sys SPLIT=2
-	@$(MAKE) --no-print-directory cov-ls LS_DESIGN=acc2
+.PHONY: coverage cov-rows cov-design cov-sys cov-ls cov-merge
+coverage: ## line and toggle coverage of src/rtl/: every level on every build, merged, strict (build/cov/)
+	@for t in $(COV_ROWS_TILES); do $(MAKE) --no-print-directory cov-rows TILES=$$t || exit 1; done
+	@for s in $(SPLITS); do $(MAKE) --no-print-directory cov-design SPLIT=$$s || exit 1; done
+	@for s in $(SPLITS); do $(MAKE) --no-print-directory cov-sys SPLIT=$$s || exit 1; done
+	@for d in $(LS_DESIGNS); do $(MAKE) --no-print-directory cov-ls LS_DESIGN=$$d || exit 1; done
+	@$(MAKE) --no-print-directory cov-merge
+
+cov-merge: ## merge every data file in build/cov/*/data/ into the table of src/rtl/ (strict)
+	@$(PYTHON) tools/coverage.py --flist src/rtl/lanesim.f --vendored '*vendor/*' --component 'src/components/*' \
+	  --exclude src/uvm/coverage_exclude.txt --strict --out $(COV_DIR) \
+	  --title "top level: rows on 3 and 4 tiles, design and sys on acc2 and acc3, ls on $(LS_DESIGNS), SEED=$(SEED)" \
+	  $(sort $(wildcard $(COV_DIR)/*/data/*.dat))
+
+cov-rows: $(COV_ROWS)/uvm/Vtb_system_cluster_rows_top
+	@rm -rf $(COV_ROWS)/data && mkdir -p $(COV_ROWS)/data
+	@echo "row level, system_cluster with $(TILES) tiles, coverage build:"
+	@$(PYTHON) tools/regress.py --bin $(COV_ROWS)/uvm/Vtb_system_cluster_rows_top --logs $(COV_ROWS)/logs \
+	  --seed $(SEED) $(call cov_args,$(COV_ROWS),$(COV_ROWS_TESTS)) $(COV_ROWS_TESTS)
+
+$(COV_ROWS)/uvm/Vtb_system_cluster_rows_top: $(ROWS_DEPS)
+	@$(call cov_vlt,$(COV_ROWS))
+	$(call rows_build,$(COV_ROWS)/uvm,$(COV_FLAGS) $(COV_ROWS)/tb_off.vlt)
+
+cov-design: $(COV_DES)/design/Vtb_design_top
+	@rm -rf $(COV_DES)/data && mkdir -p $(COV_DES)/data
+	@echo "design level, acc$(SPLIT) on system_cluster, coverage build:"
+	@$(PYTHON) tools/regress.py --bin $(COV_DES)/design/Vtb_design_top --prog $(DBUILD) --logs $(COV_DES)/logs \
+	  --seed $(SEED) $(call cov_args,$(COV_DES),$(DESIGN_TESTS)) $(DESIGN_TESTS)
+
+$(COV_DES)/design/Vtb_design_top: $(DBUILD)/xchg.hex $(DESIGN_DEPS)
+	@$(call cov_vlt,$(COV_DES))
+	$(call design_build,$(COV_DES)/design,$(COV_FLAGS) $(COV_DES)/tb_off.vlt)
 
 cov-sys: $(COV_SYS)/uvm/Vtb_system_top
 	@rm -rf $(COV_SYS)/data && mkdir -p $(COV_SYS)/data
 	@echo "through the hostlink, acc$(SPLIT), coverage build:"
 	@$(PYTHON) tools/regress.py --bin $(COV_SYS)/uvm/Vtb_system_top --prog $(DBUILD) --logs $(COV_SYS)/logs \
-	  --seed $(SEED) $(call cov_args,$(COV_SYS),$(TESTS)) $(TESTS)
-	@$(PYTHON) tools/coverage.py --flist src/rtl/system.f --out $(COV_SYS) \
-	  --title "system, sys tests on acc$(SPLIT), SEED=$(SEED)" $(COV_SYS)/data/*.dat
+	  --seed $(SEED) $(COV_ARGS_SYS_$(SPLIT)) $(call cov_args,$(COV_SYS),$(TESTS)) $(TESTS)
 
 $(COV_SYS)/uvm/Vtb_system_top: $(DBUILD)/xchg.hex $(RTL) $(TB_DEPS)
 	@$(call cov_vlt,$(COV_SYS))
 	$(call uvm_build,$(COV_SYS)/uvm,$(COV_FLAGS) $(COV_SYS)/tb_off.vlt)
 
-cov-ls: $(COV_LS)/uvm/Vtb_lanesim_top $(FW_HEX) $(LS_FAULT_HEX) $(LS_IMAGES)
+cov-ls: $(COV_LS)/uvm/Vtb_lanesim_top $(FW_HEX) $(LS_FW_TESTS) $(LS_IMAGES)
 	@rm -rf $(COV_LS)/data && mkdir -p $(COV_LS)/data
 	@echo "the machine, $(LS_DESIGN) on lanesim with $(LS_TILES) tiles, coverage build:"
 	@$(PYTHON) tools/regress.py --bin $(COV_LS)/uvm/Vtb_lanesim_top --logs $(COV_LS)/logs --seed $(SEED) \
-	  $(LS_ARGS) $(call cov_args,$(COV_LS),$(LS_TESTS)) $(LS_TESTS)
-	@$(PYTHON) tools/coverage.py --flist src/rtl/lanesim.f --vendored '*vendor/*' --out $(COV_LS) \
-	  --title "lanesim, ls tests on $(LS_DESIGN), SEED=$(SEED)" $(COV_LS)/data/*.dat
+	  $(LS_ARGS_D) $(call cov_args,$(COV_LS),$(LS_TESTS)) $(LS_TESTS)
 
 $(COV_LS)/uvm/Vtb_lanesim_top: $(LS_DEPS) $(LS_RTL) build/$(LS_DESIGN)/image.hex
 	@$(call cov_vlt,$(COV_LS))

@@ -15,8 +15,8 @@ Levels, each a superset of the one before:
     full     default, plus `make mutants` in every folder, with one extra step just before
              main-mutants: main-ls-long (`make ls-long` in the main directory, mac4's machine
              tests at full length, which must pass); then `make coverage` (line and toggle
-             coverage of the RTL, tools/coverage.py; holes do not fail it, a failed build or test
-             does), then `make perf`, `synth`, `depth`, `fmax`
+             coverage of the RTL, tools/coverage.py --strict: a point neither hit nor excluded
+             fails it, as does a failed build or test), then `make perf`, `synth`, `depth`, `fmax`
 
 Components are found as tools/check_repo.py finds them. A component's steps are the targets its Makefile
 has; a target it lacks is shown as `skipped`. A step passes on exit code 0 and nothing else is
