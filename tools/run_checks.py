@@ -12,9 +12,11 @@ Levels, each a superset of the one before:
              `make fw` in the main directory (the firmware of lanesim, src/fw/)
     default  quick, plus `make regress` and every `make <x>-regress` of each component, and
              `make regress` in the main directory
-    full     default, plus `make mutants`, then `make coverage` (line and toggle coverage of the
-             RTL, tools/coverage.py; holes do not fail it, a failed build or test does), then
-             `make perf`, `synth`, `depth`, `fmax`
+    full     default, plus `make mutants` in every folder, with one extra step just before
+             main-mutants: main-ls-long (`make ls-long` in the main directory, mac4's machine
+             tests at full length, which must pass); then `make coverage` (line and toggle
+             coverage of the RTL, tools/coverage.py; holes do not fail it, a failed build or test
+             does), then `make perf`, `synth`, `depth`, `fmax`
 
 Components are found as tools/check_repo.py finds them. A component's steps are the targets its Makefile
 has; a target it lacks is shown as `skipped`. A step passes on exit code 0 and nothing else is
@@ -105,6 +107,9 @@ def build_steps(jobs, seed):
             targets = make_targets(folder)
             if targets is None:
                 continue
+            if target == 'mutants' and folder == ROOT:   # passing runs, so not inside mutants
+                add('main-ls-long', 'full', make_cmd('ls-long'), folder, heavy=True,
+                    skip=None if 'ls-long' in targets else 'no ls-long target')
             add(f'{name}-{target}', 'full', make_cmd(target), folder, heavy=target in HEAVY,
                 skip=None if target in targets else f'no {target} target')
     return steps

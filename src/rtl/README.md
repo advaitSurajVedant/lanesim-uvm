@@ -16,7 +16,7 @@ are tested together in the top-level `src/uvm/`.
 **State: `system_cluster` and `system`: RTL and a UVM testbench at two levels, `system_cluster`
 driven directly on the cluster's ports, and `system` with a controller that runs the accumulator
 design through the hostlink, both compared with the design's own RTL. Placed and routed by an
-open tool as an estimate; not run on a board. `lanesim`: RTL, lint clean, placed and routed as an estimate, simulated with the firmware and judged against the design's own RTL in Verilator (64 lanes), row by row, on the designs acc2, acc3 and accbug2.** What is tested,
+open tool as an estimate; not run on a board. `lanesim`: RTL, lint clean, placed and routed as an estimate, simulated with the firmware and judged against the design's own RTL in Verilator (64 lanes), row by row, on the designs acc2, acc3, accbug2 and mac4.** What is tested,
 and how, is in [uvm/README.md](../uvm/README.md).
 
 ## Why
@@ -229,8 +229,8 @@ routed, no timing constraints between the clocks.
 | Cells, AMD 7-series | 4,570 LUTs, 4,438 flip-flops, 50 LUT RAMs, 13 RAMB36, 10 RAMB18, 85 SRLs | `make synth` (Yosys `synth_xilinx`) |
 | Longest path between registers | 38 gates, into the core's `mem_wordsize`; the cpu's RAM and the tiles' RAMs as stubs | `make depth-lanesim` |
 | Simulation, `ls_smoke_test` (224-word image of `acc2`, 8 steps of 1 cycle) | 52,432 host clocks from reset to `done` | `make ls-sim`, seed 1 |
-| Cluster clocks per simulated cycle, the cpu as the controller, `RUN` of 1 per step, host and cluster clock 10 ns | `acc2` 3,542.00, `acc3` 3,550.00 | `make perf` (`ls_perf_test`) |
-| Same, inside one `RUN` of 100 | `acc2` 53.99, `acc3` 61.99 | `make perf` (`ls_perf_test`) |
+| Cluster clocks per simulated cycle, the cpu as the controller, `RUN` of 1 per step, host and cluster clock 10 ns | `acc2` 3,542.00, `acc3` 3,550.00, `mac4` 20,588.00 (2026-12-07) | `make perf` (`ls_perf_test`) |
+| Same, inside one `RUN` of 100 | `acc2` 53.99, `acc3` 61.99, `mac4` 500.99 | `make perf` (`ls_perf_test`) |
 
 `host_clk` is 2.2 to 2.4 times slower in `lanesim` than in `system` (197 to 221 MHz): the cpu, not the
 hostlink, sets it. The slowest path is the PicoRV32 core's own (vendored, unchanged) memory
@@ -311,7 +311,8 @@ make help                 # every target
 
 - **`system`'s tests have no CPU.** At the `system` level a controller in the testbench stands
   in for one. In `lanesim` the cpu runs the firmware, and its tests compare the machine with the
-  design's RTL. They run 3 designs only: acc2, acc3 and accbug2.
+  design's RTL. They run 4 designs only: acc2, acc3, accbug2 and mac4 (the compiler's `mac12` on
+  4 tiles).
 - **No timing constraints between the clocks.** The synchronizers' paths are not constrained,
   so `make fmax` does not check them. Each clock's speed is for paths inside that clock.
 - **Clock speed is an estimate.** Placed and routed by an open tool, not run on a board.

@@ -14,6 +14,7 @@ class lanesim_cfg extends uvm_object;
   int unsigned max_clocks = 400_000;     // host clocks from the release of rst_n to the end, at most
   int unsigned settle     = 3;           // cluster clocks after start or done before the rows are read
   int unsigned max_msgs   = 10;          // mismatch messages printed per check
+  int unsigned steps      = 0;           // steps of ls_run_test's and ls_long_test's plan; 0: the test's own
 
   // the stream: in_valid low gap_min to gap_max clocks before a word, or 0 clocks (back to back)
   // with chance 100 - p_gap %
