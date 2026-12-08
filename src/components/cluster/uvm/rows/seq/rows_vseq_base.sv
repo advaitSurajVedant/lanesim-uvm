@@ -22,7 +22,18 @@ class rows_vseq_base extends uvm_sequence;
   task do_run();    send(make(C_RUN));    endtask
   task do_reset();  send(make(C_RESET));  endtask
 
+  // An entry's fields with every bit above the RW and TW bits the cluster uses set: the cluster
+  // must ignore them.
+  function xchg_load_t ones_above(xchg_load_t f);
+    f.src_tile |= ~XL_TILE_W'((1 << TW) - 1);
+    f.src_row  |= ~XL_ROW_W'((1 << RW) - 1);
+    f.dst_tile |= ~XL_TILE_W'((1 << TW) - 1);
+    f.dst_row  |= ~XL_ROW_W'((1 << RW) - 1);
+    return f;
+  endfunction
+
   // Every program, every first flip-flop row, the table and its length, through the load port.
+  // Every entry at an odd table address carries ones in every bit above the used ones.
   // With fill_prog, each tile first gets a program word of all ones and then one of all zeros at
   // address 0, which its program then overwrites: every bit of the load word rises and falls.
   bit fill_prog = 0;
@@ -37,7 +48,11 @@ class rows_vseq_base extends uvm_sequence;
       foreach (s.progs[k].words[i]) it.add_load(LOAD_PROG, k, i, LW'(s.progs[k].words[i]));
       it.add_load(LOAD_FF_BASE, k, 0, LW'(s.progs[k].ff_base));
     end
-    foreach (s.entries[i]) it.add_load(LOAD_XCHG, 0, i, LW'(s.entries[i]));
+    foreach (s.entries[i]) begin
+      xchg_load_t f = xchg_fields(s.entries[i]);
+      if (i % 2) f = ones_above(f);
+      it.add_entry(i, f);
+    end
     it.add_load(LOAD_XCHG_LEN, 0, 0, LW'(s.entries.size()));
     send(it);
     it = make(C_WRITE);

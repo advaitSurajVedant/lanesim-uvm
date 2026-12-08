@@ -3,6 +3,7 @@ class rows_info extends uvm_object;
   `uvm_object_utils(rows_info)
   obs_kind_e   kind;
   load_sel_e   sel;
+  bit          xchg_above;             // O_LOAD of LOAD_XCHG: a field had a bit set above what is used
   int unsigned tile;                   // O_LOAD, O_ROW_*: TILES for a tile at or above TILES
   int unsigned lens [TILES];           // O_RUN: instructions each tile ran
   int unsigned x_len;                  // O_RUN: table length

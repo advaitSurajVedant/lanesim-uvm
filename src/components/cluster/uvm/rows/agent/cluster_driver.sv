@@ -41,6 +41,17 @@ class cluster_driver extends uvm_driver #(cluster_item);
     c.cycle_end <= 1'b0;
   endtask
 
+  // The load word of a copy entry (src/components/cluster/README.md, Loading): the source's row
+  // field and tile in the low half, the destination's in the high half; every other bit 0.
+  function logic [LW-1:0] pack_entry(xchg_load_t e);
+    logic [LW-1:0] w = '0;
+    w[XL_ROW +: XL_ROW_W]             = e.src_row;
+    w[XL_TILE +: XL_TILE_W]           = e.src_tile;
+    w[XL_HALF + XL_ROW +: XL_ROW_W]   = e.dst_row;
+    w[XL_HALF + XL_TILE +: XL_TILE_W] = e.dst_tile;
+    return w;
+  endfunction
+
   task load(cluster_item it);
     foreach (it.words[i]) begin
       @(negedge c.clk);
@@ -48,7 +59,7 @@ class cluster_driver extends uvm_driver #(cluster_item);
       c.load_sel   <= it.sels[i];
       c.load_tile  <= it.load_tiles[i];
       c.load_addr  <= it.addrs[i];
-      c.load_wdata <= it.words[i];
+      c.load_wdata <= it.sels[i] == LOAD_XCHG ? pack_entry(it.entries[i]) : it.words[i];
     end
     @(negedge c.clk);
     c.load_we <= 1'b0;

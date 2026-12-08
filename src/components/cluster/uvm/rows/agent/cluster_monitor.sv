@@ -24,6 +24,17 @@ class cluster_monitor extends uvm_monitor;
     return o;
   endfunction
 
+  // The fields of a copy entry's load word (src/components/cluster/README.md, Loading), at the
+  // full width of their positions.
+  function xchg_load_t unpack_entry(logic [LW-1:0] w);
+    xchg_load_t e;
+    e.src_row  = w[XL_ROW +: XL_ROW_W];
+    e.src_tile = w[XL_TILE +: XL_TILE_W];
+    e.dst_row  = w[XL_HALF + XL_ROW +: XL_ROW_W];
+    e.dst_tile = w[XL_HALF + XL_TILE +: XL_TILE_W];
+    return e;
+  endfunction
+
   task run_phase(uvm_phase phase);
     // The reads of the last HOST_RD_LAT clocks, oldest last: a read seen HOST_RD_LAT clocks ago
     // is answered now.
@@ -73,6 +84,7 @@ class cluster_monitor extends uvm_monitor;
         o.tile = c.load_tile;
         o.addr = c.load_addr;
         o.word = c.load_wdata;
+        o.entry = unpack_entry(c.load_wdata);
         ap.write(o);
       end
       if (c.row_we === 1'b1 && c.busy !== 1'b1) begin
