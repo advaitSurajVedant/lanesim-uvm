@@ -12,6 +12,14 @@
 //                   simulated cycles to run. LOAD: the word
 //
 // One result = 64 bits: the row of a READ, or {31'b0, error, cycles[31:0]} after a RUN.
+//
+// hostlink_regs, the register front-end, has fixed field positions sized for the largest machine
+// (README, Registers). CMD0, CMD1, CMD2 hold data 95:0; a store to CMD3 pushes:
+//
+//   CMD3[31:30] op    CMD3[29:20] tile    CMD3[19:0] addr: LOAD kind in 19:18 and address in
+//                                         17:0; WRITE, READ the row field in 15:0
+//
+// Only the low TILE_W, LADDR_W, ROWF_W and DATA_W bits of the fields go into the command.
 package hostlink_pkg;
 
   // The two sizes of the machine this hostlink serves. The hostlink imports no other component's
@@ -60,10 +68,34 @@ package hostlink_pkg;
   localparam int BUG_EXTRA    = 7;   // a RUN of N >= 1 runs N + 1 cycles
   localparam int BUG_NO_STOP  = 8;   // a RUN does not stop when error is high after a cycle
   // hostlink_regs, the register front-end
-  localparam int BUG_REGS_NO_WAIT   = 9;    // a CMD2 write ends at once; the push is lost if the FIFO is full
+  localparam int BUG_REGS_NO_WAIT   = 9;    // a CMD3 write ends at once; the push is lost if the FIFO is full
   localparam int BUG_REGS_RSP0_TAKE = 10;   // an RSP0 read also takes the result
   localparam int BUG_REGS_CMD1_LOW  = 11;   // a store to CMD1 lands in CMD0
-  localparam int BUG_REGS_LATE_ACK  = 12;   // a CMD2 write ends a clock after its push: pushed twice
-  localparam int N_BUGS             = 13;
+  localparam int BUG_REGS_LATE_ACK  = 12;   // a CMD3 write ends a clock after its push: pushed twice
+  localparam int BUG_REGS_LOAD_ADDR = 13;   // every command's addr is taken in the LOAD form
+  localparam int N_BUGS             = 14;
+
+  // hostlink_regs: the registers, by bus_addr[4:2].
+  typedef enum logic [2:0] {
+    R_CMD0   = 3'd0,    // data 31:0
+    R_CMD1   = 3'd1,    // data 63:32
+    R_CMD2   = 3'd2,    // data 95:64
+    R_CMD3   = 3'd3,    // op, tile, addr; a store pushes
+    R_STATUS = 3'd4,
+    R_RSP0   = 3'd5,
+    R_RSP1   = 3'd6,
+    R_SIZES  = 3'd7     // the parameter SIZES
+  } regs_e;
+
+  // hostlink_regs: the field positions, fixed whatever the widths of the machine.
+  localparam int REG_W      = 32;                  // one register
+  localparam int DATA_REGS  = 3;                   // CMD0, CMD1, CMD2
+  localparam int C_DATA_W   = DATA_REGS * REG_W;   // 96: data bits the registers can hold
+  localparam int C3_OP      = 30;                  // CMD3[31:30]: op
+  localparam int C3_TILE    = 20;                  // CMD3[29:20]: tile
+  localparam int C3_TILE_W  = 10;
+  localparam int C3_KIND    = 18;                  // CMD3[19:18]: the kind of a LOAD
+  localparam int C3_LADDR_W = 18;                  // CMD3[17:0]: the address of a LOAD
+  localparam int C3_ROWF_W  = 16;                  // CMD3[15:0]: the row field of a WRITE or READ
 
 endpackage
