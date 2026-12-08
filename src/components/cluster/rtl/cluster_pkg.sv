@@ -10,6 +10,12 @@
 //   [10:0]  dst_row    row field to write there
 //
 // A row field is the tile's (tile_pkg::row_t). The exchange copies one entry per clock.
+//
+// The load word of a copy entry (LOAD_XCHG) has fixed positions, sized for the largest machine;
+// the cluster takes the low RW bits of each row field and the low TW bits of each tile:
+//
+//   load_wdata[15:0]   src_row      load_wdata[47:32]  dst_row
+//   load_wdata[25:16]  src_tile     load_wdata[57:48]  dst_tile
 package cluster_pkg;
   import tile_pkg::*;
 
@@ -25,7 +31,7 @@ package cluster_pkg;
   typedef enum logic [1:0] {
     LOAD_PROG     = 2'd0,   // one instruction of tile load_tile, at load_addr
     LOAD_FF_BASE  = 2'd1,   // first flip-flop row of tile load_tile, 10 bits
-    LOAD_XCHG     = 2'd2,   // one exchange entry, at load_addr, 30 bits
+    LOAD_XCHG     = 2'd2,   // one exchange entry, at load_addr, in the copy entry's load word
     LOAD_XCHG_LEN = 2'd3    // number of exchange entries, 11 bits
   } load_sel_e;
 
@@ -37,6 +43,25 @@ package cluster_pkg;
   } xchg_entry_t;
 
   localparam int XW = $bits(xchg_entry_t);   // 30
+
+  // The copy entry's load word: the source in the low half, the destination in the high half,
+  // each a row field and a tile at fixed positions.
+  localparam int XL_HALF   = 32;          // bits of one half: the source, then the destination
+  localparam int XL_ROW    = 0;           // a row field's lowest bit in its half
+  localparam int XL_ROW_W  = 16;          // bits of the row field position; RW of them are used
+  localparam int XL_TILE   = 16;          // a tile's lowest bit in its half
+  localparam int XL_TILE_W = 10;          // bits of the tile position; TW of them are used
+  localparam int XL_W      = 2 * XL_HALF; // 64: the load word must hold both halves
+
+  // The exchange entry a LOAD_XCHG word carries: the low RW and TW bits of its four fields.
+  function automatic xchg_entry_t xchg_entry(logic [LW-1:0] w);
+    xchg_entry_t e;
+    e.src_tile = w[XL_TILE +: TW];
+    e.src_row  = w[XL_ROW +: RW];
+    e.dst_tile = w[XL_HALF + XL_TILE +: TW];
+    e.dst_row  = w[XL_HALF + XL_ROW +: RW];
+    return e;
+  endfunction
 
   // Clocks from an exchange read to the write of the same row: the tile's row read latency
   // (tile_pkg::ROW_RD_LAT), then 1 in the exchange's data register.

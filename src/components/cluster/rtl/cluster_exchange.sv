@@ -44,7 +44,7 @@ module cluster_exchange
   input  logic              ctrl_xchg_we,
   input  logic              ctrl_len_we,
   input  logic [LAW-1:0]    load_addr,
-  input  xchg_entry_t       load_entry,      // load_wdata[29:0]
+  input  xchg_entry_t       load_entry,      // the entry of a LOAD_XCHG word (xchg_entry)
   input  logic [XLW-1:0]    load_len,        // load_wdata[10:0]
 
   // run control

@@ -102,6 +102,13 @@ module cluster
            XCHG_DEPTH, 2 ** LAW, LAW);
   end
 
+  // The copy entry's load word holds each row field and tile at a fixed position of XL_ROW_W
+  // and XL_TILE_W bits, the source and the destination in two halves of XL_HALF bits.
+  if (RW > XL_ROW_W || TW > XL_TILE_W || LW < XL_W) begin : g_bad_xchg_word
+    $fatal(1, "cluster: RW = %0d, TW = %0d, LW = %0d; the copy entry's load word needs RW <= %0d, TW <= %0d, LW >= %0d",
+           RW, TW, LW, XL_ROW_W, XL_TILE_W, XL_W);
+  end
+
   // cluster_ctrl
   logic ctrl_xchg_we, ctrl_len_we, ctrl_xchg_run;
 
@@ -146,7 +153,7 @@ module cluster
     .ctrl_xchg_we  (ctrl_xchg_we),
     .ctrl_len_we   (ctrl_len_we),
     .load_addr     (load_addr),
-    .load_entry    (load_wdata[XW-1:0]),
+    .load_entry    (xchg_entry(load_wdata)),
     .load_len      (load_wdata[XLW-1:0]),
     .busy          (busy),
     .ctrl_xchg_run (ctrl_xchg_run),
