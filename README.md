@@ -108,7 +108,7 @@ there is no speed comparison with a software simulator.
 A larger design needs changes that are not built: wider tile and address fields, deeper tile
 memories, a split that computes less logic twice, a copy of more than one row per clock, and
 RAMs kept as RAMs. The first two are planned in [docs/proposals/sizes.md](docs/proposals/sizes.md)
-(approved 2026-12-08, not built).
+(approved 2026-12-08; its step 0 is built: the sizes are unchanged, the build stops on one that does not fit).
 
 ## Try it
 

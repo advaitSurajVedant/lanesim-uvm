@@ -1,8 +1,8 @@
 # Proposal: sizes as parameters
 
 **State:** approved by the owner on 2026-12-08: D1 to D6 at the end are all answered yes.
-Nothing here is built yet. Until a step is merged the sizes stay as the
-[README](../../README.md#how-large-a-design-fits-today) states them.
+Step 0 is built (2026-12-08). Steps 1 to 4 are not. Until step 3 is merged the sizes stay as
+the [README](../../README.md#how-large-a-design-fits-today) states them.
 
 ## Why
 
@@ -74,13 +74,16 @@ header with `SIZES` and ends with code 1 when they differ. That also answers the
 of the tile count: today an image for another tile count ends with code 3 at step 1, or runs
 with a leftover program in an unused tile.
 
-**3. Checks at build time.** None exist today. `TILES` above 2^`TW` makes tile numbers alias
-with no error. Proposed: the build stops when `TILES` exceeds 2^`TW`, when a depth exceeds
-what its address field holds, or when `AW` is outside 10 to 14.
+**3. Checks at build time.** None existed. `TILES` above 2^`TW` made tile numbers alias with
+no error. Proposed: the build stops when `TILES` exceeds 2^`TW`, when a depth exceeds what its
+address field holds, or when `AW` is outside 10 to 14. Built in step 0 (`make size-checks`
+in the main directory, [parameters](../../src/rtl/README.md#system-interface)); until step 3
+the tile accepts `AW` = 10 only.
 
 **4. The compiler names its target.** Flags for the sizes, written into the image header. It
-also checks what only the firmware checks today: the copy entries against the table depth, and
-the input and output rows against 256.
+also checks what only the firmware checked: the copy entries against the table depth, and
+the input and output rows against 256. These two checks are built in step 0
+(`--xchg-depth`, [compiler](../../src/components/compiler/README.md)).
 
 ## What it costs
 
@@ -140,17 +143,18 @@ far a given FPGA goes.
 
 Each step is its own branch with its own check before the merge.
 
-| Step | What | Changes behaviour |
-|---|---|---|
-| 0 | Fixes the inventory found, sizes unchanged: one constant for the tile number bits, `LW` and `DATA_W` from `IW`, the build-time checks, the compiler's two missing checks | No |
-| 1 | Testbench literals become package constants | No |
-| 2 | Software interface version 2 at the default sizes: registers, load words, image, firmware, compiler, `SIZES` | Yes: the register offsets and the image |
-| 3 | `AW` as a build-time choice. 10 to 12 first. 13 and 14 after the clock is measured | Only in a non-default build |
-| 4 | `TW` up to 10. The second configuration in the full check. The 5,575-LUT design on the machine | Only in a non-default build |
+| Step | What | Changes behaviour | State |
+|---|---|---|---|
+| 0 | Fixes the inventory found, sizes unchanged: the widths that follow a size computed in the packages (the hostlink's in its own, checked against the others in `system`), the build-time checks, the compiler's two missing checks | No | Built, 2026-12-08: results, coverage tables and synthesis counts identical before and after |
+| 1 | Testbench literals become package constants | No | Not built |
+| 2 | Software interface version 2 at the default sizes: registers, load words, image, firmware, compiler, `SIZES` | Yes: the register offsets and the image | Not built |
+| 3 | `AW` as a build-time choice. 10 to 12 first. 13 and 14 after the clock is measured | Only in a non-default build | Not built |
+| 4 | `TW` up to 10. The second configuration in the full check. The 5,575-LUT design on the machine | Only in a non-default build | Not built |
 
-Found by the same inventory and fixed apart from this proposal: the compiler models the copy
-between tiles with a delay of 3 clocks, the cluster's is 5 since 2026-12-05. Results are not
-affected (the cluster waits by itself). The predicted waits and the chosen order can be.
+Found by the same inventory and fixed apart from this proposal on 2026-12-08: the compiler
+modelled the copy between tiles with a delay of 3 clocks, the cluster's is 5 since 2026-12-05.
+Results were not affected (the cluster waits by itself). The predicted waits and the chosen
+order could be. A compiler test now compares its delay with the cluster's package.
 
 ## Decisions for the owner
 
