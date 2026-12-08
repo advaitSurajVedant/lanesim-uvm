@@ -143,8 +143,9 @@ Bits of a row word that are not named are 0.
 **The sizes word** has the layout of the hostlink's
 [`SIZES`](../hostlink/README.md#registers) register. The compiler fills it from the tiles of the
 split (`--tiles`), its row address bits (`AW` in `lanesim/isa.py`), and its two depth flags,
-`--tile-instr` and `--xchg-depth`, each as its log2 rounded up. The firmware runs an image only
-on a machine whose `SIZES` equals it.
+`--tile-instr` and `--xchg-depth`, each as its log2 rounded up. The firmware runs an image on a
+machine whose `SIZES` has the same tiles and `AW`, and depths at least the image's
+([fw/README.md](../../fw/README.md#what-it-does)).
 
 | Bits | Field | Range |
 |---|---|---|
@@ -276,13 +277,13 @@ python3 scale.py               # how large a design splits over 16 tiles (Limits
 - **One clock.** A design with two clocks is refused.
 - **Up to 16 tiles** of 1,024 rows and 1,024 instructions. A sink whose cone alone does not
   fit one tile is refused.
-- **An image is for one machine.** Compile with `--tiles`, `--tile-instr` and `--xchg-depth`
-  equal to the `TILES`, program depth and table depth of the machine that runs the image (their
-  log2 rounded up). With `--tiles N` every unused tile gets a program of one `EDGE`, so an image
-  for N tiles loads every tile of an N-tile machine. On another machine the firmware ends with
-  code 1, detail 2, before it loads anything ([fw/README.md](../../fw/README.md#reports)). So a
-  `--tile-instr` below the machine's program depth, which forces a split for a test, gives an
-  image that machine refuses.
+- **An image is for one tile count and one `AW`.** Compile with `--tiles` equal to the `TILES` of
+  the machine that runs the image, and `--tile-instr` and `--xchg-depth` at most its program depth
+  and table depth (their log2 rounded up). With `--tiles N` every unused tile gets a program of
+  one `EDGE`, so an image for N tiles loads every tile of an N-tile machine. On a machine with
+  another tile count or `AW`, or a smaller depth, the firmware ends with code 1, detail 2, before
+  it loads anything ([fw/README.md](../../fw/README.md#reports)). A `--tile-instr` below the
+  machine's program depth, which forces a split for a test, gives an image that machine runs.
 - **The split is greedy.** Tiles fill in netlist order. It does not look for the split with the
   fewest mailboxes or the least logic computed twice.
 - **Memory banks are not balanced.** A row takes the lowest-numbered bank that no row read with

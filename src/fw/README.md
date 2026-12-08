@@ -15,7 +15,7 @@ linker script, the register addresses) is the cpu's, in
 
 | # | Step | Reads from the stream | Sends to the hostlink |
 |---:|---|---|---|
-| 1 | **Load** the image, word by word, as it arrives. Its sizes word must equal `SIZES` | Every word of the [image](../components/compiler/README.md#the-image) | For each tile: `LOAD_PROG` of every instruction, then `LOAD_FF_BASE`. `LOAD_XCHG` of every entry (2 words), then `LOAD_XCHG_LEN`. `WRITE` of every starting row, all 0 or all 1. The order of `system_controller.do_load` |
+| 1 | **Load** the image, word by word, as it arrives. Its sizes word must fit `SIZES` (see below) | Every word of the [image](../components/compiler/README.md#the-image) | For each tile: `LOAD_PROG` of every instruction, then `LOAD_FF_BASE`. `LOAD_XCHG` of every entry (2 words), then `LOAD_XCHG_LEN`. `WRITE` of every starting row, all 0 or all 1. The order of `system_controller.do_load` |
 | 2 | **Keep the map**: the input rows and output rows go into two arrays in RAM | The image's input and output rows | |
 | 3 | **Check** the image's last word, the sum | The sum | |
 | 4 | Take the **plan** | 3 words: `seed`, `steps`, `run_max` | |
@@ -24,6 +24,17 @@ linker script, the register addresses) is the cpu's, in
 
 The firmware reads `SIZES` once, before the image's sizes word. Its limits on the image come
 from it (see Reports), so one binary serves every configuration of the machine.
+
+It accepts an image whose sizes word fits `SIZES`:
+
+| Field of the sizes word | Rule | Why |
+|---|---|---|
+| Tiles (10:0), `AW` (15:12) | Equal to the machine's | They change what the image's words mean |
+| log2 of the program depth (20:16), of the copy table depth (28:24) | At most the machine's | A depth is only a limit: an image compiled for a smaller depth fits |
+| Every other bit | Equal to the machine's (0) | A reserved bit that is set is refused |
+
+Any other image ends with code 1, detail 2, before the first `LOAD`. The test is shifts, masks and
+compares: the bits outside the two depth fields are compared whole, then each depth field.
 
 The map is the only part of the image the CPU keeps. So the CPU's RAM limits the number of
 input and output bits of the design, not its size: `LS_MAX_IN` = 256 input rows and
@@ -115,7 +126,7 @@ the first failure.
 
 | Code | Meaning | Detail | Question |
 |---:|---|---|---|
-| 1 | The image is not valid | 1 first word (not `LSM2`), 2 the sizes word differs from `SIZES`, 3 instructions of a tile (above the program depth of `SIZES`), 4 exchange entries (above the table depth of `SIZES`), 5 starting rows (above tiles x 2^`AW` of `SIZES`), 6 input rows (above `LS_MAX_IN`, or the first row has `first` = 0), 7 output rows (above `LS_MAX_OUT`), 8 the sum | Use of LaneSim |
+| 1 | The image is not valid | 1 first word (not `LSM2`), 2 the sizes word does not fit `SIZES` (another tile count or `AW`, a depth above the machine's, or a reserved bit set), 3 instructions of a tile (above the program depth of `SIZES`), 4 exchange entries (above the table depth of `SIZES`), 5 starting rows (above tiles x 2^`AW` of `SIZES`), 6 input rows (above `LS_MAX_IN`, or the first row has `first` = 0), 7 output rows (above `LS_MAX_OUT`), 8 the sum | Use of LaneSim |
 | 2 | The plan is not valid | 2 `steps` is 0 or above 2^28 - 1; 3 `run_max` is not a power of two | Use of LaneSim |
 | 3 | A `RUN` came back with `error` = 1 or a wrong `cycles` | The step, from 1 | 1: LaneSim, or the image it was given |
 | 4 | A check of the design fired: a `fail*` output row was not 0 | The step, from 1 | 2: the design |
@@ -152,8 +163,9 @@ RV32I, `-march=rv32i -mabi=ilp32 -ffreestanding -nostdlib`, no libgcc: the code 
 - **256 input rows and 256 output rows.** A design with more needs larger arrays (`LS_MAX_IN`,
   `LS_MAX_OUT`) or a map read again from the stream.
 - **Inputs are random, one bit per lane, about half 1.** No other distribution yet.
-- **An image is for one machine.** Its sizes word (tiles, `AW`, the two depths) must equal the
-  machine's `SIZES` ([compiler](../components/compiler/README.md#limits)); any other image ends
-  with code 1, detail 2 before its first `LOAD`. So an image compiled with a `--tile-instr` or
-  `--xchg-depth` other than the machine's depths is refused even if it would fit.
+- **An image is for one tile count and one `AW`.** Its sizes word must have the machine's tile
+  count and `AW`, and depths at most the machine's
+  ([compiler](../components/compiler/README.md#limits)); any other image ends with code 1, detail 2
+  before its first `LOAD`. An image compiled with a smaller `--tile-instr` or `--xchg-depth` runs;
+  one compiled for another tile count does not, even if its tiles would fit.
 - **No timeout.** A stream that stops, or a hostlink that never answers, stops the firmware.
