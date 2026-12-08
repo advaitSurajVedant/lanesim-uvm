@@ -11,7 +11,7 @@ interface tile_if (input logic clk);
   localparam int LANES = DEFAULT_LANES;
 
   logic             rst_n;
-  logic [9:0]       ff_base;     // cfg_ff_base, when the testbench sets it per program
+  logic [AW-1:0]    ff_base;     // cfg_ff_base, when the testbench sets it per program
   // tile host port
   logic             prog_we;
   logic [9:0]       prog_addr;

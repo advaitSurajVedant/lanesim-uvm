@@ -76,7 +76,7 @@ class isa_coverage extends uvm_subscriber #(host_obs);
   // value of bits 9:5, every even value of bits 4:0 (the specification keeps it even).
   covergroup cg_ff_base with function sample(logic [AW-1:0] b);
     option.per_instance = 1;
-    cp_hi: coverpoint b[AW-1:5] { bins v[] = {[0:31]}; }
+    cp_hi: coverpoint b[AW-1:5] { bins v[] = {[0:(1 << (AW - 5)) - 1]}; }
     cp_lo: coverpoint b[4:1]    { bins v[] = {[0:15]}; }
   endgroup
 

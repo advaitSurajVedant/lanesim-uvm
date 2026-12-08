@@ -44,7 +44,7 @@ class lanes_driver extends uvm_driver #(cycle_item);
     end
   endtask
 
-  task write_row(logic [10:0] f, logic [LANES-1:0] value);
+  task write_row(logic [RW-1:0] f, logic [LANES-1:0] value);
     @(negedge t.clk);
     t.row_we    <= 1'b1;
     t.row_addr  <= f;
