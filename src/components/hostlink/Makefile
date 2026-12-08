@@ -151,21 +151,21 @@ perf-regs: $(REGS_BIN) ## host clocks per WRITE, READ, RUN and per simulated cyc
 # link level's testbench built with one bug and both of its tests must catch it, on every seed
 # (make mutants SEED=1,2,3). The tests are the two below, except for BUG_SLOT (bit 5): that one
 # needs a full return buffer, which random traffic reaches only on some seeds, so its tests are
-# the two built to fill it. Bits 9 to 12 are in hostlink_regs: each is the register front-end
+# the two built to fill it. Bits 9 to 13 are in hostlink_regs: each is the register front-end
 # level's testbench built with one bug, and both MUT_TESTS_REGS must catch it by a mismatch.
 # Binary pointers still move every word right in a simulation, which has no metastability, so
 # that one must be caught by the pointer assertion with no mismatch (--expect-bug); every other
 # one by the scoreboard (--expect-mismatch). Each build is deleted once its tests have run; the
 # logs stay in build/mut_<mask>/logs.
 MUT_TESTS_DEFAULT       := hostlink_traffic_test hostlink_backpressure_test
-MUT_TESTS_0000000100000 := hostlink_backpressure_test hostlink_burst_test
+MUT_TESTS_00000000100000 := hostlink_backpressure_test hostlink_burst_test
 MUT_TESTS ?= $(or $(MUT_TESTS_$(MUT_MASK)),$(MUT_TESTS_DEFAULT))
-MUTANTS   ?= 0000000000010 0000000000100 0000000001000 0000000010000 0000000100000 0000001000000 \
-  0000010000000 0000100000000
+MUTANTS   ?= 00000000000010 00000000000100 00000000001000 00000000010000 00000000100000 00000001000000 \
+  00000010000000 00000100000000
 
 .PHONY: mutants mutant-one mutant-regs-one
 mutants: ## hostlink and hostlink_regs with each planted bug in turn; its two tests must catch each one
-	@$(MAKE) --no-print-directory mutant-one MUT_MASK=0000000000001 MUT_EXPECT=--expect-bug
+	@$(MAKE) --no-print-directory mutant-one MUT_MASK=00000000000001 MUT_EXPECT=--expect-bug
 	@for m in $(MUTANTS); do \
 	  $(MAKE) --no-print-directory mutant-one MUT_MASK=$$m MUT_EXPECT=--expect-mismatch || exit 1; \
 	done
@@ -177,16 +177,16 @@ MUT_DIR := build/mut_$(MUT_MASK)
 
 mutant-one:
 	@echo "planted bug mask $(MUT_MASK):"
-	$(call uvm_build,$(MUT_DIR)/uvm,"+define+HOSTLINK_BUG=13'b$(MUT_MASK)")
+	$(call uvm_build,$(MUT_DIR)/uvm,"+define+HOSTLINK_BUG='b$(MUT_MASK)")
 	@$(PYTHON) ../../../tools/regress.py $(MUT_EXPECT) --bin $(MUT_DIR)/uvm/Vtb_hostlink_top \
 	  --logs $(MUT_DIR)/logs --seed $(SEED) $(MUT_TESTS); r=$$?; rm -rf $(MUT_DIR)/uvm; exit $$r
 
 MUT_TESTS_REGS ?= hostlink_regs_traffic_test hostlink_regs_wait_test
-MUTANTS_REGS   ?= 0001000000000 0010000000000 0100000000000 1000000000000
+MUTANTS_REGS   ?= 00001000000000 00010000000000 00100000000000 01000000000000 10000000000000
 
 mutant-regs-one:
 	@echo "planted bug mask $(MUT_MASK), register front-end level:"
-	$(call uvm_build,$(MUT_DIR)/uvm_regs,"+define+HOSTLINK_BUG=13'b$(MUT_MASK)",tb_hostlink_regs_top,$(REGS_SRCS))
+	$(call uvm_build,$(MUT_DIR)/uvm_regs,"+define+HOSTLINK_BUG='b$(MUT_MASK)",tb_hostlink_regs_top,$(REGS_SRCS))
 	@$(PYTHON) ../../../tools/regress.py --expect-mismatch --bin $(MUT_DIR)/uvm_regs/Vtb_hostlink_regs_top \
 	  --logs $(MUT_DIR)/logs --seed $(SEED) $(MUT_TESTS_REGS); r=$$?; rm -rf $(MUT_DIR)/uvm_regs; exit $$r
 

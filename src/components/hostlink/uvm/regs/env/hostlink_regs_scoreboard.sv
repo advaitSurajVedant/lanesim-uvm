@@ -2,18 +2,21 @@
 // the cmd and rsp wires every action on the cluster's ports and every result, plus the checks of
 // the bus against those wires (uvm/README.md, Register front-end level):
 //
-//   1. command   From the bus alone it keeps CMD0 and CMD1. Each CMD2 write that ends queues
-//                {bus_wdata[28:0], CMD1, CMD0}. Each command on the cmd wires must be the next
-//                one, bit for bit, in the same clock.
+//   1. command   From the bus alone it keeps CMD0, CMD1 and CMD2 as stored. Each CMD3 write that
+//                ends queues the command the README's mapping makes of it, for its op
+//                (want_cmd). Each command on the cmd wires must be the next one, bit for bit, in
+//                the same clock.
 //   2. result    Each result taken on the rsp wires must come with an RSP1 read that ends in the
 //                same clock and returns its bits 63:32. An RSP0 read returns bits 31:0 of the
 //                result on the wires in its clock, and only while one waits.
-//   3. reads     CMD0, CMD1, CMD2 read back as held, STATUS as the wires show {cmd_ready,
-//                rsp_valid} in its clock, other offsets 0; writes and partial byte enables 0.
+//   3. reads     CMD0 to CMD2 read back the data bits a command takes, CMD3 the fields of the
+//                last push at their places, STATUS as the wires show {cmd_ready, rsp_valid} in
+//                its clock, SIZES the value the testbench builds it with; writes and partial
+//                byte enables 0.
 //   4. waits     bus_ready in every clock of a transfer as the register table allows (the bus
 //                monitor reports each clock where it was not).
 //
-// A reset clears CMD0, CMD1 and CMD2 here as in the RTL.
+// A reset clears CMD0 to CMD3 here as in the RTL.
 class hostlink_regs_scoreboard extends hostlink_scoreboard;
   `uvm_component_utils(hostlink_regs_scoreboard)
   uvm_analysis_imp_wire #(hostlink_obs, hostlink_regs_scoreboard)     wire_imp;
@@ -30,8 +33,8 @@ class hostlink_regs_scoreboard extends hostlink_scoreboard;
 
   tcmd_t       bus_cmd[$], wire_cmd[$];      // pushes asked on the bus; commands taken on the wires
   tval_t       bus_take[$], wire_take[$];    // RSP1 reads (v[63:32] = bus_rdata); results taken on the wires
-  logic [31:0] reg0 = '0, reg1 = '0;         // CMD0, CMD1 as the bus left them
-  logic [28:0] reg2 = '0;                    // CMD2, the bits last pushed
+  logic [C_DATA_W-1:0] stored = '0;          // CMD0 to CMD2 as the bus stored them, every bit
+  cmd_t                pushed = '0;          // the command of the last push
 
   // counts
   int unsigned xfers = 0, pushes = 0, takes = 0, cuts = 0, bus_resets = 0;
@@ -65,9 +68,8 @@ class hostlink_regs_scoreboard extends hostlink_scoreboard;
       BUS_CUT:   cuts++;
       BUS_RESET: begin
         bus_resets++;
-        reg0 = '0;
-        reg1 = '0;
-        reg2 = '0;
+        stored = '0;
+        pushed = '0;
       end
       BUS_BAD: begin
         bad_wait++;
@@ -79,20 +81,60 @@ class hostlink_regs_scoreboard extends hostlink_scoreboard;
     settle($realtime);
   endfunction
 
+  // The command a push makes, from the README's mapping, written with shifts and masks on the
+  // numbers: op = CMD3 bits 31:30; tile = the low TILE_W bits of 29:20; for a LOAD, addr = the
+  // kind (19:18) above the low LADDR_W bits of 17:0; for any other op, the low ROWF_W bits of
+  // 15:0; data = the low DATA_W bits of {CMD2, CMD1, CMD0}.
+  function cmd_t want_cmd(logic [REG_W-1:0] cmd3);
+    longint unsigned w = cmd3;
+    cmd_t c;
+    c.op   = cmd_op_e'(w >> C3_OP);
+    c.tile = TILE_W'((w >> C3_TILE) % (longint'(1) << TILE_W));
+    if (c.op == CMD_LOAD)
+      c.addr = ADDR_W'((((w >> C3_KIND) % (longint'(1) << KIND_W)) << LADDR_W) +
+                       w % (longint'(1) << LADDR_W));
+    else
+      c.addr = ADDR_W'(w % (longint'(1) << ROWF_W));
+    for (int i = 0; i < DATA_W; i++) c.data[i] = stored[i];
+    return c;
+  endfunction
+
+  // What a read of register r returns, from the register table.
+  function logic [REG_W-1:0] want_read(hostlink_bus_obs o);
+    logic [C_DATA_W-1:0] held = '0;
+    longint unsigned     w;
+    for (int i = 0; i < DATA_W; i++) held[i] = stored[i];
+    case (o.reg_sel())
+      R_CMD0, R_CMD1, R_CMD2: return held[REG_W * int'(o.reg_sel()) +: REG_W];
+      R_CMD3: begin
+        w = longint'(pushed.op) << C3_OP | longint'(pushed.tile) << C3_TILE;
+        if (pushed.op == CMD_LOAD)
+          w |= longint'(pushed.addr >> LADDR_W) << C3_KIND | longint'(pushed.addr) % (longint'(1) << LADDR_W);
+        else
+          w |= longint'(pushed.addr) % (longint'(1) << ROWF_W);
+        return REG_W'(w);
+      end
+      R_STATUS: return REG_W'({o.cmd_ready, o.rsp_valid});
+      R_RSP0:   return o.rsp[REG_W-1:0];
+      R_RSP1:   return o.rsp[RSP_W-1:REG_W];
+      R_SIZES:  return TB_SIZES;
+    endcase
+    return '0;
+  endfunction
+
   function void on_xfer(hostlink_bus_obs o);
-    logic [31:0] want;
+    logic [REG_W-1:0] want;
     xfers++;
     if (o.waits > 0) waited++;
+    want = '0;
     if (o.is_write()) begin
-      want = '0;
       case (o.reg_sel())
-        3'd0: reg0 = o.wdata;
-        3'd1: reg1 = o.wdata;
-        3'd2: begin
+        R_CMD0, R_CMD1, R_CMD2: stored[REG_W * int'(o.reg_sel()) +: REG_W] = o.wdata;
+        R_CMD3: begin
           tcmd_t c;
-          reg2 = o.wdata[28:0];
-          c.c  = {reg2, reg1, reg0};
-          c.t  = o.t;
+          c.c    = want_cmd(o.wdata);
+          c.t    = o.t;
+          pushed = c.c;
           bus_cmd.push_back(c);
           pushes++;
           if (o.waits > max_push_wait) max_push_wait = o.waits;
@@ -100,30 +142,20 @@ class hostlink_regs_scoreboard extends hostlink_scoreboard;
         default: ;
       endcase
     end else if (o.is_read()) begin
-      case (o.reg_sel())
-        3'd0:    want = reg0;
-        3'd1:    want = reg1;
-        3'd2:    want = 32'(reg2);
-        3'd3:    want = {30'b0, o.cmd_ready, o.rsp_valid};
-        3'd4:    want = o.rsp[31:0];
-        3'd5:    want = o.rsp[63:32];
-        default: want = '0;
-      endcase
-      if (o.reg_sel() inside {3'd4, 3'd5}) begin
+      want = want_read(o);
+      if (o.reg_sel() inside {R_RSP0, R_RSP1}) begin
         if (o.waits > max_rsp_wait) max_rsp_wait = o.waits;
         if (o.rsp_valid !== 1'b1) begin
           bad_read++;
           err("MISMATCH", $sformatf("%s ended with no result waiting", o.xfer_str()));
         end
       end
-      if (o.reg_sel() == 3'd5) begin
+      if (o.reg_sel() == R_RSP1) begin
         tval_t r;
         r.v = {o.rdata, 32'b0};
         r.t = o.t;
         bus_take.push_back(r);
       end
-    end else begin
-      want = '0;
     end
     if (o.rdata !== want) begin
       bad_read++;
@@ -165,12 +197,12 @@ class hostlink_regs_scoreboard extends hostlink_scoreboard;
 
   function void lost_push(tcmd_t b);
     bad_cmd++;
-    err("MISMATCH", $sformatf("a CMD2 write ended at %0t ns with no command on the cmd wires: %s lost",
+    err("MISMATCH", $sformatf("a CMD3 write ended at %0t ns with no command on the cmd wires: %s lost",
                               b.t, cmd_str(b.c)));
   endfunction
   function void extra_cmd(tcmd_t w);
     bad_cmd++;
-    err("MISMATCH", $sformatf("%s on the cmd wires at %0t ns with no CMD2 write ending in that clock",
+    err("MISMATCH", $sformatf("%s on the cmd wires at %0t ns with no CMD3 write ending in that clock",
                               cmd_str(w.c), w.t));
   endfunction
   function void lost_take(tval_t b);

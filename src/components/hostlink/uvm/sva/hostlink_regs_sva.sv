@@ -3,11 +3,11 @@
 //   a_ready_valid    bus_ready only with bus_valid
 //   a_reset_quiet    bus_ready, cmd_valid and rsp_ready low while rst_n is low and in the first
 //                    clock after it rises
-//   a_one_push       cmd_valid only during a CMD2 write; a push exactly in the clock that ends a
-//                    CMD2 write, and in no other
+//   a_one_push       cmd_valid only during a CMD3 write; a push exactly in the clock that ends a
+//                    CMD3 write, and in no other
 //   a_one_take       rsp_ready only during an RSP1 read; a take exactly in the clock that ends an
 //                    RSP1 read, and in no other
-//   a_push_now       a CMD2 write with cmd_ready high (out of reset) ends in that clock
+//   a_push_now       a CMD3 write with cmd_ready high (out of reset) ends in that clock
 //   a_take_now       an RSP0 or RSP1 read with rsp_valid high (out of reset) ends in that clock
 //   a_cmd_stable     a command offered and not taken stays offered and unchanged
 //
@@ -45,9 +45,9 @@ module hostlink_regs_sva
 
   logic is_push, is_rsp, is_rsp1, quiet;
   logic rst_q;                     // rst_n one clock ago
-  assign is_push = bus_valid && bus_wstrb == 4'b1111 && bus_addr[4:2] == 3'd2;
-  assign is_rsp1 = bus_valid && bus_wstrb == 4'b0000 && bus_addr[4:2] == 3'd5;
-  assign is_rsp  = is_rsp1 || (bus_valid && bus_wstrb == 4'b0000 && bus_addr[4:2] == 3'd4);
+  assign is_push = bus_valid && bus_wstrb == 4'b1111 && regs_e'(bus_addr[4:2]) == R_CMD3;
+  assign is_rsp1 = bus_valid && bus_wstrb == 4'b0000 && regs_e'(bus_addr[4:2]) == R_RSP1;
+  assign is_rsp  = is_rsp1 || (bus_valid && bus_wstrb == 4'b0000 && regs_e'(bus_addr[4:2]) == R_RSP0);
   assign quiet   = !rst_n || !rst_q;
 
   always_ff @(posedge host_clk or negedge rst_n) begin
@@ -62,7 +62,7 @@ module hostlink_regs_sva
   a_one_push: assert property (@(posedge host_clk) disable iff (!rst_n)
                                (cmd_valid |-> is_push) and
                                ((cmd_valid && cmd_ready) == (is_push && bus_ready)))
-    else `HOSTLINK_SVA_ERR($sformatf("push %0d, CMD2 write %0d ending %0d: a push must be the clock that ends a CMD2 write",
+    else `HOSTLINK_SVA_ERR($sformatf("push %0d, CMD3 write %0d ending %0d: a push must be the clock that ends a CMD3 write",
                                      cmd_valid && cmd_ready, is_push, bus_ready))
   a_one_take: assert property (@(posedge host_clk) disable iff (!rst_n)
                                (rsp_ready |-> is_rsp1) and
@@ -71,7 +71,7 @@ module hostlink_regs_sva
                                      rsp_valid && rsp_ready, is_rsp1, bus_ready))
   a_push_now: assert property (@(posedge host_clk) disable iff (!rst_n)
                                is_push && cmd_ready && !quiet |-> bus_ready)
-    else `HOSTLINK_SVA_ERR("a CMD2 write waited while the command FIFO had room")
+    else `HOSTLINK_SVA_ERR("a CMD3 write waited while the command FIFO had room")
   a_take_now: assert property (@(posedge host_clk) disable iff (!rst_n)
                                is_rsp && rsp_valid && !quiet |-> bus_ready)
     else `HOSTLINK_SVA_ERR("a result read waited while a result was there")

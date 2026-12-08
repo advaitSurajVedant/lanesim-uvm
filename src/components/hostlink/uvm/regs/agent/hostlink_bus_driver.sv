@@ -3,7 +3,10 @@
 // bus_valid, bus_addr, bus_wdata, bus_wstrb held until bus_ready. With no gap the next transfer
 // follows on the next clock.
 //
-// Like the CPU's program, it knows what it stored in CMD0 and CMD1 last and skips a store that
+// Like the CPU's program (src/fw/README.md, The driver), it stores only the data registers a
+// command needs: a WRITE CMD0 and CMD1, a RUN CMD0, a READ none; a LOAD CMD0 to CMD2 for an
+// instruction, CMD0 and CMD1 for a copy entry, CMD0 for a first flip-flop row or a length (the
+// cluster's load kinds). It knows what it stored in CMD0 to CMD2 last and skips a store that
 // would not change them. A reset clears that (the registers reset to 0). When rst_n falls the
 // driver drops bus_valid at once, as a CPU in reset would, ends the item as aborted and waits for
 // the reset to end before its next transfer.
@@ -12,10 +15,7 @@ class hostlink_bus_driver extends uvm_driver #(hostlink_bus_item);
   hostlink_regs_cfg        cfg;
   virtual hostlink_regs_if b;
 
-  logic [31:0] shadow [2];             // CMD0, CMD1 as the program last stored them
-
-  localparam logic [31:0] A_CMD0 = 32'h00, A_CMD1 = 32'h04, A_CMD2 = 32'h08, A_RSP0 = 32'h10,
-                          A_RSP1 = 32'h14;
+  logic [31:0] shadow [DATA_REGS];     // CMD0 to CMD2 as the program last stored them
 
   function new(string name, uvm_component parent);
     super.new(name, parent);
@@ -59,26 +59,25 @@ class hostlink_bus_driver extends uvm_driver #(hostlink_bus_item);
     int unsigned pre = it.gap;
     case (it.job)
       BUS_CMD: begin
-        // which of CMD0, CMD1 the command needs: a WRITE or LOAD both, a RUN CMD0 (its N), a READ none
-        bit need [2] = '{it.c.op != CMD_READ, it.c.op == CMD_WRITE || it.c.op == CMD_LOAD};
-        logic [CMD_W-1:0] bits = it.c;
-        for (int k = 0; k < 2; k++) begin
-          if (need[k] && (it.all_stores || shadow[k] !== bits[32 * k +: 32])) begin
-            xfer(k == 0 ? A_CMD0 : A_CMD1, bits[32 * k +: 32], 4'b1111, pre, it, r, ok);
+        int unsigned n = needs(it.c);
+        for (int k = 0; k < n; k++) begin
+          logic [REG_W-1:0] w = it.f.data[REG_W * k +: REG_W];
+          if (it.all_stores || shadow[k] !== w) begin
+            xfer(reg_addr(regs_e'(k)), w, 4'b1111, pre, it, r, ok);
             pre = 0;
             if (!ok) return;
           end
         end
-        xfer(A_CMD2, 32'(bits[CMD_W-1:64]), 4'b1111, pre, it, r, ok);
+        xfer(reg_addr(R_CMD3), cmd3_word(it.f), 4'b1111, pre, it, r, ok);
       end
       BUS_RESULT: begin
         if (!it.rsp1_only) begin
-          xfer(A_RSP0, '0, 4'b0000, pre, it, r, ok);
+          xfer(reg_addr(R_RSP0), '0, 4'b0000, pre, it, r, ok);
           if (!ok) return;
           it.result[31:0] = r;
           pre = 0;
         end
-        xfer(A_RSP1, '0, 4'b0000, pre, it, r, ok);
+        xfer(reg_addr(R_RSP1), '0, 4'b0000, pre, it, r, ok);
         if (ok) it.result[63:32] = r;
       end
       default: begin
@@ -87,6 +86,22 @@ class hostlink_bus_driver extends uvm_driver #(hostlink_bus_item);
       end
     endcase
   endtask
+
+  // The data registers c needs, from CMD0 up: a WRITE its row (2), a RUN its N (1), a READ none;
+  // a LOAD all 3 for an instruction, 2 for a copy entry (cluster_pkg::XL_W bits), 1 for a first
+  // flip-flop row or a length.
+  function int unsigned needs(cmd_t c);
+    case (c.op)
+      CMD_WRITE: return ROW_W / REG_W;
+      CMD_RUN:   return 1;
+      CMD_READ:  return 0;
+      default: begin
+        int unsigned kind = c.addr >> LADDR_W;
+        return kind == int'(cluster_pkg::LOAD_PROG) ? DATA_REGS :
+               kind == int'(cluster_pkg::LOAD_XCHG) ? cluster_pkg::XL_W / REG_W : 1;
+      end
+    endcase
+  endfunction
 
   // One transfer. Starts and ends at a falling edge of host_clk.
   task xfer(logic [31:0] addr, logic [31:0] wdata, logic [3:0] wstrb, int unsigned pre,
@@ -122,7 +137,7 @@ class hostlink_bus_driver extends uvm_driver #(hostlink_bus_item);
     rdata = b.bus_rdata;
     it.transfers++;
     it.epoch = cfg.resets;
-    if (wstrb == 4'b1111 && addr[4:2] <= 3'd1) shadow[addr[2]] = wdata;
+    if (wstrb == 4'b1111 && int'(addr[4:2]) < DATA_REGS) shadow[addr[4:2]] = wdata;
     @(negedge b.host_clk);
     b.bus_valid <= 1'b0;                         // unless the next transfer follows at once
     ok = 1'b1;

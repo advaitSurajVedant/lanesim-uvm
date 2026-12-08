@@ -1,7 +1,8 @@
 // One job for the bus agent, the CPU's side of hostlink_regs. It extends the link level's command
 // item, so a command item becomes register transfers:
-//   BUS_CMD     the command c: stores to CMD0 and CMD1 where c needs a value they do not hold
-//               (all_stores: always), then the store to CMD2 that pushes it
+//   BUS_CMD     the command c, in the registers' form f (the sequence fills it, and may set bits
+//               above what the machine uses): stores to CMD0, CMD1, CMD2 where c needs a value
+//               they do not hold (all_stores: always), then the store to CMD3 that pushes it
 //   BUS_RESULT  a result: a load from RSP0, then from RSP1 (only RSP1 if rsp1_only)
 //   BUS_ACCESS  one transfer: addr, wdata, wstrb as given
 // The driver fills in the answer fields before item_done.
@@ -10,6 +11,7 @@ typedef enum {BUS_CMD, BUS_RESULT, BUS_ACCESS} bus_job_e;
 class hostlink_bus_item extends hostlink_cmd_item;
   `uvm_object_utils(hostlink_bus_item)
   bus_job_e    job        = BUS_CMD;
+  regs_cmd_t   f;                    // BUS_CMD: the fields the program stores
   bit          all_stores = 1'b0;
   bit          rsp1_only  = 1'b0;
   logic [31:0] addr       = '0;
@@ -32,7 +34,7 @@ class hostlink_bus_item extends hostlink_cmd_item;
     hostlink_bus_item r;
     super.do_copy(rhs);
     $cast(r, rhs);
-    job = r.job; all_stores = r.all_stores; rsp1_only = r.rsp1_only;
+    job = r.job; f = r.f; all_stores = r.all_stores; rsp1_only = r.rsp1_only;
     addr = r.addr; wdata = r.wdata; wstrb = r.wstrb;
   endfunction
 
