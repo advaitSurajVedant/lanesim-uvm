@@ -243,14 +243,16 @@ that `RW` and `TW` fit.
 | 8 | 1 | The sum of every word before it |
 
 The word with the tile count is gone: the sizes word holds it. The compiler fills the sizes
-word from the tiles of the split, its `AW`, and its two depth flags (the log2, rounded up).
+word from the tiles of the split, its `AW`, and its two depth flags (the log2, rounded up). The
+tiles and `AW` say which machine the image is for. The two depths say what it needs at most.
 
 ### The firmware
 
-One binary for every configuration. It reads `SIZES` once. An image whose sizes word differs
-from `SIZES` ends with code 1, detail 2 (today detail 2 is a bad tile count). Its limits on the
-image (tiles, instructions, copy entries, starting rows) come from `SIZES`. The 256 input rows
-and 256 output rows it keeps in RAM stay.
+One binary for every configuration. It reads `SIZES` once. It accepts an image whose tile
+count and `AW` equal the machine's and whose two depths are at most the machine's. Any other
+image ends with code 1, detail 2, before the first `LOAD` (today detail 2 is a bad tile count).
+Its limits on the image (tiles, instructions, copy entries, starting rows) come from `SIZES`.
+The 256 input rows and 256 output rows it keeps in RAM stay.
 
 | Command | Stores today | Stores in version 2 |
 |---|---:|---:|
@@ -265,8 +267,8 @@ and 256 output rows it keeps in RAM stay.
 | Check | How |
 |---|---|
 | The mapping of every `CMD3` field for every op | The register tests: the command the monitor saw on the hostlink's side against the stores the bus monitor saw |
-| A planted bug in the new mapping | New: the address of every command is taken in the `LOAD` form. A register test and a machine test must catch it |
-| `SIZES` | A register test reads a non-zero parameter value. A machine test loads an image whose sizes word differs and expects code 1, detail 2 |
+| A planted bug in the new mapping | New: the address of every command is taken in the `LOAD` form. The register tests must catch it. It is the hostlink's bug: the machine's tests plant only the top level's wiring bugs, as today |
+| `SIZES` | A register test reads a non-zero parameter value. Machine tests load an image whose sizes word has another tile count, another `AW`, a deeper program or a deeper table: each ends with code 1, detail 2, with nothing loaded. The other machine tests load images compiled for a smaller program depth than the machine's, and they run |
 | The copy-entry word | The cluster's tests and the top-level tests load every entry in the new form |
 | Everything else | Every check passes as before. Code coverage is closed again under the same three reasons. Every planted bug is caught |
 
@@ -286,5 +288,5 @@ answered.
 | D6 | May steps 0 and 1 start before the other answers? They change no behaviour | Yes |
 | D7 | Where do the fixed fields of version 2 become the machine's widths: in the registers (`hostlink_regs`), or in a new command format of the hostlink's core? | In the registers. The core, its 93-bit command and its 19 tests stay as verified. The cost is one choice by op in the registers: the address of a `LOAD` and of the other ops sit in different bits |
 | D8 | `SIZES` as a parameter of `hostlink_regs` that `lanesim` sets, in the layout [above](#sizes), with the depths as a log2? | Yes. The hostlink stays free of the other components' packages. A log2 keeps it one word; `lanesim` then takes only depths that are powers of two |
-| D9 | Must the image's sizes word equal `SIZES` exactly? An image compiled for a 1,024-entry table is then refused by a machine with 4,096 | Yes. One compare, no rule per field. A design is compiled for one machine |
-| D10 | A new planted bug in the registers: the address of every command is taken in the `LOAD` form? | Yes. The choice by op is the new logic of D7; the bug shows that a test checks it |
+| D9 | Which images does a machine accept: only one whose sizes word equals `SIZES`, or any with the same tile count and `AW` whose two depths are at most the machine's? | The second. The tile count and `AW` change what the image's words mean; a depth is only a limit. The designs of the checks are compiled with a program depth of 16 or 20 to force a split, and they run on the default machine (1,024). Cost: 3 compares in the firmware instead of 1. The recommendation was "equal exactly" until the first build on 2026-12-08 showed that those images would be refused |
+| D10 | A new planted bug in the registers, caught by the register tests: the address of every command is taken in the `LOAD` form? | Yes. The choice by op is the new logic of D7; the bug shows that a test checks it. It stays the hostlink's bug: the machine's tests plant only the top level's wiring bugs |
