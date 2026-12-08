@@ -1,4 +1,4 @@
-// R7: other offsets, partial byte enables, writes to read-only registers and reads of CMD2,
+// R7: other offsets, partial byte enables, writes to read-only registers and reads of CMD3 and SIZES,
 // between commands.
 class hostlink_regs_access_test extends hostlink_regs_base_test;
   `uvm_component_utils(hostlink_regs_access_test)
