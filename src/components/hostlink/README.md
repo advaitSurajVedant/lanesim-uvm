@@ -286,8 +286,8 @@ Those 72 bus registers are counted in its flip-flops.
 
 | | `hostlink` | `hostlink_regs` | `hostlink_regs_pair` | From |
 |---|---:|---:|---:|---|
-| LUTs | 318 | 107 | 393 | `make synth` (AMD 7 series) |
-| Flip-flops | 428 | 94: `CMD0`, `CMD1`, `CMD2`, `live` | 594 | `make synth` |
+| LUTs | 318 | 106 (version 1: 107) | 409 (version 1: 393) | `make synth` (AMD 7 series), 2026-12-08 |
+| Flip-flops | 428 | 94: the 75 data bits of `CMD0` to `CMD2`, the 18 command bits of `CMD3`, `live` | 594 | `make synth`, 2026-12-08 |
 | LUTs, ECP5 (LUT4) | 381 | | 476 | `make fmax` |
 | Gates into the command FIFO's `full` | 10 | | 14 | `make depth` |
 | Gates into the result FIFO's `empty` | 10 | | 14 | `make depth` |
@@ -318,7 +318,7 @@ f_host : f_cluster: 1:4 is a host clock of 40 ns and a cluster clock of 10 ns.
 | | 1:4 | 7 (same) | 4.00: the host sends one command per host clock |
 | Cluster clocks per simulated cycle inside one `RUN` of 100, runs of 48 clocks | all 4 | no such `RUN` | 50.0: 48 busy, 2 between runs |
 
-Through `hostlink_regs`, from `make perf-regs` (`hostlink_regs_perf_test`), 2026-12-05. A bus
+Through `hostlink_regs`, from `make perf-regs` (`hostlink_regs_perf_test`), 2026-12-05. Measured again on 2026-12-08 with version 2 of the registers: every number the same (a `WRITE`, `RUN` and `READ` keep their 3, 2 and 1 stores). A bus
 agent plays the CPU: back to back (a transfer every clock when nothing waits) and at the CPU's
 pace (5 clocks per access). In host clocks; direct is the 93-bit port driven by the host, from
 the table above.
