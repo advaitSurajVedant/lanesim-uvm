@@ -508,25 +508,26 @@ Host clocks equal cluster clocks here (both 10 ns). The firmware's step is about
 system level's: the cost is the CPU's bus accesses, not the cluster. Inside a `RUN` of N the CPU
 waits, so the machine runs at the system level's speed.
 
-| Test | `acc2` | `acc3` | `accbug2` | Simulated cycles compared, `acc2` |
+| Test | `acc2` | `acc3` | `accbug2` | Simulated cycles compared, `acc2`, seed 1 |
 |---|---:|---:|---:|---:|
-| `ls_smoke_test` | 3.6 s | 5.1 s | | 8 |
-| `ls_run_test` | 18.7 s | 21.7 s | | 617 |
-| `ls_long_test` | 8.0 s | 10.2 s | | 1,239 |
-| `ls_again_test` | 11.9 s | | | 52 |
-| `ls_image_test` | 10.8 s | 12.1 s | | 19 |
-| `ls_reset_test` | 18.8 s | | | 76 |
-| `ls_ratio_test` | 11.4 s | | | 98 |
-| `ls_closure_test` | 19.4 s | | 14.3 s | 707 |
-| `ls_fault_test` | under 0.1 s (2026-12-06); run twice, 8.2 to 8.5 s (2026-12-07, seeds 1 to 4) | | | 0 |
-| `ls_tile_error_test` (2026-12-07, seeds 1 to 4) | 19.9 to 20.7 s | 28.0 to 32.4 s | | 14 to 25 (the good image after) |
-| `ls_mirror_test` (2026-12-07, seeds 1 to 4) | 8.5 to 8.8 s | | | 0 |
-| `ls_design_bug_test` | | | 2.3 s | 5 (`accbug2`) |
-| Build of the testbench, `JOBS=2` | 172 s | 190 s | 178 s | |
+| `ls_smoke_test` | 3.0 to 3.1 s | 3.5 to 3.6 s | | 8 |
+| `ls_run_test` | 15.4 to 15.9 s | 17.6 to 18.4 s | | 617 |
+| `ls_long_test` | 6.6 to 7.3 s | 8.4 to 9.3 s | | 1,239 |
+| `ls_again_test` | 9.7 s | | | 52 |
+| `ls_image_test` | 9.1 to 9.3 s | 10.8 to 11.2 s | | 19 |
+| `ls_reset_test` | 16.1 to 16.4 s | | | 76 |
+| `ls_ratio_test` | 9.4 to 10.1 s | | | 98 |
+| `ls_closure_test` | 17.2 to 17.5 s | | 14.0 to 14.6 s | 707 |
+| `ls_fault_test`, run twice | under 0.1 s | | | 0 |
+| `ls_tile_error_test` | 9.1 to 9.3 s | 14.8 to 15.7 s | | 19 (the good image after; 14 to 25 over the seeds) |
+| `ls_mirror_test` | 0.3 to 0.4 s | | | 0 |
+| `ls_design_bug_test` | | | 1.8 to 2.6 s | 5 (`accbug2`) |
+| Build of the testbench, `JOBS=2` (2026-12-06) | 172 s | 190 s | 178 s | |
 
-Times are wall clock from `tools/regress.py`; build times from Verilator's report and the build
-log's timestamps. `make check JOBS=2` took 2,440 s, of it 1,574 s for `make regress` (2026-12-06,
-before `mac4`; with `mac4`, `JOBS=3`, see [Status](#status), 2026-12-07).
+Times are wall clock from `tools/regress.py`, seeds 1 to 4, `JOBS=3` (`make ls-regress
+SEED=1,2,3,4`, 2026-12-08, 88 of 88 runs passed); build times from Verilator's report and the
+build log's timestamps. `make check JOBS=2` took 2,440 s, of it 1,574 s for `make regress`
+(2026-12-06, before `mac4`; with `mac4`, `JOBS=3`, see [Status](#status), 2026-12-07).
 
 `mac4`, clean tree, 2026-12-07, `JOBS=3`, seed 1 (seeds 1 to 4: 24 of 24 passed, 0 mismatches,
 0 assertion errors, 0 `UVM_ERROR`; `make ls-one LS_DESIGN=mac4 SEED=1,2,3,4` 563 s with the
@@ -534,10 +535,10 @@ build, `make ls-long SEED=1,2,3,4` 811 s):
 
 | Test on `mac4` | Drives | Time, seeds 1 to 4 | Simulated cycles compared, seed 1 | Host clocks to `done`, seed 1 |
 |---|---|---:|---:|---:|
-| `ls_smoke_test` | 8 steps of 1 cycle | 28.9 to 32.1 s | 8 | 473,999 |
-| `ls_run_test`, `+STEPS=16` (`make ls-regress`) | 16 steps of 1 to 16 cycles, gaps | 46.1 to 49.0 s | 113 | |
-| `ls_long_test`, `+STEPS=3` (`make ls-regress`) | 3 steps of 1 to 256 cycles | 26.9 to 33.3 s | 464 | |
-| `ls_tile_error_test`, `+ERR_FIRST_TILE=3` (`make ls-regress`, 2026-12-07) | Tile 3, 2 causes, then the good image | 86.2 to 90.8 s | 15 to 20 | |
+| `ls_smoke_test` (2026-12-08) | 8 steps of 1 cycle | 27.1 to 27.8 s | 8 | 473,999 |
+| `ls_run_test`, `+STEPS=16` (`make ls-regress`, 2026-12-08) | 16 steps of 1 to 16 cycles, gaps | 42.2 to 45.0 s | 113 | |
+| `ls_long_test`, `+STEPS=3` (`make ls-regress`, 2026-12-08) | 3 steps of 1 to 256 cycles | 23.7 to 32.5 s | 464 | |
+| `ls_tile_error_test`, `+ERR_FIRST_TILE=3` (`make ls-regress`, 2026-12-08) | Tile 3, 2 causes, then the good image | 64.6 to 66.0 s | 15 to 20 | |
 | `ls_run_test`, 64 steps (`make ls-long`) | As J2 | 110.2 to 117.3 s | 525 | 1,847,141 |
 | `ls_long_test`, 12 steps (`make ls-long`) | As J3 | 46.9 to 71.0 s | 1,822 | 1,217,770 |
 | Build of the testbench, `JOBS=3` | | 146 s | | |
@@ -774,6 +775,7 @@ bits plus wrong, lost or extra link results; for the machine, as K0 to K5 togeth
 | 2026-12-06 | Planted problems on 8 seeds | `make mutants SEED=1,2,3,4,5,6,7,8`: 616 runs with a planted problem, every one caught by its test (bits 0 to 4 at the levels below the machine 120, changed exchange entries 16, the 9 bits on the machine 464, the changed image 16); `ls_design_bug_test` 8 of 8 with 0 mismatches and the design's check |
 | 2026-12-07 | `mac4`: `mac12` over 4 tiles on the machine (`--tile-rows 570`), J1 to J3 on it, `+STEPS`, `make ls-long`, bits 0, 3 and 4 planted on it | Clean tree (`git clean -xfdq`), `JOBS=3`. `make ls-one LS_DESIGN=mac4 SEED=1,2,3,4`: 12 of 12, `make ls-long SEED=1,2,3,4`: 12 of 12, 0 mismatches, 0 assertion errors. `make mutant-ls LS_DESIGN=mac4`, seeds 1 to 4: bits 0, 3, 4 each caught by 12 of 12 runs (bit 4 by K0 alone). `tools/run_checks.py --level default`: seed 1 14 of 14 in 2,276 s, `main-regress` 1,568 s (1,492 s before `mac4`, same tree, same day); seed 2 14 of 14 in 2,363 s, `main-regress` 1,601 s. In `main-regress` `mac4` took 113.5 s of tests (seed 1) and its build 146 s. The 52 other tests of `main-regress`, seed 1: the same cycles, lanes, mismatches and coverage as before. `--level quick` 8 of 8, 47 s. `make ls-perf LS_DESIGN=mac4`: 20,588.00 and 500.99 |
 | 2026-12-07 | Top-level code coverage closed (`make coverage`: 10 builds merged, strict, `coverage_exclude.txt`); S11 `sys_tile_error_test`, J11 `ls_tile_error_test`, J12 `ls_mirror_test`; `ls_fault_test` twice; planted bug 9 (tile 0's `error` low); `tools/coverage.py --component` | Each from a clean tree (`git clean -xfdq`), `JOBS=3` unless named. `make coverage`: seeds 1, 2, 3, 4 each by itself, every point hit or excluded (table in [Code coverage](#code-coverage)); seed 1 at `JOBS=2` 2,700 s. `make regress SEED=1,2,3,4`: 244 of 244 runs passed (61 tests), 0 mismatches. `make mutants`, seed 1, in its parts: 92 of 92 runs caught; bit 9 on seeds 1 to 8: `sys_tile_error_test` 8 of 8, `ls_tile_error_test` 8 of 8. `tools/run_checks.py --level default`, step by step: seed 1 14 of 14, `main-regress` 2,032 s (main before this work, same machine, same day: `make regress` 1,893 s; tests 608.0 s before, 755.7 s after, so the new and changed tests add 148 s); seed 2 14 of 14, `main-regress` 2,066 s. `--level quick` 8 of 8, 56 s. The cluster's `make coverage` still passes (seed 1, 424 s). `make lint` clean. `tools/check_repo.py` 0 problems |
+| 2026-12-08 | Review of the row above. `ls_mirror_test` stores the inverted words to `CMD0` and `CMD1` before its `READ`, so its result must come from the tile: bit 6 now makes it fail. `cg_outputs` samples a value as wide as the outputs need: about 8 s less at the start of every machine test, the same coverage | Each from a clean tree (`git clean -xfdq`), `JOBS=2`, two sets at once. `make coverage` on seeds 1, 2, 3, 4, each by itself: every point hit or excluded, the same table (3,871 hit, 211 excluded of 4,082 toggle points). `tools/run_checks.py --level default`: 14 of 14 on seed 1 and on seed 2. The four regress sets on seeds 3 and 4: 122 of 122 runs passed. `make mutants`, seed 1, in its parts: 93 of 93 runs caught (bit 6 with 8 tests). Bit 6 on seeds 1 to 8: `ls_mirror_test` 8 of 8, K4 2 of 2 each. Bit 9 on seeds 1 to 8: `sys_tile_error_test` 8 of 8, `ls_tile_error_test` 8 of 8. `make ls-long`, seed 1: 4 of 4. The cluster's `make coverage` passes (seed 1). `--level quick` 8 of 8. `tools/check_repo.py` 0 problems. The machine tests' times in [Measurements](#measurements-1) are from this state |
 
 The hostlink's cluster monitor cleared its `READ`s in flight only on a clock edge with `rst_n`
 low. A pulse of half a cluster clock falls between two edges. It still resets the real cluster
