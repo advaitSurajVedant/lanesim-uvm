@@ -33,7 +33,7 @@ module system_cluster
   input  logic              load_we,
   input  load_sel_e         load_sel,
   input  tile_t             load_tile,
-  input  logic [AW-1:0]     load_addr,
+  input  logic [LAW-1:0]    load_addr,
   input  logic [LW-1:0]     load_wdata,
 
   // row port
@@ -56,7 +56,7 @@ module system_cluster
   // cluster to the tiles
   logic             tile_start;
   logic             tile_prog_we     [TILES];
-  logic [AW-1:0]    tile_prog_addr;
+  logic [LAW-1:0]   tile_prog_addr;
   instr_t           tile_prog_wdata;
   logic [AW-1:0]    tile_cfg_ff_base [TILES];
   logic             tile_row_we      [TILES];

@@ -22,6 +22,11 @@ module system
   import hostlink_pkg::cmd_t;
   import hostlink_pkg::RSP_W;
   import hostlink_pkg::ROW_W;
+  import hostlink_pkg::TILE_W;
+  import hostlink_pkg::ROWF_W;
+  import hostlink_pkg::KIND_W;
+  import hostlink_pkg::LADDR_W;
+  import hostlink_pkg::DATA_W;
 #(
   parameter int                            TILES      = 2,      // tiles in the cluster, 1 to 16
   parameter int                            PROG_DEPTH = 1024,   // instructions per tile
@@ -47,14 +52,14 @@ module system
 
   // hostlink to cluster: load port, row port, start
   logic                     load_we;
-  logic [1:0]               load_sel;
-  logic [3:0]               load_tile;
-  logic [9:0]               load_addr;
-  logic [74:0]              load_wdata;
+  logic [KIND_W-1:0]        load_sel;
+  logic [TILE_W-1:0]        load_tile;
+  logic [LADDR_W-1:0]       load_addr;
+  logic [DATA_W-1:0]        load_wdata;
   logic                     row_we;
   logic                     row_re;
-  logic [3:0]               row_tile;
-  logic [10:0]              row_addr;
+  logic [TILE_W-1:0]        row_tile;
+  logic [ROWF_W-1:0]        row_addr;
   logic [ROW_W-1:0]         row_wdata;
   logic                     start;
 
@@ -67,11 +72,11 @@ module system
   logic [31:0]              cycles;
 
   // the three wires a planted bug can change
-  logic [3:0]               clu_row_tile;
+  cluster_pkg::tile_t       clu_row_tile;
   cluster_pkg::load_sel_e   clu_load_sel;
   logic                     link_done;
 
-  assign clu_row_tile = BUGS[system_pkg::BUG_TILE_SWAP] ? {row_tile[3:2], row_tile[0], row_tile[1]}
+  assign clu_row_tile = BUGS[system_pkg::BUG_TILE_SWAP] ? {row_tile[TILE_W-1:2], row_tile[0], row_tile[1]}
                                                         : row_tile;
   assign clu_load_sel = cluster_pkg::load_sel_e'(BUGS[system_pkg::BUG_SEL_LOW] ? {1'b0, load_sel[0]}
                                                                                : load_sel);
