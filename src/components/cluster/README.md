@@ -86,10 +86,25 @@ word per clock.
 |---:|---|---|---|
 | 0 | `LOAD_PROG` | One instruction, 75 bits | `load_tile`, `load_addr` |
 | 1 | `LOAD_FF_BASE` | The tile's first flip-flop row, 10 bits | `load_tile` |
-| 2 | `LOAD_XCHG` | One exchange entry, 30 bits | `load_addr` |
+| 2 | `LOAD_XCHG` | One exchange entry, in the copy entry's load word below | `load_addr` |
 | 3 | `LOAD_XCHG_LEN` | The number of exchange entries, 11 bits | |
 
-A word shorter than 75 bits sits in the low bits of `load_wdata`. After reset the exchange
+The first flip-flop row and the length sit in the low bits of `load_wdata`. A copy entry has
+fixed field positions, sized for the largest machine. The cluster uses the low `RW` bits of
+each row field and the low `TW` bits of each tile, and ignores every other bit:
+
+| `load_wdata` bits | Field |
+|---|---|
+| 15:0 | `src_row`, the source row field |
+| 25:16 | `src_tile`, the source tile |
+| 47:32 | `dst_row`, the destination row field |
+| 57:48 | `dst_tile`, the destination tile |
+
+The source is the low 32-bit word, the destination the next one. The table keeps the
+[30 bits of an entry](#the-exchange). The build stops if `RW` is above 16, `TW` above 10 or
+the load word is below 64 bits.
+
+After reset the exchange
 table is empty and every tile's first flip-flop row is 0. A load while `busy` is high is
 ignored. Reset clears the table length and the first flip-flop rows, not the memories. A load
 takes effect on the next clock: a `LOAD_FF_BASE` changes the translation of a row access or a
@@ -163,7 +178,7 @@ The figure is the one under [Interface](#interface).
 
 | Module | Job |
 |---|---|
-| [`cluster_pkg`](rtl/cluster_pkg.sv) | The load kinds, the exchange entry, the tile number width, `XCHG_LAG`, `HOST_RD_LAT`, C |
+| [`cluster_pkg`](rtl/cluster_pkg.sv) | The load kinds, the exchange entry and its load word, the tile number width, `XCHG_LAG`, `HOST_RD_LAT`, C |
 | [`cluster_ctrl`](rtl/cluster_ctrl.sv) | `busy`, `done`, `error`, `cycles`. Starts the tiles, waits for all of them, starts the exchange. Decodes the load port; holds each tile's first flip-flop row |
 | [`cluster_exchange`](rtl/cluster_exchange.sv) | The exchange table and the copy pipeline. The row port mux of every tile |
 | [`cluster`](rtl/cluster.sv) | The two modules above and the ports of both sides. Only wiring |
