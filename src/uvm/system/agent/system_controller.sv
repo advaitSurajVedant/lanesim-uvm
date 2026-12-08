@@ -255,7 +255,7 @@ class system_controller extends uvm_driver #(cycle_item);
     cycle_result   res = cycle_result::type_id::create("system_result");
     system_ref_job job = new();
     if (n == 0) `uvm_fatal("CYCLE", "a simulated cycle needs a RUN of 1 or more")
-    if (rb) issue(make(CMD_WRITE, st, sf, DATA_W'({$urandom, $urandom})));
+    if (rb) issue(make(CMD_WRITE, st, sf, {(DATA_W - 64)'(0), $urandom, $urandom}));
     for (int w = 0; w < N_IN_WR; w++) begin
       logic [63:0] row;
       for (int i = 0; i < LANES; i++) row[i] = it.in_vec[i][IN_WR_BIT[w]];
