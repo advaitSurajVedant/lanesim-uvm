@@ -14,7 +14,7 @@ interface tile_if (input logic clk);
   logic [AW-1:0]    ff_base;     // cfg_ff_base, when the testbench sets it per program
   // tile host port
   logic             prog_we;
-  logic [9:0]       prog_addr;
+  logic [$clog2(DEFAULT_PROG_DEPTH)-1:0] prog_addr;
   instr_t           prog_wdata;
   logic             row_we;
   logic             row_re;

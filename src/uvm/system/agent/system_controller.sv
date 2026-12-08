@@ -37,7 +37,7 @@ class system_controller extends uvm_driver #(cycle_item);
   virtual ref_lanes_if   r;
 
   localparam int SCRATCH_LO = 512;                 // rows from here up are the controller's
-  localparam int XCHG_DEPTH = 1024;                // the system's default
+  localparam int XCHG_DEPTH = cluster_pkg::DEFAULT_XCHG_DEPTH;  // the system's default
 
   // the compiled design, read from +PROG=<folder>
   logic [IW-1:0] prog [TILES][$];

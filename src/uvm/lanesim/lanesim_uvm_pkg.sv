@@ -32,8 +32,8 @@ package lanesim_uvm_pkg;
 
   localparam int LANES       = 64;
   localparam int NFF         = N_FF > 0 ? N_FF : 1;
-  localparam int PROG_WORDS  = 1024;     // words of a tile's program memory (lanesim's PROG_DEPTH)
-  localparam int XCHG_WORDS  = 1024;     // entries of the exchange table (lanesim's XCHG_DEPTH)
+  localparam int PROG_WORDS  = tile_pkg::DEFAULT_PROG_DEPTH;  // words of a tile's program memory (lanesim's PROG_DEPTH)
+  localparam int XCHG_WORDS  = cluster_pkg::DEFAULT_XCHG_DEPTH;  // entries of the exchange table (lanesim's XCHG_DEPTH)
   // the cluster's load kinds (src/components/cluster/README.md, Loading)
   localparam int LD_PROG     = 0;
   localparam int LD_FF_BASE  = 1;

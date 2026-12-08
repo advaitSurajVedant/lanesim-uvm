@@ -37,8 +37,8 @@ package rows_uvm_pkg;
 
   localparam int TILES      = `CLUSTER_TILES;
   localparam int LANES      = DEFAULT_LANES;
-  localparam int PROG_DEPTH = 1024;
-  localparam int XCHG_DEPTH = 1024;
+  localparam int PROG_DEPTH = DEFAULT_PROG_DEPTH;
+  localparam int XCHG_DEPTH = DEFAULT_XCHG_DEPTH;
 
   typedef enum {C_LOAD, C_WRITE, C_READ, C_RUN, C_RESET} item_kind_e;
   typedef enum {O_LOAD, O_ROW_WRITE, O_ROW_READ, O_RUN, O_RESET, O_TILE_PROG, O_TILE_FF} obs_kind_e;

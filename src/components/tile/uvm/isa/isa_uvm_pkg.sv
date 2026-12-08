@@ -28,7 +28,7 @@ package isa_uvm_pkg;
   import isa_gen_pkg::*;
 
   localparam int LANES      = DEFAULT_LANES;
-  localparam int PROG_DEPTH = 1024;
+  localparam int PROG_DEPTH = DEFAULT_PROG_DEPTH;
 
   typedef enum {H_PROG, H_WRITE, H_RUN, H_READ, H_RESET} host_kind_e;
 

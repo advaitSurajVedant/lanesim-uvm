@@ -35,7 +35,7 @@ module cluster_sva
 `endif
 #(
   parameter int TILES      = 2,
-  parameter int XCHG_DEPTH = 1024
+  parameter int XCHG_DEPTH = DEFAULT_XCHG_DEPTH
 ) (
   input logic        clk,
   input logic        rst_n,
