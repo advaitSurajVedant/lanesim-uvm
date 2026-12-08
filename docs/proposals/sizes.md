@@ -1,8 +1,8 @@
 # Proposal: sizes as parameters
 
-**State:** proposal, 2026-12-08. Nothing here is built. It needs the decisions D1 to D6 at the
-end. Until then the sizes stay as the [README](../../README.md#how-large-a-design-fits-today)
-states them.
+**State:** approved by the owner on 2026-12-08: D1 to D6 at the end are all answered yes.
+Nothing here is built yet. Until a step is merged the sizes stay as the
+[README](../../README.md#how-large-a-design-fits-today) states them.
 
 ## Why
 
@@ -48,8 +48,9 @@ hostlink 65, machine 62, system 61, tile 18, cluster 9, tiles + cluster 3.
 
 Everything else is computed from these: the row field, the instruction width, the load word,
 the address and counter widths, the compare tables. The hostlink does not import another
-component's package. It gets its widths as module parameters, set in `system.sv`, where the
-components meet.
+component's package. Its own package computes its widths from the same two build-time
+choices, and `system.sv`, where the components meet, stops the build if the packages
+disagree.
 
 `AW` stops at 14 because the instruction is then 95 bits: still 3 words in the image and 3
 data registers. `TW` stops at 10 (1,024 tiles) because the tile field of the push register
@@ -152,6 +153,8 @@ between tiles with a delay of 3 clocks, the cluster's is 5 since 2026-12-05. Res
 affected (the cluster waits by itself). The predicted waits and the chosen order can be.
 
 ## Decisions for the owner
+
+All six answered yes on 2026-12-08.
 
 | | Question | Recommendation |
 |---|---|---|
