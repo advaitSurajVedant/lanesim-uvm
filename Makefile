@@ -191,7 +191,8 @@ TB_SRCS := $(DBUILD)/ref_lanes.sv src/components/tile/uvm/tile_if.sv src/compone
   src/components/tile/uvm/sva/acc_sva.sv src/uvm/sva/system_sva.sv \
   src/components/hostlink/uvm/hostlink/hostlink_uvm_pkg.sv src/uvm/system/system_uvm_pkg.sv \
   src/uvm/system/system_tests_pkg.sv src/uvm/system/tb_system_top.sv
-TB_DEPS := $(shell find src/uvm/system src/uvm/sva src/components/hostlink/uvm src/components/tile/uvm/design -name "*.sv") $(SC_SVA)
+TB_DEPS := $(shell find src/uvm/system src/uvm/sva src/components/hostlink/uvm src/components/tile/uvm/design -name "*.sv") $(SC_SVA) \
+  src/uvm/system_cluster/design/agent/design_xchg_word.sv
 UVM_BIN := $(DBUILD)/uvm/Vtb_system_top
 TESTS   := sys_smoke_test sys_random_test sys_ratio_test sys_slow_host_test sys_run_test \
   sys_reset_test sys_error_test sys_tile_error_test sys_neighbour_test sys_closure_test
@@ -265,9 +266,9 @@ LS_SRCS    := $(CPU_VLT) $(LS_RTL) $(LS_SVA) src/components/cpu/uvm/cpu_if.sv sr
   src/uvm/lanesim/lanesim_tests_pkg.sv src/uvm/lanesim/tb_lanesim_top.sv
 LS_DEPS    := $(LS_SRCS) $(shell find src/uvm/lanesim src/components/cpu/uvm/cpu src/components/hostlink/uvm/hostlink -name "*.sv")
 LS_IMAGES  := build/acc2/image.hex build/acc3/image.hex build/accbug2/image.hex build/mac4/image.hex
-LS_TESTS_acc2    := ls_smoke_test ls_run_test ls_long_test ls_again_test ls_image_test ls_reset_test \
+LS_TESTS_acc2    := ls_smoke_test ls_run_test ls_long_test ls_again_test ls_image_test ls_sizes_test ls_reset_test \
   ls_ratio_test ls_closure_test ls_fault_test ls_tile_error_test ls_mirror_test
-LS_TESTS_acc3    := ls_smoke_test ls_run_test ls_long_test ls_image_test ls_tile_error_test
+LS_TESTS_acc3    := ls_smoke_test ls_run_test ls_long_test ls_image_test ls_sizes_test ls_tile_error_test
 LS_TESTS_accbug2 := ls_design_bug_test ls_closure_test
 LS_TESTS_mac4    := ls_smoke_test ls_run_test ls_long_test ls_tile_error_test
 # ls_fault_test runs a program of one illegal instruction in place of the firmware, ls_mirror_test

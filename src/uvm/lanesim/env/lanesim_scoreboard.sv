@@ -1,11 +1,15 @@
 // The scoreboard: checks K0 to K5 (src/uvm/README.md, Machine, How correctness is decided).
 //
-//   K0 Load      the cycle monitor's load (program memories, cfg_ff_base, table, length) against the image
-//   K1 Commands  every command on the hostlink's command port against the plan model's list
+//   K0 Load      the cycle monitor's load (program memories, cfg_ff_base, table, length) against the image;
+//                every load of SIZES the bus monitor saw against the machine's sizes word (every run)
+//   K1 Commands  every command on the hostlink's command port against the plan model's list; in a run
+//                that must end with code 1, detail 1 or 2, no command at all
 //   K2 Rows      every flip-flop's current row, every mailbox, every output row against the reference
 //   K3 Results   every RUN and READ result against the plan and the reference
 //   K4 End       the pins against the end the plan model gives from the reference, and the tiles
-//                in error at the end (the probe) against the expected ones: none in a compared run
+//                in error at the end (the probe) against the expected ones: none in a compared run;
+//                in every run whose sizes word the stream monitor saw, refused (code 1, detail 2) if
+//                and only if the plan model's accept rule refuses that word on this machine
 //   K5 Counts    simulated cycles, commands and results, all accounted for at the end
 //
 // A sequence states each run before it starts (start_run): the image, the plan, compared or not,
@@ -21,6 +25,7 @@
 `uvm_analysis_imp_decl(_ls_cyc)
 `uvm_analysis_imp_decl(_ls_ref)
 `uvm_analysis_imp_decl(_ls_stream)
+`uvm_analysis_imp_decl(_ls_bus)
 
 class lanesim_scoreboard extends uvm_component;
   `uvm_component_utils(lanesim_scoreboard)
@@ -30,6 +35,7 @@ class lanesim_scoreboard extends uvm_component;
   uvm_analysis_imp_ls_ref #(lanesim_ref_item, lanesim_scoreboard)  ref_imp;
   uvm_analysis_imp        #(lanesim_end, lanesim_scoreboard)       end_imp;
   uvm_analysis_imp_ls_stream #(cpu_obs, lanesim_scoreboard)       stream_imp;
+  uvm_analysis_imp_ls_bus #(lanesim_bus_obs, lanesim_scoreboard)  bus_imp;
   lanesim_cfg cfg;
 
   localparam int N_K = 6;
@@ -52,6 +58,9 @@ class lanesim_scoreboard extends uvm_component;
   lanesim_cmd_t  want[$];                // compared: the commands, in order
   int unsigned   n_cmd;                  // commands seen
   int unsigned   takes = 0;              // words of the image taken since the last reset (stream monitor)
+  logic [31:0]   first_word;             // the first word taken since the last reset
+  logic [31:0]   sizes_seen;             // the second: the image's sizes word
+  logic [31:0]   msizes;                 // the machine's sizes word (lanesim_plan::machine_sizes)
   int            pending[$];             // per result to come: -1 a RUN, else the READ's output bit, -2 unknown
   int unsigned   pend_step[$];
   int unsigned   n_run;                  // RUNs seen: the step
@@ -65,12 +74,14 @@ class lanesim_scoreboard extends uvm_component;
     rsp_imp = new("rsp_imp", this);
     cyc_imp = new("cyc_imp", this);
     stream_imp = new("stream_imp", this);
+    bus_imp = new("bus_imp", this);
     ref_imp = new("ref_imp", this);
     end_imp = new("end_imp", this);
   endfunction
 
   function void build_phase(uvm_phase phase);
     if (!uvm_config_db #(lanesim_cfg)::get(this, "", "cfg", cfg)) `uvm_fatal("NOCFG", "lanesim_cfg not set")
+    msizes = lanesim_plan::machine_sizes(cfg.tiles);
   endfunction
 
   static function int unsigned ones64(logic [63:0] x);
@@ -146,8 +157,20 @@ class lanesim_scoreboard extends uvm_component;
 
   // ---- The stream: words taken since the reset, for the sequences that cut a run -----------------
   function void write_ls_stream(cpu_obs o);
-    if (!o.rst_n)    takes = 0;
-    else if (o.take) takes++;
+    if (!o.rst_n) takes = 0;
+    else if (o.take) begin
+      if (takes == 0) first_word = o.in_data;
+      if (takes == 1) sizes_seen = o.in_data;
+      takes++;
+    end
+  endfunction
+
+  // ---- K0: the firmware's loads of SIZES ---------------------------------------------------------
+  function void write_ls_bus(lanesim_bus_obs o);
+    if (cur == null || o.store || o.regn != R_SIZES) return;
+    if (o.rdata === msizes) cmp[0]++;
+    else bad(0, $sformatf("the firmware read SIZES as %h, the machine's sizes word is %h (%s)", o.rdata, msizes,
+                          o.convert2string()));
   endfunction
 
   // ---- K1, and the results to come -------------------------------------------------------------
@@ -342,7 +365,25 @@ class lanesim_scoreboard extends uvm_component;
       `uvm_info("LS_END", $sformatf("run %0d (%s): as expected (%s). Pins: %s", e.index, e.what,
                                     e.convert2string(), got.convert2string()), UVM_LOW)
     end
+    accept_rule(got);
+    if (!e.pass && e.code == 1 && (e.detail == 1 || e.detail == 2)) begin
+      if (n_cmd == 0) cmp[1]++;
+      else bad(1, $sformatf("%0d commands before the image was refused; the firmware sends none before its first LOAD", n_cmd));
+    end
     if (e.compared) counts();
+  endfunction
+
+  // K4: the accept rule. Once the stream monitor has seen the mark and the sizes word of an image
+  // the firmware read, the end is code 1, detail 2 exactly when the plan model's rule refuses that
+  // word on this machine.
+  function void accept_rule(lanesim_end got);
+    bit refused, must;
+    if (takes < 2 || first_word !== IMG_MARK || !got.done || got.fault) return;
+    refused = got.fail && !got.pass && got.value[31:28] == 1 && got.value[27:0] == 2;
+    must    = lanesim_plan::bad_sizes(sizes_seen, msizes) != 0;
+    if (refused == must) cmp[4]++;
+    else bad(4, $sformatf("sizes word %h on a machine of %h: the rule %s it, the firmware %s it (%s)", sizes_seen,
+                          msizes, must ? "refuses" : "takes", refused ? "refused" : "took", got.convert2string()));
   endfunction
 
   function void counts();

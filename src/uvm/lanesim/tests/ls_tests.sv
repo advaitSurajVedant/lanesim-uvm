@@ -46,7 +46,7 @@ class ls_again_test extends lanesim_base_test;
   endfunction
 endclass
 
-// J5: a changed image, the other tile count, bad plans refused; then the good image, compared.
+// J5: the other tile count, a changed image, bad plans refused; then the good image, compared.
 class ls_image_test extends lanesim_base_test;
   `uvm_component_utils(ls_image_test)
   function new(string name, uvm_component parent);
@@ -54,6 +54,17 @@ class ls_image_test extends lanesim_base_test;
   endfunction
   function lanesim_vseq_base make_vseq();
     return lanesim_image_vseq::type_id::create("vseq");
+  endfunction
+endclass
+
+// J13: the accept rule: 5 sizes words the firmware must refuse, then the good image, compared.
+class ls_sizes_test extends lanesim_base_test;
+  `uvm_component_utils(ls_sizes_test)
+  function new(string name, uvm_component parent);
+    super.new(name, parent);
+  endfunction
+  function lanesim_vseq_base make_vseq();
+    return lanesim_sizes_vseq::type_id::create("vseq");
   endfunction
 endclass
 

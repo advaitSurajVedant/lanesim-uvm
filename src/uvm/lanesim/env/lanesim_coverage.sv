@@ -1,6 +1,6 @@
 // Coverage (src/uvm/README.md, Machine, Coverage model): subscribers on the monitors, sampling
 // covergroups. It judges nothing and steers nothing. The coverage is the mean of the groups built
-// for the design: 6 always; cg_mailbox if the design has mailboxes; cg_bug (code 4, a check output
+// for the design: 7 always; cg_mailbox if the design has mailboxes; cg_bug (code 4, a check output
 // read as 1) only for a design with a planted bug (accbug2). Prints each group, the groups below
 // 100 % (Verilator gives no per-bin query) and `coverage  x%` for tools/regress.py.
 `uvm_analysis_imp_decl(_cv_cmd)
@@ -38,6 +38,15 @@ class lanesim_coverage extends uvm_component;
     option.per_instance = 1;
     cp: coverpoint k { bins pass = {0}; bins code1 = {1}; bins code2 = {2}; bins code3 = {3};
                        bins code3_tile_error = {5}; }
+  endgroup
+
+  // the image's sizes word against the machine's, when the firmware must refuse it: the first
+  // reason of lanesim_plan::sizes_case (another tile count, another AW, a deeper program, a
+  // deeper table, a reserved bit set). An image it takes is not sampled.
+  covergroup cg_sizes with function sample(int k);
+    option.per_instance = 1;
+    cp: coverpoint k { bins tiles = {0}; bins aw = {1}; bins prog_depth = {2}; bins xchg_depth = {3};
+                       bins reserved = {4}; }
   endgroup
 
   // what a fall of rst_n cut
@@ -85,6 +94,8 @@ class lanesim_coverage extends uvm_component;
   logic [63:0] in01[2];                  // input bits 0 and 1 in this step
   int unsigned gap;                      // clocks with in_valid low since the last word taken
   bit          took;                     // a word taken since the reset
+  int unsigned takes;                    // words taken since the reset
+  logic [31:0] msizes;                   // the machine's sizes word
   logic [63:0] mbox_prev[$];
 
   // The covergroups are made here, as the language asks of embedded ones; which are made depends
@@ -102,6 +113,8 @@ class lanesim_coverage extends uvm_component;
     cg_run_n   = new();
     cg_gap     = new();
     cg_end     = new();
+    cg_sizes   = new();
+    msizes     = lanesim_plan::machine_sizes(cfg.tiles);
     cg_reset   = new();
     cg_outputs = new();
     cg_rst_en  = new();
@@ -161,13 +174,17 @@ class lanesim_coverage extends uvm_component;
   // ---- Stream monitor: the gap before every word taken --------------------------------------------
   function void write_cv_stream(cpu_obs o);
     if (!o.rst_n) begin
-      gap  = 0;
-      took = 1'b0;
+      gap   = 0;
+      took  = 1'b0;
+      takes = 0;
       return;
     end
     if (o.take) begin
       if (took) cg_gap.sample(gap);
+      if (takes == 1 && lanesim_plan::sizes_case(o.in_data, msizes) >= 0)
+        cg_sizes.sample(lanesim_plan::sizes_case(o.in_data, msizes));
       took = 1'b1;
+      takes++;
       gap  = 0;
     end else if (!o.in_valid) gap++;
   endfunction
@@ -204,8 +221,8 @@ class lanesim_coverage extends uvm_component;
 
   // ---- The groups built for this design, by name, and their mean ---------------------------------
   function void groups(ref string name[$], ref real pct[$]);
-    name = '{"cg_run_n", "cg_gap", "cg_end", "cg_reset", "cg_outputs", "cg_rst_en"};
-    pct  = '{cg_run_n.get_coverage(), cg_gap.get_coverage(), cg_end.get_coverage(),
+    name = '{"cg_run_n", "cg_gap", "cg_end", "cg_sizes", "cg_reset", "cg_outputs", "cg_rst_en"};
+    pct  = '{cg_run_n.get_coverage(), cg_gap.get_coverage(), cg_end.get_coverage(), cg_sizes.get_coverage(),
              cg_reset.get_coverage(), cg_outputs.get_coverage(), cg_rst_en.get_coverage()};
     if (has_mbox)   begin name.push_back("cg_mailbox"); pct.push_back(cg_mailbox.get_coverage()); end
     if (design_bug) begin name.push_back("cg_bug");     pct.push_back(cg_bug.get_coverage());     end

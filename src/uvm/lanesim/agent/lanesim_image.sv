@@ -8,13 +8,15 @@ class lanesim_image extends uvm_object;
 
   // the sections, from parse()
   bit          ok;                       // every section is where the counts say
-  int unsigned tiles;
+  logic [31:0] sizes;                    // the sizes word, in the layout of SIZES (system_pkg::SZ_*)
+  int unsigned tiles;                    // its tile count
   logic [IW-1:0] prog[$][$];             // per tile: the instructions
   int unsigned ff_base[$];               // per tile: the first flip-flop row
-  logic [31:0] xchg[$];                  // the exchange entries
-  logic [31:0] init_rows[$];             // starting rows  {value, 16'b0, tile, field}
-  logic [31:0] in_rows[$];               // input rows     {first, 16'b0, tile, field}
-  logic [31:0] out_rows[$];              // output rows    {check, 16'b0, tile, field}, one per output bit
+  logic [LW-1:0] xchg_word[$];           // the copy entries' load words: {destination, source} word
+  logic [XW-1:0] xchg[$];                // the same entries as the table holds them (xchg_entry)
+  logic [31:0] init_rows[$];             // starting rows  {value, 5'b0, tile, field}
+  logic [31:0] in_rows[$];               // input rows     {first, 5'b0, tile, field}
+  logic [31:0] out_rows[$];              // output rows    {check, 5'b0, tile, field}, one per output bit
   int unsigned n_init;                   // starting rows: the firmware's first n_init WRITEs
   int unsigned n_in_bits;                // input bits with rows: rows with first = 1
   int          in_bit[int unsigned];     // {tile, field} of an input row -> its group, from 0
@@ -38,8 +40,18 @@ class lanesim_image extends uvm_object;
     return 1'b1;
   endfunction
 
+  // A row word's tile and row field: the bits the machine uses, TW and RW.
+  static function logic [TW-1:0] row_tile(logic [31:0] row);
+    return row[IMG_TILE +: TW];
+  endfunction
+
+  static function logic [RW-1:0] row_field(logic [31:0] row);
+    return row[IMG_FIELD +: RW];
+  endfunction
+
+  // A row's key: {tile, field}, as the commands carry them.
   static function int unsigned key(logic [31:0] row);
-    return {row[RW + TW - 1:RW], row[RW-1:0]};      // tile in 14:11, field in 10:0
+    return {row_tile(row), row_field(row)};
   endfunction
 
   // The word at k, then k + 1; 0 past the end, and ok cleared.
@@ -55,11 +67,12 @@ class lanesim_image extends uvm_object;
   function void parse();
     int unsigned k = 1, n;
     ok = words.size() > 1;
-    prog.delete(); ff_base.delete(); xchg.delete(); init_rows.delete(); in_rows.delete();
+    prog.delete(); ff_base.delete(); xchg_word.delete(); xchg.delete(); init_rows.delete(); in_rows.delete();
     out_rows.delete(); in_bit.delete(); out_bit.delete(); out_check.delete();
     n_in_bits = 0;
     n_init    = 0;
-    tiles = at(k);
+    sizes = at(k);
+    tiles = sizes[SZ_TILES +: SZ_TILES_W];
     if (tiles > MAX_TILES) begin ok = 1'b0; return; end
     for (int t = 0; t < tiles; t++) begin
       logic [IW-1:0] p[$];
@@ -77,7 +90,13 @@ class lanesim_image extends uvm_object;
     end
     n = at(k);
     if (n > XCHG_WORDS) begin ok = 1'b0; return; end
-    repeat (n) xchg.push_back(at(k));
+    repeat (n) begin
+      logic [31:0] src, dst;
+      src = at(k);
+      dst = at(k);
+      xchg_word.push_back(LW'({dst, src}));
+      xchg.push_back(cluster_pkg::xchg_entry(xchg_word[$]));
+    end
     n_init = at(k);
     if (n_init > MAX_TILES * ROWS) begin ok = 1'b0; return; end
     repeat (n_init) init_rows.push_back(at(k));
@@ -111,7 +130,7 @@ class lanesim_image extends uvm_object;
   // firmware loads it as any other image.
   function lanesim_image with_instr(int unsigned t, int unsigned i, logic [IW-1:0] w);
     lanesim_image c = lanesim_image::type_id::create("with_instr");
-    int unsigned  k = 2;                 // after the first word and the tile count
+    int unsigned  k = 2;                 // after the mark and the sizes word
     for (int u = 0; u < t; u++) k += 1 + 3 * prog[u].size() + 1;
     k += 1 + 3 * i;                      // tile t's count, then 3 words per instruction
     c.file  = $sformatf("%s, tile %0d instruction %0d replaced by %h", file, t, i, w);
@@ -119,6 +138,18 @@ class lanesim_image extends uvm_object;
     c.words[k]     = w[31:0];
     c.words[k + 1] = w[63:32];
     c.words[k + 2] = 32'(w[IW-1:64]);
+    c.words[c.words.size() - 1] = sum(c.words, c.words.size() - 1);
+    c.parse();
+    return c;
+  endfunction
+
+  // A copy with the sizes word replaced by w, and the sum made right again: the firmware takes or
+  // refuses it by its sizes word alone (src/fw/README.md, What it does).
+  function lanesim_image with_sizes(logic [31:0] w);
+    lanesim_image c = lanesim_image::type_id::create("with_sizes");
+    c.file  = $sformatf("%s, sizes word %h", file, w);
+    c.words = words;
+    c.words[1] = w;
     c.words[c.words.size() - 1] = sum(c.words, c.words.size() - 1);
     c.parse();
     return c;
