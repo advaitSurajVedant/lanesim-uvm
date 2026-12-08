@@ -15,7 +15,7 @@
 // The interfaces: lanesim_if has the pins; cpu_if carries img_* for the cpu's stream agent (its
 // rst_n is the cpu's own reset, from inside lanesim); hostlink_if shows the wires between
 // hostlink_regs and the hostlink, for the hostlink's passive monitors; lanesim_probe_if the
-// cluster's start and done for the cycle monitor; lanesim_ref_if one reference copy each. The
+// cluster's start and done for the cycle monitor, and every tile's error for the pin monitor; lanesim_ref_if one reference copy each. The
 // backdoor objects (g_tile_probe, g_cluster_probe) read memories through the hierarchy. Probes
 // only: nothing in the testbench drives a wire inside lanesim.
 //
@@ -24,7 +24,7 @@
 // every variable 0 (--x-initial unique at build time, +verilator+rand+reset+0 at run time, both
 // the defaults).
 //
-// Build with +define+LANESIM_BUGS=9'b000100000 (any mask of system_pkg's BUG_* bits) to plant
+// Build with +define+LANESIM_BUGS=10'b0000100000 (any mask of system_pkg's BUG_* bits) to plant
 // wiring bugs (`make ls-mutants`): the tests must then fail.
 `include "uvm_macros.svh"
 
@@ -35,7 +35,7 @@
   `define LANESIM_DESIGN "acc2"
 `endif
 `ifndef LANESIM_BUGS
-  `define LANESIM_BUGS 9'b000000000
+  `define LANESIM_BUGS 10'b0000000000
 `endif
 `ifndef LANESIM_REF_COPIES
   `define LANESIM_REF_COPIES 4
@@ -127,11 +127,19 @@ module tb_lanesim_top;
   assign hif.cmdq_words  = (int'(dut.u_system.u_link.u_cmdq.wbin) - int'(dut.u_system.u_link.u_cmdq.rbin)) & (2 * DEPTH - 1);
   assign hif.rspq_words  = (int'(dut.u_system.u_link.u_rspq.wbin) - int'(dut.u_system.u_link.u_rspq.rbin)) & (2 * DEPTH - 1);
 
-  // lanesim_probe_if: the cluster's start and done (done before the planted bug of BUGS bit 2)
+  // lanesim_probe_if: the cluster's start and done (done before the planted bug of BUGS bit 2),
+  // every tile's error (before the planted bug of BUGS bit 9)
   assign pif.cluster_clk = lif.cluster_clk;
   assign pif.rst_n       = lif.rst_n;
   assign pif.start       = dut.u_system.start;
   assign pif.done        = dut.u_system.done;
+  for (genvar k = 0; k < 16; k++) begin : g_tile_error
+    if (k < TILES) begin : g_tile
+      assign pif.tile_error[k] = dut.u_system.u_cluster.tile_error[k];
+    end else begin : g_none
+      assign pif.tile_error[k] = 1'b0;
+    end
+  end
 
   // ---- Backdoor objects: a class per tile and one for the cluster, with the paths in them -------
   lanesim_probe_tile    tile_probes [TILES];

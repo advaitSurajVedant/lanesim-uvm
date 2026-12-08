@@ -107,6 +107,23 @@ class lanesim_image extends uvm_object;
     return s;
   endfunction
 
+  // A copy with instruction i of tile t's program replaced by w, and the sum made right again: the
+  // firmware loads it as any other image.
+  function lanesim_image with_instr(int unsigned t, int unsigned i, logic [74:0] w);
+    lanesim_image c = lanesim_image::type_id::create("with_instr");
+    int unsigned  k = 2;                 // after the first word and the tile count
+    for (int u = 0; u < t; u++) k += 1 + 3 * prog[u].size() + 1;
+    k += 1 + 3 * i;                      // tile t's count, then 3 words per instruction
+    c.file  = $sformatf("%s, tile %0d instruction %0d replaced by %h", file, t, i, w);
+    c.words = words;
+    c.words[k]     = w[31:0];
+    c.words[k + 1] = w[63:32];
+    c.words[k + 2] = {21'b0, w[74:64]};
+    c.words[c.words.size() - 1] = sum(c.words, c.words.size() - 1);
+    c.parse();
+    return c;
+  endfunction
+
   // A copy with bit b of word k flipped, the sum left as it was: the firmware must refuse it.
   function lanesim_image flipped(int unsigned k, int unsigned b);
     lanesim_image c = lanesim_image::type_id::create("flipped");

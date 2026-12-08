@@ -1,6 +1,7 @@
 // The environment: the controller on its sequencer, the hostlink's command and result agents on
 // the host side, the hostlink's cluster monitor and the boundary monitor on the boundary, the
-// tile's reference monitor, the scoreboard, the coverage and the perf counter.
+// tile-error monitor inside system_cluster, the tile's reference monitor, the scoreboard, the
+// coverage and the perf counter.
 class system_env extends uvm_env;
   `uvm_component_utils(system_env)
   system_sequencer         sqr;
@@ -9,6 +10,7 @@ class system_env extends uvm_env;
   hostlink_rsp_agent       rsp;
   hostlink_cluster_monitor lmon;
   system_boundary_monitor  bmon;
+  system_tile_monitor      tmon;
   ref_monitor              rmon;
   system_scoreboard        sb;
   system_coverage          cov;
@@ -31,6 +33,7 @@ class system_env extends uvm_env;
     rsp  = hostlink_rsp_agent::type_id::create("rsp", this);
     lmon = hostlink_cluster_monitor::type_id::create("lmon", this);
     bmon = system_boundary_monitor::type_id::create("bmon", this);
+    tmon = system_tile_monitor::type_id::create("tmon", this);
     rmon = ref_monitor::type_id::create("rmon", this);
     sb   = system_scoreboard::type_id::create("sb", this);
     cov  = system_coverage::type_id::create("cov", this);
@@ -50,6 +53,7 @@ class system_env extends uvm_env;
     lmon.ap.connect(cov.hl_imp);
     bmon.ap.connect(cov.bnd_imp);
     bmon.ap.connect(perf.analysis_export);
+    tmon.ap.connect(sb.tile_imp);
     sqr.cfg  = drv.cfg;
     sqr.hcfg = drv.hcfg;
     sqr.ctrl = drv;

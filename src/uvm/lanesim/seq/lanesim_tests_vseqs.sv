@@ -160,9 +160,67 @@ class lanesim_design_bug_vseq extends lanesim_vseq_base;
   endtask
 endclass
 
+// J11: a real tile raises error. For every tile k (from first_tile) and each cause, the build's
+// image with one instruction of tile k's program, before its EDGE, made bad and the sum made right
+// again (lanesim_image::with_instr): the firmware loads it, its first RUN comes back with error =
+// 1, and it must end with fail, code 3, detail 1 (src/fw/README.md, Reports), with tile k, and only
+// it, in error. Not compared. Then the good image, compared: the reload overwrites the bad word.
+//   cause 0  an unknown opcode (3 to 15) in place of any instruction before EDGE
+//   cause 1  a LUT with source k outside memory bank k (addr[2:1] of one source changed)
+class lanesim_error_tile_vseq extends lanesim_vseq_base;
+  `uvm_object_utils(lanesim_error_tile_vseq)
+  int unsigned first_tile = 0;
+  bit          good_after = 1'b1;          // end with the good image, compared
+
+  function new(string name = "lanesim_error_tile_vseq");
+    super.new(name);
+  endfunction
+
+  // Instruction i of tile t with the cause planted; i random before the first EDGE (for cause 1 a
+  // LUT). Instruction bits: op [74:71]; source k's addr[2:1] at [11k+13 : 11k+12].
+  function logic [74:0] bad_word(lanesim_image img, int unsigned t, int unsigned cause,
+                                        output int unsigned i);
+    int unsigned cand [$];
+    logic [74:0] w;
+    int unsigned k;
+    foreach (img.prog[t][a]) begin
+      if (img.prog[t][a][74:71] == 4'h2) break;                     // EDGE
+      if (cause == 0 || img.prog[t][a][74:71] == 4'h1) cand.push_back(a);
+    end
+    if (cand.size() == 0) `uvm_fatal("TILE_ERROR", $sformatf("tile %0d has no instruction for cause %0d", t, cause))
+    i = cand[$urandom_range(cand.size() - 1)];
+    w = img.prog[t][i];
+    if (cause == 0) w[74:71] = 4'($urandom_range(15, 3));
+    else begin
+      k = $urandom_range(3);
+      w[11 * k + 12 +: 2] = 2'(k + $urandom_range(3, 1));
+    end
+    return w;
+  endfunction
+
+  // One run of the image with tile t's cause planted: code 3 at step 1, tile t in error.
+  task bad_run(lanesim_image good, int unsigned t, int unsigned cause);
+    int unsigned   i;
+    logic [74:0]   w = bad_word(good, t, cause, i);
+    string         why = cause == 0 ? "unknown opcode" : "LUT source outside its memory bank";
+    lanesim_expect e   = fail($sformatf("tile %0d, %s", t, why), 3, 1);
+    int            idx;
+    e.tiles = 1 << t;
+    run(good.with_instr(t, i, w), seed, 8, 1, e, idx);
+  endtask
+
+  task body();
+    lanesim_image good = own_image();
+    int           idx;
+    for (int unsigned t = first_tile; t < p_sequencer.cfg.tiles; t++)
+      for (int unsigned cause = 0; cause < 2; cause++) bad_run(good, t, cause);
+    if (good_after) run(good, seed, 8, 4, compared("the good image after"), idx);
+  endtask
+endclass
+
 // J9: every bin of the coverage model in one simulation, 2 compared runs. A pass (1 step of 1
 // cycle); codes 1, 2 and 3; a reset of each of the 4 kinds, each cutting a run whose first RUN
-// has the N the run_n group needs; then a run of 12 steps of 1 to 128 cycles with gaps of 1 to 10
+// has the N the run_n group needs; code 3 from tile 0's error (J11's first run); then a run of 12 steps of 1 to 128 cycles with gaps of 1 to 10
 // clocks before 30 % of the words (code 4 on accbug2).
 class lanesim_closure_vseq extends lanesim_reset_vseq;
   `uvm_object_utils(lanesim_closure_vseq)
@@ -171,9 +229,12 @@ class lanesim_closure_vseq extends lanesim_reset_vseq;
   endfunction
 
   task body();
-    lanesim_image img   = own_image();
-    string        other = p_sequencer.cfg.tiles == 2 ? "acc3" : "acc2";
-    int           idx;
+    lanesim_image           img   = own_image();
+    string                  other = p_sequencer.cfg.tiles == 2 ? "acc3" : "acc2";
+    lanesim_error_tile_vseq terr  = lanesim_error_tile_vseq::type_id::create("terr");
+    int                     idx;
+    terr.seed = seed;
+    terr.set_sequencer(m_sequencer);
     run(img, seed, 1, 1, compared("1 step of 1 cycle"), idx);
     cut_at(img, seed, 4, 0, "cut in the stream");
     run(img.flipped(3, 0), seed, 8, 1, fail("one bit flipped", 1, 8), idx);
@@ -182,6 +243,7 @@ class lanesim_closure_vseq extends lanesim_reset_vseq;
     cut_at(img, seed_for(img, seed, 128, 100, 128), 128, 2, "cut with a RUN of 100 or more in flight");
     run(image(other), seed, 8, 1, fail($sformatf("the %s image", other), 3, 1), idx);
     cut_at(img, seed_for(img, seed, 128, 10, 99), 128, 3, "cut with READs in flight after a RUN of 10 to 99");
+    terr.bad_run(img, 0, 0);
     p_sequencer.cfg.gap_min = 1;
     p_sequencer.cfg.gap_max = 10;
     p_sequencer.cfg.p_gap   = 30;
@@ -190,16 +252,50 @@ class lanesim_closure_vseq extends lanesim_reset_vseq;
 endclass
 
 // J10: a program of one illegal instruction in place of the firmware (+FW=build/fw/ls_fault.hex):
-// fault rises, done does not.
+// fault rises, done does not. Twice, so fault also falls at the reset between.
 class lanesim_fault_vseq extends lanesim_vseq_base;
   `uvm_object_utils(lanesim_fault_vseq)
   function new(string name = "lanesim_fault_vseq");
     super.new(name);
   endfunction
   task body();
-    lanesim_expect e = pass("a trap");
+    int idx;
+    for (int k = 0; k < 2; k++) begin             // twice: fault falls at the reset between
+      lanesim_expect e = pass(k == 0 ? string'("a trap") : string'("a trap, after a reset"));
+      e.fault = 1'b1;
+      run(own_image(), seed, 8, 1, e, idx);
+    end
+  endtask
+endclass
+
+// J12: the program ls_mirror.S in place of the firmware (+FW=build/fw/ls_mirror.hex): it WRITEs
+// and READs a row through hostlink_regs' registers mirrored at 0x8000_0000 + 2^k, k = 5 to 30, and
+// writes the sum of the words it took to VALUE. Not compared: the end must be pass with the sum of
+// the words written (lo = 2^k, hi = 2^k ^ 5A5A5A5A), computed here with the firmware's sum. It sets
+// VALUE to all ones first, so the bits that are 0 in the sum fall before done. Twice, so the bits
+// that are 1 fall at the reset between.
+class lanesim_mirror_vseq extends lanesim_vseq_base;
+  `uvm_object_utils(lanesim_mirror_vseq)
+  function new(string name = "lanesim_mirror_vseq");
+    super.new(name);
+  endfunction
+  task body();
+    lanesim_expect e = pass("registers mirrored at 2^5 to 2^30");
+    logic [31:0]   s = '0;
     int            idx;
-    e.fault = 1'b1;
+    for (int k = 5; k <= 30; k++) begin
+      logic [31:0] lo = 32'(1) << k;
+      s = (s << 5) + (s >> 27) + lo;
+      s = (s << 5) + (s >> 27) + (lo ^ 32'h5A5A5A5A);
+    end
+    e.has_value = 1'b1;
+    e.value     = s;
+    e.tiles     = 0;
+    run(own_image(), seed, 8, 1, e, idx);
+    e = pass("the same after a reset (VALUE falls to 0 between)");   // bit 8 of the sum is 1
+    e.has_value = 1'b1;
+    e.value     = s;
+    e.tiles     = 0;
     run(own_image(), seed, 8, 1, e, idx);
   endtask
 endclass

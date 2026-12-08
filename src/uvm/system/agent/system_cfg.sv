@@ -20,6 +20,9 @@ class system_cfg extends uvm_object;
   // the perf window: system_perf counts starts and dones only while it is on
   bit perf_on = 1'b0;
 
+  // every tile's error inside system_cluster, for the tile-error monitor (set by tb_system_top)
+  virtual system_probe_if pvif;
+
   function new(string name = "system_cfg");
     super.new(name);
   endfunction

@@ -32,10 +32,12 @@ class lanesim_coverage extends uvm_component;
     cp: coverpoint gap { bins gap0 = {0}; bins gap1_5 = {[1:5]}; bins gap6_up = {[6:$]}; }
   endgroup
 
-  // the end at the pins: 0 pass, else the code (code 4 is in cg_bug)
+  // the end at the pins: 0 pass, else the code (code 4 is in cg_bug); 5: code 3 with a tile in
+  // error at the end (a tile's error seen at the host)
   covergroup cg_end with function sample(int k);
     option.per_instance = 1;
-    cp: coverpoint k { bins pass = {0}; bins code1 = {1}; bins code2 = {2}; bins code3 = {3}; }
+    cp: coverpoint k { bins pass = {0}; bins code1 = {1}; bins code2 = {2}; bins code3 = {3};
+                       bins code3_tile_error = {5}; }
   endgroup
 
   // what a fall of rst_n cut
@@ -45,8 +47,11 @@ class lanesim_coverage extends uvm_component;
   endgroup
 
   // every output bit read as 0 and as 1 in some lane: sample 2 * bit + value. A check output
-  // read as 1 is left out here; it is cg_bug's.
-  covergroup cg_outputs with function sample(int k);
+  // read as 1 is left out here; it is cg_bug's. k is only as wide as the outputs need: the
+  // ignore_bins' "with" walks every value of k's type, and with a 32-bit k that took 8 s at the
+  // start of every test.
+  localparam int OUT_KW = $clog2(2 * N_OUT + 1);
+  covergroup cg_outputs with function sample(bit [OUT_KW-1:0] k);
     option.per_instance = 1;
     cp: coverpoint k {
       bins bit_value[] = {[0:2 * N_OUT - 1]};
@@ -146,9 +151,9 @@ class lanesim_coverage extends uvm_component;
     if (o.kind != hostlink_uvm_pkg::OBS_RSP || pending.size() == 0) return;
     b = pending.pop_front();
     if (b < 0 || b >= N_OUT) return;
-    if (o.value != '1) cg_outputs.sample(2 * b);
+    if (o.value != '1) cg_outputs.sample(OUT_KW'(2 * b));
     if (o.value != '0) begin
-      if (!out_bit_is_check(b))  cg_outputs.sample(2 * b + 1);
+      if (!out_bit_is_check(b))  cg_outputs.sample(OUT_KW'(2 * b + 1));
       else if (design_bug)       cg_bug.sample(1);
     end
   endfunction
@@ -171,7 +176,10 @@ class lanesim_coverage extends uvm_component;
   function void write_cv_end(lanesim_end e);
     if (!e.done || e.fault) return;
     if (e.pass && !e.fail) cg_end.sample(0);
-    else if (e.fail && !e.pass && e.value[31:28] >= 1 && e.value[31:28] <= 3) cg_end.sample(e.value[31:28]);
+    else if (e.fail && !e.pass && e.value[31:28] >= 1 && e.value[31:28] <= 3) begin
+      cg_end.sample(e.value[31:28]);
+      if (e.value[31:28] == 3 && e.tile_error != '0) cg_end.sample(5);
+    end
     else if (e.fail && !e.pass && e.value[31:28] == 4 && design_bug) cg_bug.sample(0);
   endfunction
 

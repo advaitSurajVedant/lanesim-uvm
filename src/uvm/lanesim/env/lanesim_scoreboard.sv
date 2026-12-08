@@ -4,7 +4,8 @@
 //   K1 Commands  every command on the hostlink's command port against the plan model's list
 //   K2 Rows      every flip-flop's current row, every mailbox, every output row against the reference
 //   K3 Results   every RUN and READ result against the plan and the reference
-//   K4 End       the pins against the end the plan model gives from the reference
+//   K4 End       the pins against the end the plan model gives from the reference, and the tiles
+//                in error at the end (the probe) against the expected ones: none in a compared run
 //   K5 Counts    simulated cycles, commands and results, all accounted for at the end
 //
 // A sequence states each run before it starts (start_run): the image, the plan, compared or not,
@@ -130,6 +131,7 @@ class lanesim_scoreboard extends uvm_component;
       e.detail    = e.plan.end_step;
       e.has_value = e.plan.pass;
       e.value     = e.plan.value;
+      e.tiles     = 0;
     end
     return e.index;
   endfunction
@@ -331,6 +333,8 @@ class lanesim_scoreboard extends uvm_component;
       why = $sformatf("value %h, run %0d had %h", got.value, e.same_as, values[e.same_as]);
     else if (e.differs_from >= 0 && got.value === values[e.differs_from])
       why = $sformatf("value %h, the same as run %0d", got.value, e.differs_from);
+    else if (e.tiles >= 0 && got.tile_error !== 16'(e.tiles))
+      why = $sformatf("tiles in error %b", got.tile_error);
     if (why != "")
       bad(4, $sformatf("%s; expected %s. Pins: %s", why, e.convert2string(), got.convert2string()));
     else begin

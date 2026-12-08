@@ -10,12 +10,13 @@
 //
 // The hostlink_if's cluster side is not driven by the testbench: it shows the boundary between
 // the hostlink and the cluster, as the cluster's ports see it, for the monitors. Its probes are
-// the hostlink's FIFO levels and barrier waits, for coverage only.
+// the hostlink's FIFO levels and barrier waits, for coverage only. system_probe_if shows every
+// tile's error inside system_cluster, for the tile-error monitor.
 //
-// Build with +define+SYSTEM_BUGS=9'b000000001 (any mask of system_pkg's BUG_* bits) to plant wiring
+// Build with +define+SYSTEM_BUGS=10'b0000000001 (any mask of system_pkg's BUG_* bits) to plant wiring
 // bugs (`make mutants`): the tests must then fail.
 `ifndef SYSTEM_BUGS
-  `define SYSTEM_BUGS 9'b000000000
+  `define SYSTEM_BUGS 10'b0000000000
 `endif
 
 module tb_system_top;
@@ -27,8 +28,9 @@ module tb_system_top;
   import system_uvm_pkg::*;
   import system_tests_pkg::*;
 
-  hostlink_if  hif ();
-  ref_lanes_if r (.clk(hif.host_clk));
+  hostlink_if     hif ();
+  ref_lanes_if    r (.clk(hif.host_clk));
+  system_probe_if pif ();
 
   real phase_ns = 0.0;
 
@@ -78,6 +80,15 @@ module tb_system_top;
   assign hif.error      = dut.error;
   assign hif.cycles     = dut.cycles;
 
+  // every tile's error, as the tile drives it, for the tile-error monitor
+  for (genvar k = 0; k < 16; k++) begin : g_tile_error
+    if (k < TILES) begin : g_tile
+      assign pif.tile_error[k] = dut.u_cluster.tile_error[k];
+    end else begin : g_none
+      assign pif.tile_error[k] = 1'b0;
+    end
+  end
+
   // probes for coverage, as in the hostlink's testbench
   assign hif.cmdq_words = (int'(dut.u_link.u_cmdq.wbin) - int'(dut.u_link.u_cmdq.rbin)) & (2 * DEPTH - 1);
   assign hif.rspq_words = (int'(dut.u_link.u_rspq.wbin) - int'(dut.u_link.u_rspq.rbin)) & (2 * DEPTH - 1);
@@ -106,6 +117,7 @@ module tb_system_top;
     string          prog;
     uvm_coreservice_t::get().set_component_visitor(no_check);
     hcfg.vif      = hif;
+    scfg.pvif     = pif;
     lcfg.ref_vif  = r;
     lcfg.min_dist = DEFAULT_MIN_DIST;     // the cluster builds every tile with the tile's default
     if ($value$plusargs("PROG=%s", prog)) lcfg.prog_file = prog;

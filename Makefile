@@ -186,14 +186,14 @@ fault-demo: $(DESIGN_BIN) ## change one exchange entry of the split (SPLIT) and 
 
 # ---- Through the hostlink: a controller runs the design through the hostlink on system ---------
 TB_SRCS := $(DBUILD)/ref_lanes.sv src/components/tile/uvm/tile_if.sv src/components/tile/uvm/design/ref_lanes_if.sv \
-  src/components/hostlink/uvm/hostlink_if.sv src/components/hostlink/uvm/sva/hostlink_sva.sv $(SC_SVA) \
+  src/components/hostlink/uvm/hostlink_if.sv src/uvm/system/system_probe_if.sv src/components/hostlink/uvm/sva/hostlink_sva.sv $(SC_SVA) \
   src/components/tile/uvm/sva/acc_sva.sv src/uvm/sva/system_sva.sv \
   src/components/hostlink/uvm/hostlink/hostlink_uvm_pkg.sv src/uvm/system/system_uvm_pkg.sv \
   src/uvm/system/system_tests_pkg.sv src/uvm/system/tb_system_top.sv
 TB_DEPS := $(shell find src/uvm/system src/uvm/sva src/components/hostlink/uvm src/components/tile/uvm/design -name "*.sv") $(SC_SVA)
 UVM_BIN := $(DBUILD)/uvm/Vtb_system_top
 TESTS   := sys_smoke_test sys_random_test sys_ratio_test sys_slow_host_test sys_run_test \
-  sys_reset_test sys_error_test sys_neighbour_test sys_closure_test
+  sys_reset_test sys_error_test sys_tile_error_test sys_neighbour_test sys_closure_test
 TEST    ?= sys_smoke_test
 
 define uvm_build   # $(1) = output directory, $(2) = extra defines
@@ -215,7 +215,7 @@ sim: $(UVM_BIN) ## run one test through the hostlink: make sim TEST=sys_ratio_te
 	@$(PYTHON) tools/regress.py --bin $(UVM_BIN) --prog $(DBUILD) --logs $(DBUILD)/logs \
 	  --seed $(SEED) $(TEST)
 
-sys-regress: ## through the hostlink: the 9 sys tests on both splits (acc2, acc3)
+sys-regress: ## through the hostlink: the 10 sys tests on both splits (acc2, acc3)
 	@for s in $(SPLITS); do \
 	  echo "through the hostlink, acc split over $$s tiles:"; \
 	  $(MAKE) --no-print-directory regress-one SPLIT=$$s || exit 1; \
@@ -265,19 +265,24 @@ LS_SRCS    := $(CPU_VLT) $(LS_RTL) $(LS_SVA) src/components/cpu/uvm/cpu_if.sv sr
 LS_DEPS    := $(LS_SRCS) $(shell find src/uvm/lanesim src/components/cpu/uvm/cpu src/components/hostlink/uvm/hostlink -name "*.sv")
 LS_IMAGES  := build/acc2/image.hex build/acc3/image.hex build/accbug2/image.hex build/mac4/image.hex
 LS_TESTS_acc2    := ls_smoke_test ls_run_test ls_long_test ls_again_test ls_image_test ls_reset_test \
-  ls_ratio_test ls_closure_test ls_fault_test
-LS_TESTS_acc3    := ls_smoke_test ls_run_test ls_long_test ls_image_test
+  ls_ratio_test ls_closure_test ls_fault_test ls_tile_error_test ls_mirror_test
+LS_TESTS_acc3    := ls_smoke_test ls_run_test ls_long_test ls_image_test ls_tile_error_test
 LS_TESTS_accbug2 := ls_design_bug_test ls_closure_test
-LS_TESTS_mac4    := ls_smoke_test ls_run_test ls_long_test
-# ls_fault_test runs a program of one illegal instruction in place of the firmware.
-LS_FAULT_HEX := build/fw/ls_fault.hex
-LS_ARGS      := --test-args ls_fault_test=+FW=$(LS_FAULT_HEX)
+LS_TESTS_mac4    := ls_smoke_test ls_run_test ls_long_test ls_tile_error_test
+# ls_fault_test runs a program of one illegal instruction in place of the firmware, ls_mirror_test
+# one that uses hostlink_regs' registers at mirrored addresses (src/uvm/lanesim/ls_mirror.S).
+LS_FAULT_HEX  := build/fw/ls_fault.hex
+LS_MIRROR_HEX := build/fw/ls_mirror.hex
+LS_FW_TESTS   := $(LS_FAULT_HEX) $(LS_MIRROR_HEX)
+LS_ARGS       := --test-args ls_fault_test=+FW=$(LS_FAULT_HEX) --test-args ls_mirror_test=+FW=$(LS_MIRROR_HEX)
 # mac4: the cpu streams 5,190 words and sends 132 commands per step, so a run needs more than the
 # default 400,000 host clocks. In make regress ls_run_test and ls_long_test run fewer steps
-# (+STEPS) to keep make check's default level within its time; ls-long runs them at full length
-# in the full level (tools/run_checks.py, step main-ls-long).
+# (+STEPS), and ls_tile_error_test only tile 3 (the tile no other design has), to keep make check's
+# default level within its time; ls-long runs them at full length, all 4 tiles, in the full level
+# (tools/run_checks.py, step main-ls-long).
 LS_CLOCKS_mac4 := $(foreach t,$(LS_TESTS_mac4),--test-args $(t)=+MAX_CLOCKS=4000000)
-LS_ARGS_mac4   := $(LS_CLOCKS_mac4) --test-args ls_run_test=+STEPS=16 --test-args ls_long_test=+STEPS=3
+LS_ARGS_mac4   := $(LS_CLOCKS_mac4) --test-args ls_run_test=+STEPS=16 --test-args ls_long_test=+STEPS=3 \
+                  --test-args ls_tile_error_test=+ERR_FIRST_TILE=3
 LS_ARGS_D  = $(LS_ARGS) $(LS_ARGS_$(LS_DESIGN))
 LS_TESTS   = $(LS_TESTS_$(LS_DESIGN))
 LS_TEST    ?= ls_smoke_test
@@ -301,11 +306,11 @@ ls-images: $(LS_IMAGES) ## the images the machine's tests stream: acc2, acc3, ac
 build/acc2/image.hex build/acc3/image.hex: build/acc%/image.hex: $(ACC_SRCS) $(COMPILER)
 	@$(MAKE) --no-print-directory split SPLIT=$*
 
-$(LS_FAULT_HEX): src/uvm/lanesim/ls_fault.S $(CPU_SW)/cpu_start.S $(CPU_SW)/cpu_link.ld
+$(LS_FW_TESTS): build/fw/%.hex: src/uvm/lanesim/%.S $(CPU_SW)/cpu_start.S $(CPU_SW)/cpu_link.ld
 	@mkdir -p build/fw
-	$(RV_PREFIX)gcc $(FW_FLAGS) -o build/fw/ls_fault.elf $(CPU_SW)/cpu_start.S src/uvm/lanesim/ls_fault.S
-	$(RV_PREFIX)objcopy -O binary --pad-to=0x4000 --gap-fill=0 build/fw/ls_fault.elf build/fw/ls_fault.bin
-	od -An -tx4 -v -w4 build/fw/ls_fault.bin > $@
+	$(RV_PREFIX)gcc $(FW_FLAGS) -o build/fw/$*.elf $(CPU_SW)/cpu_start.S src/uvm/lanesim/$*.S
+	$(RV_PREFIX)objcopy -O binary --pad-to=0x4000 --gap-fill=0 build/fw/$*.elf build/fw/$*.bin
+	od -An -tx4 -v -w4 build/fw/$*.bin > $@
 
 build/accbug2/image.hex: $(ACCBUG_DIR)/acc.v $(ACC_DIR)/acc_checked.v $(COMPILER)
 	$(PYTHON) src/components/compiler/lsc.py --top acc_checked --out build/accbug2 --tiles 2 \
@@ -319,7 +324,7 @@ ls-build: $(LS_BIN) ## build the machine's testbench for LS_DESIGN (acc2, acc3, 
 $(LS_BIN): $(LS_DEPS) $(LS_RTL) build/$(LS_DESIGN)/image.hex
 	$(call ls_build,$(LS_DIR)/uvm,)
 
-ls-sim: $(LS_BIN) $(FW_HEX) $(LS_FAULT_HEX) $(LS_IMAGES) ## run one test of the machine: make ls-sim LS_DESIGN=acc3 LS_TEST=ls_run_test SEED=3
+ls-sim: $(LS_BIN) $(FW_HEX) $(LS_FW_TESTS) $(LS_IMAGES) ## run one test of the machine: make ls-sim LS_DESIGN=acc3 LS_TEST=ls_run_test SEED=3
 	@$(PYTHON) tools/regress.py --bin $(LS_BIN) --logs $(LS_DIR)/logs --seed $(SEED) $(LS_ARGS_D) $(LS_TEST)
 
 ls-regress: ## the machine: its tests on acc2, acc3, accbug2 and mac4, one build each
@@ -327,7 +332,7 @@ ls-regress: ## the machine: its tests on acc2, acc3, accbug2 and mac4, one build
 	  $(MAKE) --no-print-directory ls-one LS_DESIGN=$$d || exit 1; \
 	done
 
-ls-one: $(LS_BIN) $(FW_HEX) $(LS_FAULT_HEX) $(LS_IMAGES)
+ls-one: $(LS_BIN) $(FW_HEX) $(LS_FW_TESTS) $(LS_IMAGES)
 	@echo "the machine, $(LS_DESIGN) on lanesim with $(LS_TILES) tiles:"
 	@$(PYTHON) tools/regress.py --bin $(LS_BIN) --logs $(LS_DIR)/logs --seed $(SEED) $(LS_ARGS_D) $(LS_TESTS)
 
@@ -338,22 +343,27 @@ ls-long: ## mac4's tests at full length (ls_run_test 64 steps, ls_long_test 12);
 	  $(LS_CLOCKS_mac4) $(LS_TESTS_mac4)
 
 # The planted problems of the machine (src/uvm/README.md, Machine, Planted problems).
-# ls-mutants: each of the 9 wiring bugs of system_pkg, one build each on acc2; each listed test must
+# ls-mutants: each of the 10 wiring bugs of system_pkg, one build each on acc2; each listed test must
 # show mismatches. Bit 7 (in_valid tied high) shows only when the cpu reads during a gap of the
-# stream, so only the tests with long gaps are listed for it. Then bits 0 (tile numbers 1 and 2
-# swapped: on 4 tiles both exist), 3 (row read data of tiles 0 and 1 swapped: the exchange's reads)
-# and 4 (tile 0's first flip-flop row for every tile) on mac4, against mac4's tests. Each build is
-# deleted after its run; the logs stay.
-LS_MUTANTS ?= 000000001 000000010 000000100 000001000 000010000 000100000 001000000 010000000 100000000
-LS_MUTANTS_mac4 ?= 000000001 000001000 000010000
+# stream, so only the tests with long gaps are listed for it. Bit 6 (bus_addr[4] tied low) also
+# runs ls_mirror_test, which uses the same registers. Bit 9 (tile 0's error tied low) shows
+# only when a tile raises error, so only ls_tile_error_test is listed for it. Then bits 0 (tile
+# numbers 1 and 2 swapped: on 4 tiles both exist), 3 (row read data of tiles 0 and 1 swapped: the
+# exchange's reads) and 4 (tile 0's first flip-flop row for every tile) on mac4, against mac4's
+# tests. Each build is deleted after its run; the logs stay.
+LS_MUTANTS ?= 0000000001 0000000010 0000000100 0000001000 0000010000 0000100000 0001000000 0010000000 0100000000 \
+  1000000000
+LS_MUTANTS_mac4 ?= 0000000001 0000001000 0000010000
 LS_MUT_DIR := build/ls_$(LS_DESIGN)_mut_$(MUT_MASK)
 LS_MUT_ALL := ls_smoke_test ls_run_test ls_long_test ls_again_test ls_image_test ls_reset_test ls_ratio_test
-LS_MUT_TESTS_010000000 := ls_run_test ls_again_test
+LS_MUT_TESTS_0001000000 := $(LS_MUT_ALL) ls_mirror_test
+LS_MUT_TESTS_0010000000 := ls_run_test ls_again_test
+LS_MUT_TESTS_1000000000 := ls_tile_error_test
 LS_MUT_TESTS_mac4 := $(LS_TESTS_mac4)
 LS_MUT_TESTS = $(or $(LS_MUT_TESTS_$(LS_DESIGN)),$(LS_MUT_TESTS_$(MUT_MASK)),$(LS_MUT_ALL))
 
 .PHONY: ls-fault-image ls-design-bug
-ls-mutants: ## the 9 planted wiring bugs, each against the machine's tests on acc2; bits 0, 3 and 4 on mac4
+ls-mutants: ## the 10 planted wiring bugs, each against the machine's tests on acc2; bits 0, 3 and 4 on mac4
 	@for m in $(LS_MUTANTS); do \
 	  $(MAKE) --no-print-directory mutant-ls MUT_MASK=$$m LS_DESIGN=acc2 || exit 1; \
 	done
@@ -361,11 +371,11 @@ ls-mutants: ## the 9 planted wiring bugs, each against the machine's tests on ac
 	  $(MAKE) --no-print-directory mutant-ls MUT_MASK=$$m LS_DESIGN=mac4 || exit 1; \
 	done
 
-mutant-ls: $(FW_HEX) $(LS_IMAGES)
+mutant-ls: $(FW_HEX) $(LS_FW_TESTS) $(LS_IMAGES)
 	@echo "planted bug mask $(MUT_MASK), lanesim, $(LS_DESIGN):"
-	$(call ls_build,$(LS_MUT_DIR)/uvm,"+define+LANESIM_BUGS=9'b$(MUT_MASK)")
+	$(call ls_build,$(LS_MUT_DIR)/uvm,"+define+LANESIM_BUGS=10'b$(MUT_MASK)")
 	@$(PYTHON) tools/regress.py --expect-mismatch --bin $(LS_MUT_DIR)/uvm/Vtb_lanesim_top \
-	  --logs $(LS_MUT_DIR)/logs --seed $(SEED) $(LS_ARGS_$(LS_DESIGN)) $(LS_MUT_TESTS)
+	  --logs $(LS_MUT_DIR)/logs --seed $(SEED) $(LS_ARGS_D) $(LS_MUT_TESTS)
 	@rm -r $(LS_MUT_DIR)/uvm
 
 # The compiler's output changed: entry 0 of acc2's exchange table with bit 0 flipped, in image.hex
@@ -386,18 +396,36 @@ ls-design-bug: $(FW_HEX) $(LS_IMAGES) ## accbug2: 0 mismatches against the refer
 	@$(PYTHON) tools/regress.py --expect-bug --bin build/ls_accbug2/uvm/Vtb_lanesim_top \
 	  --logs build/ls_accbug2/bug-logs --seed $(SEED) ls_design_bug_test
 
-# ---- Code coverage of the RTL: lines and toggles ----------------------------------------------
-# Separate builds with Verilator's line and toggle coverage in build/cov/ (coverage slows the
-# simulation, so the normal builds stay without it), one design: acc2. Through the hostlink: every
-# sys test on system, table for src/rtl/system.f, in build/cov/sys_acc2/. The machine: every ls
-# test of acc2 on lanesim, table for src/rtl/lanesim.f, in build/cov/ls_acc2/; the PicoRV32 core
-# (the cpu's vendor/) is third-party code, its row is marked as vendored and its holes are not
-# listed. Each test runs once on SEED and writes one data file into data/; tools/coverage.py
-# merges them. The points never hit are listed in holes.txt. A failed build or test fails the
-# target; holes do not.
+# ---- Code coverage of the top-level RTL: lines and toggles ------------------------------------
+# The top level closes its own files only, src/rtl/*.sv (src/uvm/README.md, Code coverage). Every
+# level whose build compiles them runs here with Verilator's line and toggle coverage, in builds of
+# its own under build/cov/ (coverage slows the simulation, so the normal builds stay without it):
+#   rows<T>      the row level on system_cluster with T real tiles (COV_ROWS_TILES: 3, as in
+#                rows-regress, and 4, so tile 3 is driven at the row level too)
+#   design_acc<S> the design level on acc2 and acc3
+#   sys_acc<S>   the system level on acc2 and acc3
+#   ls_<D>       the machine on acc2, acc3, accbug2 and mac4
+# Each test runs once on SEED and writes one data file, <build>/data/<test>_s<seed>.dat; the
+# tests are those of make regress, plus the COV_ARGS_* and COV_*_EXTRA below. tools/coverage.py
+# merges every data file. The other components' files are shown apart as "closed in its
+# component" (each closes its own in its folder) and the PicoRV32 core as vendored. Every point
+# of src/rtl/ must be hit or listed with its reason in src/uvm/coverage_exclude.txt: a point that
+# is neither (build/cov/holes.txt), a stale exclusion, or a failed build or test fails the target.
+# The builds stay for the next seed (about 1 GB each).
 COV_FLAGS := --coverage-line --coverage-toggle
-COV_SYS   := build/cov/sys_acc$(SPLIT)
-COV_LS    := build/cov/ls_$(LS_DESIGN)
+COV_DIR   := build/cov
+COV_ROWS  := $(COV_DIR)/rows$(TILES)
+COV_DES   := $(COV_DIR)/design_acc$(SPLIT)
+COV_SYS   := $(COV_DIR)/sys_acc$(SPLIT)
+COV_LS    := $(COV_DIR)/ls_$(LS_DESIGN)
+COV_ROWS_TILES := 3 4
+# rows_count_test (the cluster's C8, not in rows-regress): 65,540 runs, so bits 0 to 15 of the
+# cluster's and every tile's cycles rise and fall. On 4 tiles only: they include 3.
+COV_ROWS_EXTRA_4 := rows_count_test
+COV_ROWS_TESTS = $(ROWS_TESTS) $(COV_ROWS_EXTRA_$(TILES))
+# sys_closure_test on acc2: one RUN of 32,768 cycles (+LONG_RUN) in place of 8,192, so bits 0
+# to 15 of system's cycles rise and fall.
+COV_ARGS_SYS_2 := --test-args sys_closure_test=+LONG_RUN=32768
 # Verilator 5.055 rejects a function call in a sensitivity list (`@(posedge vif().clk)` in the
 # cpu's testbench) once line coverage puts a counter in the function. So the coverage builds
 # switch coverage off for the testbench and UVM files (tb_off.vlt); the RTL keeps it.
@@ -406,30 +434,55 @@ cov_vlt    = mkdir -p $(1) && printf '`verilator_config\ncoverage_off -file "*uv
 # $(1) = folder, $(2) = tests: one data file per test and seed, <folder>/data/<test>_s<seed>.dat
 cov_args   = $(foreach t,$(2),--test-args $(t)=+verilator+coverage+file+$(1)/data/$(t)_s{seed}.dat)
 
-.PHONY: coverage cov-sys cov-ls
-coverage: ## line and toggle coverage of the RTL over the sys and ls tests on acc2 (build/cov/)
-	@$(MAKE) --no-print-directory cov-sys SPLIT=2
-	@$(MAKE) --no-print-directory cov-ls LS_DESIGN=acc2
+.PHONY: coverage cov-rows cov-design cov-sys cov-ls cov-merge
+coverage: ## line and toggle coverage of src/rtl/: every level on every build, merged, strict (build/cov/)
+	@for t in $(COV_ROWS_TILES); do $(MAKE) --no-print-directory cov-rows TILES=$$t || exit 1; done
+	@for s in $(SPLITS); do $(MAKE) --no-print-directory cov-design SPLIT=$$s || exit 1; done
+	@for s in $(SPLITS); do $(MAKE) --no-print-directory cov-sys SPLIT=$$s || exit 1; done
+	@for d in $(LS_DESIGNS); do $(MAKE) --no-print-directory cov-ls LS_DESIGN=$$d || exit 1; done
+	@$(MAKE) --no-print-directory cov-merge
+
+cov-merge: ## merge every data file in build/cov/*/data/ into the table of src/rtl/ (strict)
+	@$(PYTHON) tools/coverage.py --flist src/rtl/lanesim.f --vendored '*vendor/*' --component 'src/components/*' \
+	  --exclude src/uvm/coverage_exclude.txt --strict --out $(COV_DIR) \
+	  --title "top level: rows on 3 and 4 tiles, design and sys on acc2 and acc3, ls on $(LS_DESIGNS), SEED=$(SEED)" \
+	  $(sort $(wildcard $(COV_DIR)/*/data/*.dat))
+
+cov-rows: $(COV_ROWS)/uvm/Vtb_system_cluster_rows_top
+	@rm -rf $(COV_ROWS)/data && mkdir -p $(COV_ROWS)/data
+	@echo "row level, system_cluster with $(TILES) tiles, coverage build:"
+	@$(PYTHON) tools/regress.py --bin $(COV_ROWS)/uvm/Vtb_system_cluster_rows_top --logs $(COV_ROWS)/logs \
+	  --seed $(SEED) $(call cov_args,$(COV_ROWS),$(COV_ROWS_TESTS)) $(COV_ROWS_TESTS)
+
+$(COV_ROWS)/uvm/Vtb_system_cluster_rows_top: $(ROWS_DEPS)
+	@$(call cov_vlt,$(COV_ROWS))
+	$(call rows_build,$(COV_ROWS)/uvm,$(COV_FLAGS) $(COV_ROWS)/tb_off.vlt)
+
+cov-design: $(COV_DES)/design/Vtb_design_top
+	@rm -rf $(COV_DES)/data && mkdir -p $(COV_DES)/data
+	@echo "design level, acc$(SPLIT) on system_cluster, coverage build:"
+	@$(PYTHON) tools/regress.py --bin $(COV_DES)/design/Vtb_design_top --prog $(DBUILD) --logs $(COV_DES)/logs \
+	  --seed $(SEED) $(call cov_args,$(COV_DES),$(DESIGN_TESTS)) $(DESIGN_TESTS)
+
+$(COV_DES)/design/Vtb_design_top: $(DBUILD)/xchg.hex $(DESIGN_DEPS)
+	@$(call cov_vlt,$(COV_DES))
+	$(call design_build,$(COV_DES)/design,$(COV_FLAGS) $(COV_DES)/tb_off.vlt)
 
 cov-sys: $(COV_SYS)/uvm/Vtb_system_top
 	@rm -rf $(COV_SYS)/data && mkdir -p $(COV_SYS)/data
 	@echo "through the hostlink, acc$(SPLIT), coverage build:"
 	@$(PYTHON) tools/regress.py --bin $(COV_SYS)/uvm/Vtb_system_top --prog $(DBUILD) --logs $(COV_SYS)/logs \
-	  --seed $(SEED) $(call cov_args,$(COV_SYS),$(TESTS)) $(TESTS)
-	@$(PYTHON) tools/coverage.py --flist src/rtl/system.f --out $(COV_SYS) \
-	  --title "system, sys tests on acc$(SPLIT), SEED=$(SEED)" $(COV_SYS)/data/*.dat
+	  --seed $(SEED) $(COV_ARGS_SYS_$(SPLIT)) $(call cov_args,$(COV_SYS),$(TESTS)) $(TESTS)
 
 $(COV_SYS)/uvm/Vtb_system_top: $(DBUILD)/xchg.hex $(RTL) $(TB_DEPS)
 	@$(call cov_vlt,$(COV_SYS))
 	$(call uvm_build,$(COV_SYS)/uvm,$(COV_FLAGS) $(COV_SYS)/tb_off.vlt)
 
-cov-ls: $(COV_LS)/uvm/Vtb_lanesim_top $(FW_HEX) $(LS_FAULT_HEX) $(LS_IMAGES)
+cov-ls: $(COV_LS)/uvm/Vtb_lanesim_top $(FW_HEX) $(LS_FW_TESTS) $(LS_IMAGES)
 	@rm -rf $(COV_LS)/data && mkdir -p $(COV_LS)/data
 	@echo "the machine, $(LS_DESIGN) on lanesim with $(LS_TILES) tiles, coverage build:"
 	@$(PYTHON) tools/regress.py --bin $(COV_LS)/uvm/Vtb_lanesim_top --logs $(COV_LS)/logs --seed $(SEED) \
-	  $(LS_ARGS) $(call cov_args,$(COV_LS),$(LS_TESTS)) $(LS_TESTS)
-	@$(PYTHON) tools/coverage.py --flist src/rtl/lanesim.f --vendored '*vendor/*' --out $(COV_LS) \
-	  --title "lanesim, ls tests on $(LS_DESIGN), SEED=$(SEED)" $(COV_LS)/data/*.dat
+	  $(LS_ARGS_D) $(call cov_args,$(COV_LS),$(LS_TESTS)) $(LS_TESTS)
 
 $(COV_LS)/uvm/Vtb_lanesim_top: $(LS_DEPS) $(LS_RTL) build/$(LS_DESIGN)/image.hex
 	@$(call cov_vlt,$(COV_LS))
@@ -476,16 +529,19 @@ perf-one: $(DESIGN_BIN) $(UVM_BIN)
 
 # ---- Planted wiring bugs (BUG_* in src/rtl/system_pkg.sv): one build each, the tests must catch each --
 # Bits 0 to 2 (hostlink to cluster) run through the hostlink on acc2. Bits 3 and 4 (cluster to
-# tiles) run at the tiles + cluster level: row level on TILES tiles, design level on acc2.
+# tiles) run at the tiles + cluster level: row level on TILES tiles, design level on acc2. Bit 9
+# (cluster to tiles: tile 0's error) runs through the hostlink on acc2, against the test that makes
+# a real tile raise error (MUT_TESTS_<mask>: a mask's own tests).
 # Each build is deleted after its run; the logs stay.
-SYS_MUTANTS ?= 000000001 000000010 000000100
-SC_MUTANTS  ?= 000001000 000010000
+SYS_MUTANTS ?= 0000000001 0000000010 0000000100 1000000000
+SC_MUTANTS  ?= 0000001000 0000010000
 MUT_TESTS   ?= sys_random_test sys_run_test sys_neighbour_test
+MUT_TESTS_1000000000 := sys_tile_error_test
 MUT_ROWS    ?= rows_random_test rows_stall_test
 MUT_DESIGN  ?= acc_random_test
 
 .PHONY: mutants mutant-sys mutant-sc
-mutants: ## the 9 planted wiring bugs at their levels, a changed exchange entry; then the machine's planted problems
+mutants: ## the 10 planted wiring bugs at their levels, a changed exchange entry; then the machine's planted problems
 	@for m in $(SYS_MUTANTS); do \
 	  $(MAKE) --no-print-directory mutant-sys MUT_MASK=$$m SPLIT=2 || exit 1; \
 	done
@@ -504,18 +560,18 @@ MUT_DIR := $(DBUILD)/mut_$(MUT_MASK)
 
 mutant-sys: $(DBUILD)/xchg.hex
 	@echo "planted bug mask $(MUT_MASK), through the hostlink:"
-	$(call uvm_build,$(MUT_DIR)/uvm,"+define+SYSTEM_BUGS=9'b$(MUT_MASK)")
+	$(call uvm_build,$(MUT_DIR)/uvm,"+define+SYSTEM_BUGS=10'b$(MUT_MASK)")
 	@$(PYTHON) tools/regress.py --expect-mismatch --bin $(MUT_DIR)/uvm/Vtb_system_top --prog $(DBUILD) \
-	  --logs $(MUT_DIR)/logs --seed $(SEED) $(MUT_TESTS)
+	  --logs $(MUT_DIR)/logs --seed $(SEED) $(or $(MUT_TESTS_$(MUT_MASK)),$(MUT_TESTS))
 	@rm -r $(MUT_DIR)/uvm   # about 1 GB per build; the logs stay
 
 mutant-sc: $(DBUILD)/xchg.hex
 	@echo "planted bug mask $(MUT_MASK), tiles + cluster:"
-	$(call rows_build,$(ROWS_DIR)_mut_$(MUT_MASK)/uvm,"+define+SYSTEM_BUGS=9'b$(MUT_MASK)")
+	$(call rows_build,$(ROWS_DIR)_mut_$(MUT_MASK)/uvm,"+define+SYSTEM_BUGS=10'b$(MUT_MASK)")
 	@$(PYTHON) tools/regress.py --expect-mismatch --bin $(ROWS_DIR)_mut_$(MUT_MASK)/uvm/Vtb_system_cluster_rows_top \
 	  --logs $(ROWS_DIR)_mut_$(MUT_MASK)/logs --seed $(SEED) $(MUT_ROWS)
 	@rm -r $(ROWS_DIR)_mut_$(MUT_MASK)/uvm
-	$(call design_build,$(MUT_DIR)/design,"+define+SYSTEM_BUGS=9'b$(MUT_MASK)")
+	$(call design_build,$(MUT_DIR)/design,"+define+SYSTEM_BUGS=10'b$(MUT_MASK)")
 	@$(PYTHON) tools/regress.py --expect-mismatch --bin $(MUT_DIR)/design/Vtb_design_top --prog $(DBUILD) \
 	  --logs $(MUT_DIR)/design-logs --seed $(SEED) $(MUT_DESIGN)
 	@rm -r $(MUT_DIR)/design
@@ -547,14 +603,14 @@ lint: ## Verilator lint of lanesim, system and system_cluster with 1, 2, 3 and 1
 	  $(LINT) -GTILES=$$t --top-module system $(RTL) || exit 1; \
 	  $(LINT) -GTILES=$$t --top-module system_cluster $(SC_RTL) || exit 1; \
 	done
-	@for b in 000100000 001000000 010000000 100000000; do \
-	  $(LINT) "-GBUGS=9'b$$b" --top-module lanesim $(CPU_VLT) $(LS_RTL) || exit 1; \
+	@for b in 0000100000 0001000000 0010000000 0100000000; do \
+	  $(LINT) "-GBUGS=10'b$$b" --top-module lanesim $(CPU_VLT) $(LS_RTL) || exit 1; \
 	done
-	@for b in 000000001 000000010 000000100 000001000 000010000; do \
-	  $(LINT) "-GBUGS=9'b$$b" --top-module system $(RTL) || exit 1; \
+	@for b in 0000000001 0000000010 0000000100 0000001000 0000010000 1000000000; do \
+	  $(LINT) "-GBUGS=10'b$$b" --top-module system $(RTL) || exit 1; \
 	done
-	@for t in 1 2; do for b in 000001000 000010000; do \
-	  $(LINT) -GTILES=$$t "-GBUGS=9'b$$b" --top-module system_cluster $(SC_RTL) || exit 1; \
+	@for t in 1 2; do for b in 0000001000 0000010000 1000000000; do \
+	  $(LINT) -GTILES=$$t "-GBUGS=10'b$$b" --top-module system_cluster $(SC_RTL) || exit 1; \
 	done; done && echo "lint: clean"
 
 depth: ## gates on the longest path into every register of system_cluster with 2 tiles, then of lanesim

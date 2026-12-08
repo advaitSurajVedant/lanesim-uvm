@@ -15,6 +15,8 @@ class lanesim_expect extends uvm_object;
   bit           pass = 1'b1;             // 1: done and pass. 0: done and fail with code
   int unsigned  code;
   int           detail       = -1;       // -1: any detail
+  int           tiles        = -1;       // the tiles in error at the end, bit k = tile k; -1: any
+                                         // (a compared run: 0, set by the scoreboard)
   bit           has_value    = 1'b0;     // pass: value must equal value (compared runs: the sum)
   logic [31:0]  value;
   int           same_as      = -1;       // pass: value equal to the value of that run
@@ -32,6 +34,7 @@ class lanesim_expect extends uvm_object;
     if (pass && has_value)     s = {s, $sformatf(", value %h", value)};
     if (same_as >= 0)          s = {s, $sformatf(", value of run %0d", same_as)};
     if (differs_from >= 0)     s = {s, $sformatf(", value not that of run %0d", differs_from)};
+    if (tiles >= 0)            s = {s, $sformatf(", tiles in error %b", 16'(tiles))};
     return s;
   endfunction
 endclass

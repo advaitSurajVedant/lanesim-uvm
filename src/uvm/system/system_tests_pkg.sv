@@ -4,7 +4,7 @@ package system_tests_pkg;
   import uvm_pkg::*;
   `include "uvm_macros.svh"
   import tile_pkg::*;
-  import cluster_pkg::load_sel_e, cluster_pkg::LOAD_FF_BASE, cluster_pkg::LOAD_XCHG;
+  import cluster_pkg::load_sel_e, cluster_pkg::LOAD_FF_BASE, cluster_pkg::LOAD_XCHG, cluster_pkg::LOAD_PROG;
   import hostlink_pkg::cmd_t, hostlink_pkg::cmd_op_e;
   import hostlink_pkg::CMD_WRITE, hostlink_pkg::CMD_RUN, hostlink_pkg::CMD_READ;
   import hostlink_uvm_pkg::*;
@@ -28,6 +28,7 @@ package system_tests_pkg;
   `include "uvm/system/seq/system_run_vseq.sv"
   `include "uvm/system/seq/system_reset_vseq.sv"
   `include "uvm/system/seq/system_error_vseq.sv"
+  `include "uvm/system/seq/system_tile_error_vseq.sv"
   `include "uvm/system/seq/system_neighbour_vseq.sv"
   `include "uvm/system/seq/system_closure_vseq.sv"
   `include "uvm/system/seq/system_perf_vseq.sv"
@@ -40,6 +41,7 @@ package system_tests_pkg;
   `include "uvm/system/tests/sys_run_test.sv"
   `include "uvm/system/tests/sys_reset_test.sv"
   `include "uvm/system/tests/sys_error_test.sv"
+  `include "uvm/system/tests/sys_tile_error_test.sv"
   `include "uvm/system/tests/sys_neighbour_test.sv"
   `include "uvm/system/tests/sys_closure_test.sv"
   `include "uvm/system/tests/sys_perf_test.sv"
