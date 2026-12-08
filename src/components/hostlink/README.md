@@ -58,6 +58,10 @@ defines it. The kinds of `LOAD` are the cluster's [load kinds](../cluster/README
 `addr[11]` of a `WRITE` or `READ`, `data[74:64]` of a `WRITE`, and every field but `op` and
 `data[31:0]` of a `RUN` are not used. Results come back in the order of their commands.
 
+The widths follow two constants of `hostlink_pkg`: `TILE_W` (4 tile bits) and `ROW_AW` (10 row
+address bits). They must be the cluster's and the tile's. The hostlink imports neither package, so
+`system` at the [top level](../../rtl/README.md#system-interface) checks them at build time.
+
 A `RUN` of N = 0 starts nothing. It answers with `error` and `cycles` as they are once the
 `READ`s before it have been answered. A `RUN` with `error` already high still runs one cycle,
 then stops.

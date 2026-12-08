@@ -36,6 +36,9 @@ it writes the input rows, pulses `start`, waits for `done` and reads the output 
 | `TT_COPIES` | 4 | Copies of the truth-table register, to keep its fanout low |
 | `BUGS` | 0 | One bit per planted bug: the row port, the forwarding of results 4 and 5 slots old, the read-after-write check (`tile_pkg`). Only testbenches change it |
 
+The row address width `AW` in `tile_pkg` is 10. Another value stops the build: the compare
+with the first flip-flop row is right for 10 bits only.
+
 ## Rows and lanes
 
 The state memory has **1,024 rows of 64 bits**. A row holds one signal of the design. Bit *i* of

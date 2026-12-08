@@ -43,9 +43,9 @@ module cluster_exchange
   // load port: table entries and the table length (decoded by cluster_ctrl)
   input  logic              ctrl_xchg_we,
   input  logic              ctrl_len_we,
-  input  logic [AW-1:0]     load_addr,
+  input  logic [LAW-1:0]    load_addr,
   input  xchg_entry_t       load_entry,      // load_wdata[29:0]
-  input  logic [10:0]       load_len,        // load_wdata[10:0]
+  input  logic [XLW-1:0]    load_len,        // load_wdata[10:0]
 
   // run control
   input  logic              busy,
@@ -88,10 +88,10 @@ module cluster_exchange
   endfunction
 
   // ---- The table and the holding register ----------------------------------------------------
-  logic [10:0]    len, len_run;
-  logic [10:0]    rem;                       // entries left, the one in the read slot included
+  logic [XLW-1:0] len, len_run;
+  logic [XLW-1:0] rem;                       // entries left, the one in the read slot included
   logic           xr_more, xr_last;          // rem != 0, rem == 1
-  logic [10:0]    fa;                        // the next entry to read from the table
+  logic [XLW-1:0] fa;                        // the next entry to read from the table
   xchg_entry_t    tb_entry;                  // the table output: entry fa - 1
   xchg_entry_t    xr_entry;                  // the holding register: the entry in the read slot
   logic           tb_re, xr_load;
@@ -104,7 +104,7 @@ module cluster_exchange
   end
 
   // The planted bug BUG_SKIP_LAST stops one entry early.
-  assign len_run = (BUGS[BUG_SKIP_LAST] && len != '0) ? len - 11'd1 : len;
+  assign len_run = (BUGS[BUG_SKIP_LAST] && len != '0) ? len - XLW'(1) : len;
 
   tile_sdp_ram #(.WIDTH(XW), .DEPTH(XCHG_DEPTH), .OUT_REG(1'b0)) u_table (
     .clk  (clk),
@@ -138,7 +138,7 @@ module cluster_exchange
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n)        fa <= '0;
     else if (!busy)    fa <= '0;
-    else if (tb_re)    fa <= fa + 11'd1;
+    else if (tb_re)    fa <= fa + XLW'(1);
   end
 
   // ---- XR: the read slot ---------------------------------------------------------------------
@@ -169,13 +169,13 @@ module cluster_exchange
     end else if (!ctrl_xchg_run) begin
       rem      <= len_run;
       xr_more  <= len_run != '0;
-      xr_last  <= len_run == 11'd1;
+      xr_last  <= len_run == XLW'(1);
       end_sent <= 1'b0;
     end else begin
       if (xr_slot) begin
-        rem     <= rem - 11'd1;
+        rem     <= rem - XLW'(1);
         xr_more <= !xr_last;
-        xr_last <= rem == 11'd2;
+        xr_last <= rem == XLW'(2);
       end
       if (end_slot) end_sent <= 1'b1;
     end

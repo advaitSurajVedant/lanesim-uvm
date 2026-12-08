@@ -69,8 +69,8 @@ tile.
 
 | Parameter | Default | Meaning |
 |---|---:|---|
-| `TILES` | 2 | Number of tiles, 1 to 16 |
-| `XCHG_DEPTH` | 1,024 | Entries in the exchange table |
+| `TILES` | 2 | Number of tiles, 1 to 16 (2^`TW`). Checked at build time: another value stops the build |
+| `XCHG_DEPTH` | 1,024 | Entries in the exchange table, 2 to 1,024 (2^`LAW`, what the load address reaches). Checked at build time |
 | `LANES` | 64 | Bits per row, on both sides |
 | `BUGS` | `5'b00000` | One bit per planted bug. Only testbenches change it. See [uvm/README.md](uvm/README.md) |
 

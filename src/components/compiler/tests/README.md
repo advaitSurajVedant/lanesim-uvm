@@ -8,9 +8,9 @@ python3 -m pytest            # everything
 python3 -m pytest -k banks   # one file or one test by name
 ```
 
-Status, 2026-12-08: 600 passed, 5 skipped in 38 s (`python3 -m pytest -q`, Yosys 0.71, Verilator 5.055). The 5 skipped are
+Status, 2026-12-08: 607 passed, 5 skipped in 42 s (`python3 -m pytest -q`, Yosys 0.71, Verilator 5.055). The 5 skipped are
 random netlists of `test_image.py` (2) and `test_flops.py` (3) with one cone too large for a tile. Before the
-flip-flop map: 545 passed, 2 skipped. Before the image: 507 of 507. Checked on
+checks against the firmware's limits (C33, C34): 600 passed, 5 skipped. Before the flip-flop map: 545 passed, 2 skipped. Before the image: 507 of 507. Checked on
 2026-12-05: `--tiles 1` writes the same 10 files, byte for byte, as the compiler without the split: the accumulator
 built by both into `src/components/tile/build/cmp`, then `diff -r build/cmp_before build/cmp` printed nothing.
 
@@ -58,6 +58,8 @@ programs on the tile ([`../../tile/uvm/README.md`](../../tile/uvm/README.md)).
 | C30 | Give a flip-flop a reference name only if its name is public and made of identifiers, dots and `[index]`; write the list into `map.json`, `design_map_pkg.sv`, `cluster_map_pkg.sv` and `ff_vec` of `ref_lanes.sv` (0 and not compared otherwise) | `test_flops.py`: `test_a_flip_flop_gets_a_reference_only_with_a_public_rtl_name` (10 names), `test_the_packages_hold_the_flip_flops_and_mailboxes_of_a_split` | no |
 | C31 | Name each bit with the index the RTL declares: a range that does not start at 0, an ascending range, a submodule's register | `test_flops.py`: `test_names_take_the_index_the_rtl_declares` (`designs/ranges/ranges.v`) | yes |
 | C32 | Make `ff_vec` of `ref_lanes.sv` equal the netlist's flip-flops in a real simulator, and stop the build, naming the flip-flop, when a name is not one bit in the RTL | `test_flops.py`: `test_ff_vec_in_verilator_follows_the_netlist_flip_flop_by_flip_flop` (`ranges` and the checked accumulator, 4 lanes, 24 cycles), `test_a_name_that_is_not_one_bit_in_the_rtl_stops_the_build_with_the_name` (`designs/ranges/packed2d.v`) | Yosys and Verilator |
+| C33 | Refuse, before writing any file, an image with more input rows or more output rows than the firmware keeps (256 each, `src/fw/main.c`), and a tile above the 4 tile bits of a row word | `test_image.py`: `test_input_rows_up_to_the_firmware_s_limit_and_no_more`, `test_output_rows_up_to_the_firmware_s_limit_and_no_more` (256 accepted, 257 refused), `test_a_refused_image_writes_no_file`, `test_a_tile_above_the_row_word_s_tile_bits_is_an_error` | no |
+| C34 | Refuse a split that needs more exchange entries than `--xchg-depth` (default 1,024), and keep the tile bits and the table depth equal to the cluster's (`TW` in `cluster_pkg.sv`, `XCHG_DEPTH` in `cluster.sv`) | `test_split.py`: `test_a_design_that_needs_more_exchange_entries_than_the_table_holds_is_an_error` (at the limit accepted, one less refused), `test_the_tile_bits_and_the_table_depth_are_the_cluster_s`; `test_designs.py`: `test_command_line_refuses_a_table_deeper_than_xchg_depth` | one of three |
 
 ## How the tests are built
 

@@ -92,8 +92,9 @@ VLT_QUIET := -Wno-fatal -Wno-lint -Wno-style
 # The +incdir paths stand for the root the SystemVerilog `include lines were written against:
 # src/ for "uvm/system/...", src/components/ for "tile/uvm/...", and the hostlink and cluster
 # folders for the includes of their own packages.
+# -Werror-USERFATAL: a build-time check that fails ($fatal in a generate) stops the build.
 UVM_FLAGS := --binary -j $(JOBS) --assert --timing --timescale 1ns/1ps $(VLT_QUIET) -Wno-SYMRSVDWORD \
-  -Wno-ZERODLY -Wno-CONSTRAINTIGN +define+UVM_NO_DPI +define+LANESIM_UVM +incdir+$(UVM_HOME) \
+  -Wno-ZERODLY -Wno-CONSTRAINTIGN -Werror-USERFATAL +define+UVM_NO_DPI +define+LANESIM_UVM +incdir+$(UVM_HOME) \
   +incdir+src +incdir+src/components +incdir+src/components/hostlink +incdir+src/components/cluster
 
 # The components' own assertions stay bound in: tile_sva and cluster_sva in every set, hostlink_sva
@@ -612,6 +613,33 @@ lint: ## Verilator lint of lanesim, system and system_cluster with 1, 2, 3 and 1
 	@for t in 1 2; do for b in 0000001000 0000010000 1000000000; do \
 	  $(LINT) -GTILES=$$t "-GBUGS=10'b$$b" --top-module system_cluster $(SC_RTL) || exit 1; \
 	done; done && echo "lint: clean"
+
+# The build-time size checks (src/rtl/README.md): one bad value at a time, Verilator lint only.
+# Each build must fail and print the check's message; a build that passes fails the target.
+# The package-equality checks in system cannot be tried without editing a package, and tile's
+# AW = 10 neither: they are not here.
+# $(1) = top module, $(2) = files, $(3) = parameter, $(4) = the start of the message it must print
+define size_check
+	@out=$$($(LINT) -G$(3) --top-module $(1) $(2) 2>&1); \
+	  if [ $$? -eq 0 ]; then echo "size-checks: $(1) with $(3) passed; it must fail"; exit 1; fi; \
+	  echo "$$out" | grep -qF '$(4)' || \
+	    { echo "size-checks: $(1) with $(3) failed without the message '$(4)':"; \
+	      echo "$$out" | grep -m 5 '^%'; exit 1; }; \
+	  echo "  $(1) $(3): stopped, $(4)"
+endef
+
+.PHONY: size-checks
+size-checks: ## each build-time size check fires: lint with TILES, XCHG_DEPTH, PROG_DEPTH out of range, one at a time
+	$(call size_check,cluster,$(SC_RTL),TILES=17,cluster: TILES = 17; it must be 1 to 16)
+	$(call size_check,cluster,$(SC_RTL),TILES=0,cluster: TILES = 0; it must be 1 to 16)
+	$(call size_check,cluster,$(SC_RTL),XCHG_DEPTH=2048,cluster: XCHG_DEPTH = 2048; it must be 2 to 1024)
+	$(call size_check,cluster,$(SC_RTL),XCHG_DEPTH=1,cluster: XCHG_DEPTH = 1; it must be 2 to 1024)
+	$(call size_check,system_cluster,$(SC_RTL),TILES=17,system_cluster: TILES = 17; it must be 1 to 16)
+	$(call size_check,system_cluster,$(SC_RTL),PROG_DEPTH=2048,system_cluster: PROG_DEPTH = 2048; it must be 2 to 1024)
+	$(call size_check,system_cluster,$(SC_RTL),PROG_DEPTH=1,system_cluster: PROG_DEPTH = 1; it must be 2 to 1024)
+	$(call size_check,system,$(RTL),TILES=17,system: TILES = 17; it must be 1 to 16)
+	$(call size_check,lanesim,$(CPU_VLT) $(LS_RTL),TILES=17,lanesim: TILES = 17; it must be 1 to 16)
+	@echo "size-checks: every check fires"
 
 depth: ## gates on the longest path into every register of system_cluster with 2 tiles, then of lanesim
 	@$(PYTHON) tools/depth.py --top system_cluster --flist src/rtl/system_cluster.f \

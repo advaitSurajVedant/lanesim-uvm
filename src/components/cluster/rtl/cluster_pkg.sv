@@ -15,7 +15,9 @@ package cluster_pkg;
 
   localparam int TW        = 4;           // tile number bits, on every port, whatever TILES is
   localparam int MAX_TILES = 1 << TW;
-  localparam int LW        = 75;          // load word: the longest one is an instruction
+  localparam int LW        = IW;          // 75: load word, the longest one is an instruction
+  localparam int LAW       = AW;          // 10: load address, a table is at most 2^LAW deep
+  localparam int XLW       = LAW + 1;     // 11: the exchange length, 0 to 2^LAW entries
 
   typedef logic [TW-1:0] tile_t;
 

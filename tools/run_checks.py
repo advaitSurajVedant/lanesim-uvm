@@ -9,7 +9,8 @@ Levels, each a superset of the one before:
 
     quick    tools/check_repo.py; `make lint` in every component and in the main directory;
              the pytest of every software component (a component with tests/ and no Makefile);
-             `make fw` in the main directory (the firmware of lanesim, src/fw/)
+             `make fw` in the main directory (the firmware of lanesim, src/fw/); `make size-checks`
+             in the main directory (each build-time size check stops a build with a bad value)
     default  quick, plus `make regress` and every `make <x>-regress` of each component, and
              `make regress` in the main directory
     full     default, plus `make mutants` in every folder, with one extra step just before
@@ -93,6 +94,8 @@ def build_steps(jobs, seed):
         if folder == ROOT:
             add('main-fw', 'quick', make_cmd('fw'), folder,
                 skip=None if 'fw' in targets else 'no fw target')
+            add('main-size-checks', 'quick', make_cmd('size-checks'), folder,
+                skip=None if 'size-checks' in targets else 'no size-checks target')
     for name, folder in folders:                          # regress targets
         targets = make_targets(folder)
         if targets is None:

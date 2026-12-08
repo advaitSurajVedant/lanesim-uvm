@@ -27,7 +27,7 @@ module cluster_ctrl
   input  logic              load_we,
   input  load_sel_e         load_sel,
   input  tile_t             load_tile,
-  input  logic [10:0]       load_len,       // load_wdata[10:0], for LOAD_XCHG_LEN
+  input  logic [XLW-1:0]    load_len,       // load_wdata[10:0], for LOAD_XCHG_LEN
   input  logic [AW-1:0]     load_ff_base,   // load_wdata[9:0], for LOAD_FF_BASE
   input  logic              row_we,
   input  logic              row_re,
