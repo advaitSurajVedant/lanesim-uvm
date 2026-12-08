@@ -35,6 +35,7 @@
 #define LS_SZ_AW(s)     (((s) >> 12) & 0xFu)
 #define LS_SZ_PROG(s)   (((s) >> 16) & 0x1Fu)
 #define LS_SZ_XCHG(s)   (((s) >> 24) & 0x1Fu)
+#define LS_SZ_DEPTHS    0x1F1F0000u     /* the two depth fields; every other bit must equal */
 
 /* Commands (op) and the cluster's load kinds (src/components/cluster/README.md, Loading). */
 #define LS_OP_WRITE        0u

@@ -141,10 +141,10 @@ Measured with `make fw` (riscv64-unknown-elf-gcc 13.2, `-O2`), from `size build/
 
 | Section | Bytes | What |
 |---|---:|---|
-| text | 2,080 (1,976) | Code and constants. One driver function per load kind |
+| text | 2,156 (1,976) | Code and constants. One driver function per load kind; the accept rule of the sizes word |
 | data | 0 (0) | None: a reset needs no reload |
 | bss | 2,060 (2,060) | The two row arrays (2 x 256 x 4 bytes) and 12 bytes of state |
-| Stack room left | 12,244 (12,348) | 16,384 - 2,080 - 2,060; the linker requires at least 512 |
+| Stack room left | 12,168 (12,348) | 16,384 - 2,156 - 2,060; the linker requires at least 512 |
 
 The disassembly (`build/fw/lanesim_fw.dis`) has no `mul`, `div`, `rem` or `call` to a library.
 

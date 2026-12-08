@@ -66,13 +66,17 @@ static int fail(unsigned code, unsigned detail)
 /* Load the image as it arrives. Returns 0, or the detail of code 1. */
 static unsigned load_image(void)
 {
-	unsigned sizes, tiles, n, i, t, want;
+	unsigned sizes, img, tiles, n, i, t, want;
 
 	img_sum = 0;
 	if (next() != LS_MARK)
 		return 1;
+	/* The image's tiles, AW and reserved bits must equal the machine's; its two depths may be
+	 * smaller. */
 	sizes = LS_SIZES;
-	if (next() != sizes)
+	img = next();
+	if (((img ^ sizes) & ~LS_SZ_DEPTHS) != 0 ||
+	    LS_SZ_PROG(img) > LS_SZ_PROG(sizes) || LS_SZ_XCHG(img) > LS_SZ_XCHG(sizes))
 		return 2;
 	tiles = LS_SZ_TILES(sizes);
 	for (t = 0; t < tiles; t++) {
