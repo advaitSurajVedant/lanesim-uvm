@@ -27,7 +27,7 @@ the host side and every rule a tile puts on its inputs.
 
 | # | The cluster must | Test | Coverage | Checked by |
 |---|---|---|---|---|
-| C1 | Load a program word, a first flip-flop row, an exchange entry and the table length into the right place | Every test loads through the port. `rows_random_test`: every set first loads a program word of all ones and one of all zeros at address 0 of each tile, which its program overwrites; the odd sets take every tile's first flip-flop row at random, even, from 16 to 1,006, bits 2:0 stepping 0, 2, 4, 6 | `cg_load`: kind x tile, and a bad tile | Scoreboard: every row read back after the run; every word and first flip-flop row on the tile side against the load port (tile loads) |
+| C1 | Load a program word, a first flip-flop row, an exchange entry and the table length into the right place. Take an exchange entry from its load word at the positions of `cluster_pkg` (`XL_*`), using only the low `RW` and `TW` bits of each field | Every test loads through the port; every entry in the load word's form (the item holds the fields, the driver packs the word, the monitor unpacks it). Every entry at an odd table address has every bit above the used ones set. `rows_random_test`: every set first loads a program word of all ones and one of all zeros at address 0 of each tile, which its program overwrites; the odd sets take every tile's first flip-flop row at random, even, from 16 to 1,006, bits 2:0 stepping 0, 2, 4, 6 | `cg_load`: kind x tile, and a bad tile. `cg_xchg_word`: an entry word with the bits above the used ones clear and set | Scoreboard: every row read back after the run; every word and first flip-flop row on the tile side against the load port (tile loads) |
 | C2 | Write and read a row of the named tile, `HOST_RD_LAT` = 5 clocks from `row_re` to `row_rvalid` | `rows_host_test`: every row of every tile, tiles taking turns clock by clock | `cg_row`: tile x write or read | Scoreboard, `a_read_latency`, `a_rvalid_has_a_cause` |
 | C3 | Start every tile on the same clock and wait for all of them | `rows_length_test`: each tile in turn ends last, then all equal | `cg_end`: which tile ends last; equal lengths | `a_tiles_start_together`, `a_wait_for_all_tiles`, `a_tile_start_idle` |
 | C4 | Copy every exchange entry, in order, after the run | `rows_xchg_test`: 0, 1, 300, 700 and 1,024 entries. `rows_random_test`: 0 to 200 | `cg_table`: 5 length bins. `cg_entry`: source x destination tile | Scoreboard |
@@ -35,7 +35,7 @@ the host side and every rule a tile puts on its inputs.
 | C6 | Keep `busy` high for L + 9 + X + S + 7 clocks and pulse `done` once | Every test | `cg_run`: 1-40, 41-200, 201-1,023, 1,024+ clocks | Scoreboard, `a_run_length`, `a_done_is_one_pulse`, `a_done_means_idle` |
 | C7 | Set `error` for a tile error, and for a tile at or above `TILES` in a load, a row access or an exchange entry, and for a table length above `XCHG_DEPTH`. For a tile error, in the clock after `tile_error` rises, also in the middle of a run | `rows_error_test`: each cause after a reset; a tile error on every tile in turn (3 times with 3 tiles), rising 2 clocks after `tile_start`, at a random clock, and in the clock of `tile_done` | `cg_error`: 5 causes. Counted: `c_tile_error_in_run` (`tile_error` rises before the clock of the tile's `tile_done`) and `c_tile_error_at_done` (in that clock) | Scoreboard, `a_error_sticky`, `a_tile_error_seen` |
 | C8 | Count finished runs in `cycles` | Every test. `rows_count_test`: 65,540 runs back to back, so `cycles` passes 2^16 | | Scoreboard, `a_cycles_count_runs` |
-| C10 | Reach 100% of the coverage model | `rows_closure_test`: every sequence in one run | All 9 covergroups, and the 3 counted cover points of `cluster_sva` | The test fails below 100%, or if a counted cover point has 0 hits. `c_tile_error_at_done` is required only with the responder |
+| C10 | Reach 100% of the coverage model | `rows_closure_test`: every sequence in one run | All 10 covergroups, and the 3 counted cover points of `cluster_sva` | The test fails below 100%, or if a counted cover point has 0 hits. `c_tile_error_at_done` is required only with the responder |
 | C11 | Answer a row read of a tile at or above `TILES` with 0 after 5 clocks and set `error`; ignore a row write there | `rows_missing_test`: 3 runs, each followed by reads and writes of missing tiles between reads of real tiles, clock by clock | `cg_row`: the bad tile x write or read | Scoreboard, `a_missing_tile_reads_0`, `a_read_latency` |
 | C12 | Keep every rule of a tile's inputs on the tile side | Every test. `rows_random_test` starts every other set's runs in the clock after the last input write | `c_tile_access_before_start` (counted): a row access in the clock before `tile_start` | `a_tile_*` (below); the responder reports each break as an error |
 
@@ -68,7 +68,7 @@ all 9 tests, 3 tiles, seed 1. Only a cluster with the planted bug `5'b00100` cou
 | `cluster_tile_agent` | `rows/agent/cluster_tile_agent.sv` | Holds the responder and the tile monitor. Built when `cluster_agent_cfg.tile_responder` = 1, the default |
 | `rows_model` | `rows/env/rows_model.sv` | One `isa_model` per tile (compiled in from the tile), the first flip-flop rows, the table, `error`, `cycles` |
 | `rows_scoreboard` | `rows/env/rows_scoreboard.sv` | Replays what the monitor saw on the model. Checks every row read, `error`, `cycles` and the run length; with the tile monitor, every load word and first flip-flop row that reaches a tile |
-| `rows_coverage` | `rows/env/rows_coverage.sv` | 9 covergroups, fed by the scoreboard |
+| `rows_coverage` | `rows/env/rows_coverage.sv` | 10 covergroups, fed by the scoreboard |
 | `rows_set` | `rows/seq/rows_set.sv` | One random program per tile (from the tile's `isa_gen_pkg`) and a table that keeps both table rules |
 | 9 virtual sequences | `rows/seq/rows_*_vseq.sv` | One per test |
 
@@ -138,24 +138,26 @@ before its `tile_done`, as its `busy` output would.
 
 ## Results
 
-All on 2026-12-05, seed 1, the cluster alone with the responder. `cycles` is runs. Every test:
-0 mismatches, 0 assertion errors, 0 responder rule breaks. Seed 2 with 3 tiles gives the same
-runs and 100.0% in the closure test.
+All on 2026-12-08, seed 1, the cluster alone with the responder. `cycles` is runs. Every test:
+0 mismatches, 0 assertion errors, 0 responder rule breaks.
 
 | Test | 2 tiles: runs, coverage | 3 tiles: runs, coverage |
 |---|---|---|
-| `rows_smoke_test` | 3, 40.8% | 3, 36.9% |
-| `rows_random_test` | 60, 71.2% | 60, 75.2% |
-| `rows_host_test` | 3, 29.7% | 3, 30.9% |
-| `rows_length_test` | 6, 62.3% | 8, 58.0% |
-| `rows_xchg_test` | 8, 76.2% | 8, 77.4% |
-| `rows_stall_test` | 12, 61.5% | 12, 63.4% |
-| `rows_error_test` | 11, 75.0% | 11, 72.8% |
-| `rows_missing_test` | 3, 53.6% | 3, 47.9% |
-| `rows_closure_test` | 106, **100.0%** | 108, **100.0%** |
+| `rows_smoke_test` | 3, 46.7% | 3, 43.2% |
+| `rows_random_test` | 60, 76.6% | 60, 73.2% |
+| `rows_host_test` | 3, 26.7% | 3, 27.8% |
+| `rows_length_test` | 6, 66.1% | 8, 62.2% |
+| `rows_xchg_test` | 10, 78.6% | 10, 79.7% |
+| `rows_stall_test` | 12, 65.4% | 12, 67.1% |
+| `rows_error_test` | 11, 77.5% | 11, 75.5% |
+| `rows_missing_test` | 3, 58.3% | 3, 53.1% |
+| `rows_count_test` | 65,540, 26.7% | 65,540, 27.8% |
+| `rows_closure_test` | 108, **100.0%** | 110, **100.0%** |
 
 `make regress TILES=2` and `make regress`. Coverage is per test; only the closure test must
-reach 100%. With 3 real tiles at the top level (`make rows-regress`) every number is the same.
+reach 100%. The runs are those before the entry word (head `f136249`, 3 tiles, seed 1, the same
+command); the coverage of each test moved by 10 covergroups instead of 9 (before, 3 tiles:
+36.9%, 70.2%, 30.9%, 58.0%, 77.4%, 63.4%, 72.8%, 47.9%, 30.9%, 100.0%).
 
 Counted cover points in `rows_closure_test` (the `SVA_COVERS` line of its log):
 
@@ -184,7 +186,7 @@ row mismatches. Bit 4 needs tile errors, which random programs never raise. It r
 `rows_error_test` and `rows_closure_test`; each must report 0 mismatches and an assertion
 error (`regress.py --expect-bug`). Results of 2026-12-05, seed 1. On seeds 1 to 8
 (`make mutants SEED=1,2,3,4,5,6,7,8`, 2026-12-06) every bug was caught by each of its tests on
-all 8 seeds.
+all 8 seeds. After the entry word (2026-12-08, seed 1): 5 of 5 caught, 14 of 14 runs.
 
 | Planted problem | `BUGS` | Row mismatches: random, stall, length | What else fires, in `rows_random_test` | Result |
 |---|---|---|---|---|
@@ -245,7 +247,9 @@ that matches a hit point.
 
 Measured 2026-12-06 from a clean tree (`git clean -xfdq`), `JOBS=2`: `SEED=1` 495 s with both
 builds, `build/cov/` 1.7 GB. The same numbers on seeds 2, 3 and 4 (177 s to 194 s each, builds
-reused). Measured again after the tile-load check was added: the points are the same.
+reused). Measured again after the tile-load check was added, and after the entry word
+(2026-12-08, `SEED=1`, `JOBS=2`): the points are the same. The entry word adds no point:
+`load_wdata` keeps its 75 bits and the table its 30.
 
 | RTL file | Line hit | Line excluded | Line total | Toggle hit | Toggle excluded | Toggle total |
 |---|---:|---:|---:|---:|---:|---:|
@@ -265,7 +269,7 @@ reused). Measured again after the tile-load check was added: the points are the 
 ## Run it
 
 ```bash
-make regress                                  # the 9 tests with 3 tiles
+make regress                                  # the 10 tests with 3 tiles
 make regress TILES=2                          # the same with 2 tiles
 make sim TEST=rows_stall_test SEED=7          # one test
 make mutants                                  # the 5 planted RTL bugs
@@ -290,3 +294,4 @@ the tile. Verilator has 2 states, so an `X` in the reference is 0 and is compare
 | 2026-12-05 | `tile_error_offset` in `cluster_agent_cfg`; `rows_error_test` raises its 3 tile errors 2 clocks after `tile_start`, at random and in the clock of `tile_done`; `c_tile_error_at_done` counted (required with the responder); planted bug `BUG_ERR_AT_DONE`, `BUGS` 5 bits, per-bug mutant tests | Clean tree (`git clean -xfdq`), `JOBS=2`. `make regress`, seeds 1 and 2: 9 of 9, 0 mismatches, 0 assertion errors, closure 100.0% (108 runs), cover hits 30, 2, 1 on both. `make regress TILES=2`, seed 1: 9 of 9, closure 100.0% (106 runs), hits 30, 2, 1. Planted bugs: 5 of 5 caught, bits 0 to 3 by 3 of 3 tests, bit 4 by 2 of 2 through `a_tile_error_seen` only. `make lint` clean. `tools/check_repo.py` 0 problems |
 | 2026-12-06 | Code coverage closed: a 16-tile coverage build; `rows_random_test` with all-ones and all-zeros program words and random first flip-flop rows; a table of 700; a tile error on every tile; `rows_count_test`; `coverage_exclude.txt`, `make coverage` strict | `make coverage` from a clean tree, `JOBS=2`, seeds 1, 2, 3, 4 each by itself: passed, every point hit or excluded (table above). `make regress SEED=1,2,3,4`: 40 of 40 runs passed (10 tests). `make mutants SEED=1`: 5 of 5 bugs caught, 14 of 14 runs |
 | 2026-12-06 | Tile-load check: `cluster_tile_monitor` and the scoreboard compare every program word and first flip-flop row on the tile side with the load port | `make coverage` from a clean tree, `JOBS=2`, seeds 1, 2, 3, 4 each by itself: passed, the same points. `make regress SEED=1,2,3,4`: 40 of 40 runs passed, 0 tile loads wrong. `make mutants SEED=1`: 5 of 5 bugs caught, 14 of 14 runs. Top level `make rows-regress SEED=1` (real tiles, no tile monitor): 9 of 9 passed |
+| 2026-12-08 | The copy entry's load word (sizes proposal, step 2): `xchg_entry` in `cluster_pkg`, the build-time check in `cluster.sv`; entries loaded in the new form, odd entries with ones above the used bits, `cg_xchg_word` | `make regress`, seed 1: 10 of 10, 0 mismatches, 0 assertion errors, closure 100.0% (110 runs). `make regress TILES=2`, seed 1: 10 of 10, closure 100.0% (108 runs). `make mutants`: 5 of 5 caught, 14 of 14 runs. `make coverage`, `SEED=1`: passed, the same points. `make synth`: 292 LUT (+ 23 SRL), 269 FF, 1 RAMB36, as before. `make lint` clean. The top level is not moved yet: `make rows-regress` not run |
