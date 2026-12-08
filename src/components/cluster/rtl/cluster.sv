@@ -42,8 +42,8 @@ module cluster
   import tile_pkg::*;
   import cluster_pkg::*;
 #(
-  parameter int                TILES      = 2,           // 1 to 16
-  parameter int                XCHG_DEPTH = 1024,        // entries in the exchange table
+  parameter int                TILES      = 2,           // 1 to MAX_TILES (16), checked
+  parameter int                XCHG_DEPTH = 1024,        // entries in the exchange table, 2 to 2**LAW, checked
   parameter int                LANES      = DEFAULT_LANES,
   parameter logic [N_BUGS-1:0] BUGS       = '0           // planted bugs, for testbenches only
 ) (
@@ -89,6 +89,18 @@ module cluster
   input  logic              tile_done        [TILES],
   input  logic              tile_error       [TILES]
 );
+
+  // Build-time checks: a tile number has TW bits, so more than 2**TW tiles would alias.
+  if (TILES < 1 || TILES > MAX_TILES) begin : g_bad_tiles
+    $fatal(1, "cluster: TILES = %0d; it must be 1 to %0d (2**TW, TW = %0d tile number bits)",
+           TILES, MAX_TILES, TW);
+  end
+
+  // The table is loaded at a LAW-bit load address, and its RAM needs an address of 1 bit or more.
+  if (XCHG_DEPTH < 2 || XCHG_DEPTH > 2 ** LAW) begin : g_bad_xchg_depth
+    $fatal(1, "cluster: XCHG_DEPTH = %0d; it must be 2 to %0d (2**LAW, LAW = %0d load address bits)",
+           XCHG_DEPTH, 2 ** LAW, LAW);
+  end
 
   // cluster_ctrl
   logic ctrl_xchg_we, ctrl_len_we, ctrl_xchg_run;

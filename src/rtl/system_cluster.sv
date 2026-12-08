@@ -20,10 +20,10 @@ module system_cluster
   import tile_pkg::*;
   import cluster_pkg::*;
 #(
-  parameter int                            TILES      = 2,              // 1 to 16
+  parameter int                            TILES      = 2,              // 1 to MAX_TILES (16), checked
   parameter int                            XCHG_DEPTH = 1024,           // entries in the exchange table
   parameter int                            LANES      = DEFAULT_LANES,
-  parameter int                            PROG_DEPTH = 1024,           // instructions per tile
+  parameter int                            PROG_DEPTH = 1024,           // instructions per tile, 2 to 2**LAW, checked
   parameter logic [system_pkg::N_BUGS-1:0] BUGS       = '0              // planted bugs; 0 = none
 ) (
   input  logic              clk,
@@ -52,6 +52,19 @@ module system_cluster
   output logic              error,
   output logic [31:0]       cycles
 );
+
+  // Build-time checks: a tile number has TW bits, so more than 2**TW tiles would alias.
+  if (TILES < 1 || TILES > MAX_TILES) begin : g_bad_tiles
+    $fatal(1, "system_cluster: TILES = %0d; it must be 1 to %0d (2**TW, TW = %0d tile number bits)",
+           TILES, MAX_TILES, TW);
+  end
+
+  // A program is loaded at a LAW-bit load address, and the tile's program RAM needs an address of
+  // 1 bit or more.
+  if (PROG_DEPTH < 2 || PROG_DEPTH > 2 ** LAW) begin : g_bad_prog_depth
+    $fatal(1, "system_cluster: PROG_DEPTH = %0d; it must be 2 to %0d (2**LAW, LAW = %0d load address bits)",
+           PROG_DEPTH, 2 ** LAW, LAW);
+  end
 
   // cluster to the tiles
   logic             tile_start;

@@ -28,7 +28,7 @@ module lanesim
   import hostlink_pkg::cmd_t;
   import hostlink_pkg::RSP_W;
 #(
-  parameter int                            TILES      = 2,      // tiles in the cluster, 1 to 16
+  parameter int                            TILES      = 2,      // tiles in the cluster, 1 to 16, checked
   parameter int                            PROG_DEPTH = 1024,   // instructions per tile
   parameter int                            XCHG_DEPTH = 1024,   // entries in the exchange table
   parameter int                            DEPTH      = 16,     // words in each hostlink FIFO
@@ -52,6 +52,12 @@ module lanesim
   output logic [31:0] value,
   output logic        fault
 );
+
+  // Build-time check: a tile number has cluster_pkg::TW bits, so more tiles would alias.
+  if (TILES < 1 || TILES > cluster_pkg::MAX_TILES) begin : g_bad_tiles
+    $fatal(1, "lanesim: TILES = %0d; it must be 1 to %0d (2**TW, TW = %0d tile number bits)",
+           TILES, cluster_pkg::MAX_TILES, cluster_pkg::TW);
+  end
 
   // hostlink_reset for the cpu and hostlink_regs
   logic             host_rst_n;
