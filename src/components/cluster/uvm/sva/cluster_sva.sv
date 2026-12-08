@@ -41,7 +41,7 @@ module cluster_sva
   input logic        rst_n,
   input logic        load_we,
   input load_sel_e   load_sel,
-  input logic [74:0] load_wdata,
+  input logic [LW-1:0] load_wdata,
   input logic        row_we,
   input logic        row_re,
   input tile_t       row_tile,
@@ -202,8 +202,8 @@ module cluster_sva
       x_len       <= 0;
       for (int k = 0; k < TILES; k++) tile_clocks[k] <= 0;
     end else begin
-      if (load_we && !busy && load_sel == LOAD_XCHG_LEN && int'(load_wdata[10:0]) <= XCHG_DEPTH)
-        x_len <= int'(load_wdata[10:0]);
+      if (load_we && !busy && load_sel == LOAD_XCHG_LEN && int'(load_wdata[XLW-1:0]) <= XCHG_DEPTH)
+        x_len <= int'(load_wdata[XLW-1:0]);
       if (tile_start) begin
         busy_clocks <= 0;
         stalls      <= 0;

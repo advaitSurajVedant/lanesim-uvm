@@ -53,7 +53,7 @@ class rows_model;
       LOAD_FF_BASE:  if (tile_ok(k)) ff_base[k] = word[AW-1:0];
                      else flag(E_LOAD_TILE);
       LOAD_XCHG:     table_[addr] = xchg_entry_t'(word[XW-1:0]);
-      LOAD_XCHG_LEN: if (int'(word[10:0]) <= XCHG_DEPTH) len = int'(word[10:0]);
+      LOAD_XCHG_LEN: if (int'(word[XLW-1:0]) <= XCHG_DEPTH) len = int'(word[XLW-1:0]);
                      else flag(E_LEN);
     endcase
   endfunction

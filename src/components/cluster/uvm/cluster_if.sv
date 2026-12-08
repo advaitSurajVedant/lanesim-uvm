@@ -14,7 +14,7 @@ interface cluster_if (input logic clk);
   logic             load_we;
   load_sel_e        load_sel;
   tile_t            load_tile;
-  logic [AW-1:0]    load_addr;
+  logic [LAW-1:0]   load_addr;
   logic [LW-1:0]    load_wdata;
   // row port
   logic             row_we;
