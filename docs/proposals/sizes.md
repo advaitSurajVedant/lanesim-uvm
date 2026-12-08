@@ -1,0 +1,163 @@
+# Proposal: sizes as parameters
+
+**State:** proposal, 2026-12-08. Nothing here is built. It needs the decisions D1 to D6 at the
+end. Until then the sizes stay as the [README](../../README.md#how-large-a-design-fits-today)
+states them.
+
+## Why
+
+Three sizes are fixed today. Together they stop a design at 3,723 LUTs (measured, 12 of 16 tiles,
+`scale.py` in the [compiler](../../src/components/compiler/README.md#measured-size)).
+
+| Size | Today | What it stops |
+|---|---|---|
+| Tiles | 16: a tile number is 4 bits | A design that needs 17 tiles (5,575 LUTs) is refused |
+| Rows in one tile | 1,024: a row address is 10 bits | Rows fill a tile at 641 to 737 LUTs |
+| Instructions in one tile | 1,024 | The longest program a tile can hold |
+| Rows copied between tiles per cycle | 1,024 entries | 203 are used at 3,723 LUTs |
+
+This proposal turns them into sizes chosen when the machine is built. It does not make the
+machine faster and it does not change how a design is split. Those are separate proposals.
+
+## What is fixed today, and where
+
+Every line below was found by reading the code on 2026-12-08 (`main` at `1c878fa`).
+
+| Size | Its constant | Where the same number is written again as a literal |
+|---|---|---|
+| Tile number, 4 bits | `TW` in `cluster_pkg`. `TILE_W` in `hostlink_pkg` is a second, separate constant | `system.sv` ports (`[3:0]`), the compiler (`TILE_BITS = 4`), the firmware (`& 0xF`), the image's row words, the testbenches |
+| Row address, 10 bits. Row field 11 bits. Instruction 75 bits = 4 + 16 + 5 x 11 | `AW`, `RW`, `IW` in `tile_pkg` | The compare with the first flip-flop row: two 5-bit halves looked up in 32-entry tables (`tile_decode`, `tile_state`). Hostlink ports (`[10:0]`, `[9:0]`). `LW = 75` in `cluster_pkg` and `DATA_W = 75` in `hostlink_pkg`. Firmware masks (`0x7FF`, `0x3FF`). The compiler's `isa.py` (a test compares it with `tile_pkg`) |
+| Program depth, 1,024 | `PROG_DEPTH`, already a module parameter | The load address is 10 bits in the command, so a deeper program memory cannot be loaded. Firmware and compiler limits |
+| Copy table, 1,024 entries | `XCHG_DEPTH`, already a module parameter | 11-bit length counters in the cluster. The same 10-bit load address |
+| Command, 93 bits = 2 + 4 + 12 + 75 | `CMD_W` in `hostlink_pkg` | The registers: `CMD2` holds bits 92:64 in 29 of its 32 bits, so 3 are spare. One more row address bit needs 6: 5 in the instruction and 1 in the address |
+| Image | | An instruction is 3 words. A copy entry is 1 word (30 bits). A row word is a flag, 4 tile bits and 11 field bits |
+
+About 220 testbench lines hold these numbers as literals (counted with grep, approximate):
+hostlink 65, machine 62, system 61, tile 18, cluster 9, tiles + cluster 3.
+
+## The proposal
+
+**1. One home for each size.**
+
+| Size | Home | Range | Default |
+|---|---|---|---|
+| Row address bits, `AW` | `tile_pkg` | 10 to 14 | 10 |
+| Tile number bits, `TW` | `cluster_pkg` | 4 to 10 | 4 |
+| Program depth, `PROG_DEPTH` | module parameter, as today | up to 2^18 | 1,024 |
+| Copy table depth, `XCHG_DEPTH` | module parameter, as today | up to 2^18 | 1,024 |
+
+Everything else is computed from these: the row field, the instruction width, the load word,
+the address and counter widths, the compare tables. The hostlink does not import another
+component's package. It gets its widths as module parameters, set in `system.sv`, where the
+components meet.
+
+`AW` stops at 14 because the instruction is then 95 bits: still 3 words in the image and 3
+data registers. `TW` stops at 10 (1,024 tiles) because the tile field of the push register
+below is 10 bits.
+
+**2. A software interface that does not move with the sizes.** Today the firmware shifts and
+masks by numbers that follow the sizes. With fixed field positions, sized for the largest
+machine, one firmware binary runs on every configuration.
+
+| Part | Today | Proposed (version 2) |
+|---|---|---|
+| Registers | `CMD0`, `CMD1`: data 63:0. `CMD2`: op, tile, addr, data 74:64, and the push | `CMD0`, `CMD1`, `CMD2`: data 95:0. New `CMD3`: op in 31:30, tile in 29:20, addr in 19:0, and the push. `STATUS`, `RSP0`, `RSP1` move up by 4 bytes |
+| `addr` of a `LOAD` | kind in 11:10, address in 9:0 | kind in 19:18, address in 17:0 |
+| `addr` of a `WRITE` or `READ` | row field in 10:0 | row field in 15:0 |
+| Copy entry as loaded | 30 bits in one word | Source in data 31:0, destination in data 63:32, each tile in 25:16 and row field in 15:0 |
+| Image | Mark `LSM1`. Entry 1 word. Row word: flag, tile 14:11, field 10:0 | Mark `LSM2`. A header word with the sizes it was compiled for. Entry 2 words. Row word: flag in 31, tile in 25:16, field in 15:0 |
+| Sizes of the machine | The firmware cannot read them | A read-only register `SIZES`: tiles, `AW`, log2 of the two depths |
+
+The hardware uses only the low bits it needs of each field. The firmware compares the image's
+header with `SIZES` and ends with code 1 when they differ. That also answers the open question
+of the tile count: today an image for another tile count ends with code 3 at step 1, or runs
+with a leftover program in an unused tile.
+
+**3. Checks at build time.** None exist today. `TILES` above 2^`TW` makes tile numbers alias
+with no error. Proposed: the build stops when `TILES` exceeds 2^`TW`, when a depth exceeds
+what its address field holds, or when `AW` is outside 10 to 14.
+
+**4. The compiler names its target.** Flags for the sizes, written into the image header. It
+also checks what only the firmware checks today: the copy entries against the table depth, and
+the input and output rows against 256.
+
+## What it costs
+
+Estimates from bit counts until built. The commands named measure them.
+
+| `AW` | Rows in one tile | Instruction bits | Row memory | Program memory at the same depth |
+|---:|---:|---:|---:|---:|
+| 10 | 1,024 | 75 | 66 kbit | 77 kbit |
+| 11 | 2,048 | 80 | 131 kbit | 164 kbit |
+| 12 | 4,096 | 85 | 262 kbit | 348 kbit |
+| 13 | 8,192 | 90 | 524 kbit | 737 kbit |
+| 14 | 16,384 | 95 | 1,049 kbit | 1,556 kbit |
+
+| Cost | What is known | How it gets measured |
+|---|---|---|
+| Memory per LUT of the design | 139 bits today (75 program + 64 row). 159 bits at `AW` 14 | Arithmetic |
+| Clock speed of the tile | The compare with the first flip-flop row uses 32-entry tables for two 5-bit halves. At `AW` 11 and 12 the halves are 6 bits and the tables 64 entries. At 13 and 14 it needs wider halves or a third piece. The effect on the clock is not known | `make fmax` in the tile at each `AW` |
+| Clock speed with more tiles | The cluster picks one tile's row out of `TILES`. That choice grows with the tile count. Not known above 3 tiles | `make fmax-system-cluster` at 16, 32 and 64 tiles |
+| Clocks per simulated cycle | The formula does not change: longest tile program + rows copied + 16. A tile 4 times deeper takes about 4 times the clocks | `scale.py`, then `make perf` |
+| Default sizes | No change expected in area, clock or clocks per cycle | `make synth`, `make fmax`, `make perf` before and after |
+
+## What a size buys
+
+Estimates, from two measurements of today's split: 5,575 LUTs need 17 tiles of 1,024 rows
+(328 LUTs of the design per 1,024 rows, with the logic that runs on more than one tile), and
+the fullest tile runs 737 LUTs. How the split behaves on more tiles is not measured. The
+memory is the tiles' row and program memories, with a program as deep as the rows.
+
+| Tiles | `AW` | Design LUTs that fit, about | Block RAM bits | Longest tile program, about |
+|---:|---:|---:|---:|---:|
+| 16 | 10 | 3,723 on 12 of them (measured) | 2.3 Mbit | 737 (measured) |
+| 16 | 12 | 21,000 | 9.8 Mbit | 2,900 |
+| 64 | 12 | 84,000 | 39 Mbit | 2,900 |
+| 64 | 14 | 336,000 | 167 Mbit | 11,800 |
+| 96 | 14 | 500,000 | 250 Mbit | 11,800 |
+
+A simulated cycle takes the longest tile program, plus the rows copied between tiles, plus 16
+clocks (957 today, of them 203 rows copied).
+
+So the formats stop being the limit. Block RAM and the repeat of logic across tiles become
+the limit, and the simulated speed falls with the depth of a tile. The proposals that follow
+this one (a split that repeats less logic, a copy of more than one row per clock) decide how
+far a given FPGA goes.
+
+## How it gets verified
+
+| Step | Check |
+|---|---|
+| Default sizes | Every check passes as today. Results are the same except where version 2 changes the registers and the image. Code coverage is closed again under the same three reasons |
+| Testbenches | They take the sizes from the packages. No literal of a size stays |
+| A second configuration, in the full check only | `AW` 12, `TW` 6, both depths 4,096. Every component's regression. Every planted bug on one seed |
+| The top bits | New tests use a tile above 15, a row above 1,023 and a program longer than 1,024. A planted bug that drops the top address bit must be caught |
+| A design that does not fit today | 12 copies of `mac12` (5,575 LUTs, 17 tiles needed today) on the whole machine against Verilator, 0 mismatches |
+| Build-time checks | A build with `TILES` above 2^`TW` must fail |
+
+## Order of work
+
+Each step is its own branch with its own check before the merge.
+
+| Step | What | Changes behaviour |
+|---|---|---|
+| 0 | Fixes the inventory found, sizes unchanged: one constant for the tile number bits, `LW` and `DATA_W` from `IW`, the build-time checks, the compiler's two missing checks | No |
+| 1 | Testbench literals become package constants | No |
+| 2 | Software interface version 2 at the default sizes: registers, load words, image, firmware, compiler, `SIZES` | Yes: the register offsets and the image |
+| 3 | `AW` as a build-time choice. 10 to 12 first. 13 and 14 after the clock is measured | Only in a non-default build |
+| 4 | `TW` up to 10. The second configuration in the full check. The 5,575-LUT design on the machine | Only in a non-default build |
+
+Found by the same inventory and fixed apart from this proposal: the compiler models the copy
+between tiles with a delay of 3 clocks, the cluster's is 5 since 2026-12-05. Results are not
+affected (the cluster waits by itself). The predicted waits and the chosen order can be.
+
+## Decisions for the owner
+
+| | Question | Recommendation |
+|---|---|---|
+| D1 | How is a size chosen: a package constant set by a build macro with a default, or module parameters with the types declared inside the modules? | The package constant. The UVM classes read `tile_pkg::AW` as they do today. Module parameters would make every class that holds a row or an instruction a parameterised class. One build is one configuration either way |
+| D2 | Version 2 of the software interface, with fixed field positions and a `SIZES` register? It changes the register offsets and the image format once | Yes. Without it the firmware and the image layout change with every configuration |
+| D3 | The ranges: `AW` 10 to 14, `TW` 4 to 10, depths up to 2^18? | Yes. Above `AW` 14 an instruction needs a fourth word |
+| D4 | Do the defaults stay 16 tiles, 1,024 rows, 1,024 instructions? | Yes. Every number published so far stays valid |
+| D5 | The second configuration that is regressed: `AW` 12, `TW` 6, depths 4,096, in the full check only? | Yes. It is the largest size whose compare still splits into two halves of at most 6 bits |
+| D6 | May steps 0 and 1 start before the other answers? They change no behaviour | Yes |
