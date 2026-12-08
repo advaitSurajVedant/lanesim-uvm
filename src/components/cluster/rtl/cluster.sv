@@ -54,7 +54,7 @@ module cluster
   input  logic              load_we,
   input  load_sel_e         load_sel,
   input  tile_t             load_tile,
-  input  logic [AW-1:0]     load_addr,
+  input  logic [LAW-1:0]    load_addr,
   input  logic [LW-1:0]     load_wdata,
 
   // host side: row port, one row of one tile
@@ -76,7 +76,7 @@ module cluster
   // tile side: to the tiles
   output logic              tile_start,
   output logic              tile_prog_we     [TILES],
-  output logic [AW-1:0]     tile_prog_addr,
+  output logic [LAW-1:0]    tile_prog_addr,
   output instr_t            tile_prog_wdata,
   output logic [AW-1:0]     tile_cfg_ff_base [TILES],
   output logic              tile_row_we      [TILES],
@@ -106,7 +106,7 @@ module cluster
     .load_we        (load_we),
     .load_sel       (load_sel),
     .load_tile      (load_tile),
-    .load_len       (load_wdata[10:0]),
+    .load_len       (load_wdata[XLW-1:0]),
     .load_ff_base   (load_wdata[AW-1:0]),
     .row_we         (row_we),
     .row_re         (row_re),
@@ -135,7 +135,7 @@ module cluster
     .ctrl_len_we   (ctrl_len_we),
     .load_addr     (load_addr),
     .load_entry    (load_wdata[XW-1:0]),
-    .load_len      (load_wdata[10:0]),
+    .load_len      (load_wdata[XLW-1:0]),
     .busy          (busy),
     .ctrl_xchg_run (ctrl_xchg_run),
     .xchg_fin      (xchg_fin),
