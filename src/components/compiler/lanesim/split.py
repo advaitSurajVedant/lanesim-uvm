@@ -35,6 +35,11 @@ XCHG_LAG = 5
 TILE_BITS = 4               # a tile number on every port
 XCHG_DEPTH = 1024           # entries in the cluster's exchange table, its default XCHG_DEPTH
 XCHG_HEX_DIGITS = 8         # xchg.hex: one 30-bit entry per line
+# The copy entry's load word (cluster/README.md, Loading; XL_* in cluster_pkg.sv): two 32-bit
+# halves, the source, then the destination, each the row field in 15:0 and the tile in 25:16.
+XL_TILE = 16                # a tile's lowest bit in its half
+XL_TILE_W = 10
+XL_ROW_W = 16
 
 
 @dataclass
@@ -57,8 +62,24 @@ class Entry:
     flop: int = -1                                 # the design flip-flop it carries
 
     def word(self):
+        """The entry as the table holds it, 30 bits (xchg.hex)."""
         return ((self.src_tile << (2 * isa.RW + TILE_BITS)) | (isa.field(*self.src) << (isa.RW + TILE_BITS))
                 | (self.dst_tile << isa.RW) | isa.field(*self.dst))
+
+    def load_words(self):
+        """The entry's two load words: the source's, then the destination's, each the row field in
+        15:0 and the tile in 25:16."""
+        return tuple(_half(t, isa.field(*f)) for t, f in ((self.src_tile, self.src),
+                                                          (self.dst_tile, self.dst)))
+
+
+def _half(tile, field):
+    """One half of a copy entry's load word."""
+    if not 0 <= tile < 1 << XL_TILE_W:
+        raise CompileError(f'tile {tile} does not fit the {XL_TILE_W} tile bits of a copy entry')
+    if not 0 <= field < 1 << XL_ROW_W:
+        raise CompileError(f'row field {field:#x} does not fit the {XL_ROW_W} bits of a copy entry')
+    return (tile << XL_TILE) | field
 
 
 @dataclass
@@ -414,11 +435,12 @@ def check(nl, cp, cycles=200, lanes=64, seed=1):
 
 
 # ---- Output files ------------------------------------------------------------------------------
-def write_all(cp, out_dir, srcs):
+def write_all(cp, out_dir, srcs, sizes=None):
     """tile<k>/ with each tile's files (emit.write_all), then xchg.hex, map.json,
-    cluster_map_pkg.sv, ref_lanes.sv and image.hex for the whole cluster. The image is built
-    first: a design it refuses writes no file."""
-    words = image.from_split(cp)
+    cluster_map_pkg.sv, ref_lanes.sv and image.hex for the whole cluster. sizes: the image's sizes
+    word (image.sizes_word), by default the default machine's. The image is built first: a design
+    it refuses writes no file."""
+    words = image.from_split(cp, sizes)
     os.makedirs(out_dir, exist_ok=True)
     for p in cp.parts:
         d = os.path.join(out_dir, f'tile{p.index}')

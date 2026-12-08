@@ -13,7 +13,7 @@ import argparse
 import sys
 import time
 
-from lanesim import netlist, compile as comp, emit, model, split
+from lanesim import netlist, compile as comp, emit, image, isa, model, split
 
 
 def main():
@@ -36,6 +36,12 @@ def main():
                     help=f'entries the exchange table holds (default {split.XCHG_DEPTH}, the '
                          'cluster\'s XCHG_DEPTH); a design that needs more is refused')
     args = ap.parse_args()
+    try:
+        # the image's sizes word, checked before anything runs
+        args.sizes = image.sizes_word(args.tiles, isa.AW, args.tile_instr, args.xchg_depth)
+    except netlist.CompileError as e:
+        print(f'lsc: error: {e}', file=sys.stderr)
+        return 1
     if args.tiles > 1:
         return main_split(args)
 
@@ -48,7 +54,7 @@ def main():
         if prog.rows_used > args.tile_rows:
             raise netlist.CompileError(f'design needs {prog.rows_used} rows; one tile has '
                                        f'{args.tile_rows}')
-        emit.write_all(prog, args.out, args.srcs)
+        emit.write_all(prog, args.out, args.srcs, sizes=args.sizes)
         t2 = time.time()
     except netlist.CompileError as e:
         print(f'lsc: error: {e}', file=sys.stderr)
@@ -103,7 +109,7 @@ def main_split(args):
         nl = netlist.load(json_path, args.top)
         cp = split.split(nl, args.tiles, rows=args.tile_rows, instr=args.tile_instr,
                          latency=args.latency, xchg=args.xchg_depth)
-        split.write_all(cp, args.out, args.srcs)
+        split.write_all(cp, args.out, args.srcs, sizes=args.sizes)
         t2 = time.time()
     except netlist.CompileError as e:
         print(f'lsc: error: {e}', file=sys.stderr)

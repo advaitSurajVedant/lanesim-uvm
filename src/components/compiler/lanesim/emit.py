@@ -29,11 +29,12 @@ def _bits(ports):
     return out
 
 
-def write_all(prog, out_dir, srcs, with_image=True):
+def write_all(prog, out_dir, srcs, with_image=True, sizes=None):
     """Every output file of a single-tile program. with_image=False: no image.hex (a tile's share
-    of a split design, whose image is the cluster's). The image is built first: a design it
-    refuses writes no file."""
-    words = image.from_program(prog) if with_image else None
+    of a split design, whose image is the cluster's). sizes: the image's sizes word
+    (image.sizes_word), by default the default machine's with 1 tile. The image is built first: a
+    design it refuses writes no file."""
+    words = image.from_program(prog, sizes) if with_image else None
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, 'prog.hex'), 'w') as f:
         for w in prog.words:

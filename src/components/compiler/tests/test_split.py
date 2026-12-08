@@ -138,13 +138,18 @@ def evaluate(expr, **names):
 
 
 def test_the_tile_bits_and_the_table_depth_are_the_cluster_s():
-    """TILE_BITS (and the image's tile field) against TW in cluster_pkg.sv. XCHG_DEPTH against
+    """TILE_BITS against TW in cluster_pkg.sv (the image's row word has a tile field of its own,
+    10 bits, C27). The copy entry's load word against XL_* in cluster_pkg.sv. XCHG_DEPTH against
     the default of the cluster's parameter in cluster.sv: DEFAULT_XCHG_DEPTH = 1 << LAW in
     cluster_pkg.sv, LAW = AW from tile_pkg.sv. --tile-instr's default in lsc.py against
     DEFAULT_PROG_DEPTH = ROWS = 1 << AW in tile_pkg.sv. Any one file changing alone makes this fail."""
     tile_pkg, cluster_pkg = TILE_PKG.read_text(), CLUSTER_PKG.read_text()
     tw = int(re.search(r'localparam int TW\s*=\s*(\d+);', cluster_pkg).group(1))
-    assert split.TILE_BITS == image.TILE_BITS == tw
+    assert split.TILE_BITS == tw
+    xl = {n: int(re.search(rf'localparam int {n}\s*=\s*(\d+);', cluster_pkg).group(1))
+          for n in ('XL_TILE', 'XL_TILE_W', 'XL_ROW_W', 'XL_ROW', 'XL_HALF')}
+    assert (split.XL_TILE, split.XL_TILE_W, split.XL_ROW_W) == (xl['XL_TILE'], xl['XL_TILE_W'], xl['XL_ROW_W'])
+    assert xl['XL_ROW'] == 0 and xl['XL_HALF'] == 32           # load_words(): the field at bit 0, two 32-bit words
     aw = evaluate(localparam(tile_pkg, 'AW'))
     law = evaluate(localparam(cluster_pkg, 'LAW'), AW=aw)
     xchg_depth = evaluate(localparam(cluster_pkg, 'DEFAULT_XCHG_DEPTH'), LAW=law)
