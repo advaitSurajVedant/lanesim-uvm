@@ -118,7 +118,7 @@ The image is the compiled design and nothing else: the tile programs, the exchan
 starting rows and the map of input and output rows. No test vectors, no expected values, no
 checks added to the design ([README](../../../README.md#two-questions)). The CPU in `lanesim`
 takes it word by word from its input stream and passes it on to the tiles
-([fw/README.md](../../fw/README.md)). Tested here by `tests/test_image.py` (C25 to C28) and streamed into
+([fw/README.md](../../fw/README.md)). Tested here by `tests/test_image.py` (C25 to C28, C33, C35 to C37) and streamed into
 `lanesim` by the machine's tests ([uvm/README.md](../../uvm/README.md#machine-lanesim-lanesim)).
 Stage 2 of the machine's tests compares the machine with the RTL
 ([uvm/README.md](../../uvm/README.md#machine-lanesim-lanesim)).
