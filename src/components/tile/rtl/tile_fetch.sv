@@ -10,7 +10,7 @@
 module tile_fetch
   import tile_pkg::*;
 #(
-  parameter int PROG_DEPTH = 1024
+  parameter int PROG_DEPTH = DEFAULT_PROG_DEPTH
 ) (
   input  logic                          clk,
   input  logic                          rst_n,

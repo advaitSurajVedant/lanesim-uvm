@@ -21,6 +21,7 @@ package tile_pkg;
   localparam int RW    = AW + 1;        // row field: {nb, addr}
   localparam int IW    = 4 + 16 + 5*RW; // 75-bit instruction
   localparam int DEFAULT_LANES = 64;    // tests per tile: bit i of every row belongs to test i
+  localparam int DEFAULT_PROG_DEPTH = ROWS;  // 1,024: a program as deep as the rows
 
   typedef enum logic [3:0] {
     OP_NOP  = 4'h0,  // do nothing for one slot

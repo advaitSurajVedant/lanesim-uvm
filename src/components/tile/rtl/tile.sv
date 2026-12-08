@@ -33,7 +33,7 @@ module tile
   import tile_pkg::*;
 #(
   parameter int                     LANES      = DEFAULT_LANES,
-  parameter int                     PROG_DEPTH = 1024,
+  parameter int                     PROG_DEPTH = DEFAULT_PROG_DEPTH,
   parameter int                     MIN_DIST   = DEFAULT_MIN_DIST,  // slots from a write to a read of it, 1 to 6
   parameter int                     TT_COPIES  = 4,         // copies of the truth-table register in EX
   parameter logic [TILE_N_BUGS-1:0] BUGS       = '0         // planted bugs, one bit each (tile_pkg)

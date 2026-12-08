@@ -18,6 +18,7 @@ package cluster_pkg;
   localparam int LW        = IW;          // 75: load word, the longest one is an instruction
   localparam int LAW       = AW;          // 10: load address, a table is at most 2^LAW deep
   localparam int XLW       = LAW + 1;     // 11: the exchange length, 0 to 2^LAW entries
+  localparam int DEFAULT_XCHG_DEPTH = 1 << LAW;  // 1,024: as deep as the load address reaches
 
   typedef logic [TW-1:0] tile_t;
 

@@ -21,9 +21,9 @@ module system_cluster
   import cluster_pkg::*;
 #(
   parameter int                            TILES      = 2,              // 1 to MAX_TILES (16), checked
-  parameter int                            XCHG_DEPTH = 1024,           // entries in the exchange table
+  parameter int                            XCHG_DEPTH = DEFAULT_XCHG_DEPTH,  // entries in the exchange table
   parameter int                            LANES      = DEFAULT_LANES,
-  parameter int                            PROG_DEPTH = 1024,           // instructions per tile, 2 to 2**LAW, checked
+  parameter int                            PROG_DEPTH = DEFAULT_PROG_DEPTH,  // instructions per tile, 2 to 2**LAW, checked
   parameter logic [system_pkg::N_BUGS-1:0] BUGS       = '0              // planted bugs; 0 = none
 ) (
   input  logic              clk,

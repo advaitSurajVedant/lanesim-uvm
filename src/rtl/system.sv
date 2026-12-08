@@ -29,8 +29,8 @@ module system
   import hostlink_pkg::DATA_W;
 #(
   parameter int                            TILES      = 2,      // tiles in the cluster, 1 to 16, checked
-  parameter int                            PROG_DEPTH = 1024,   // instructions per tile
-  parameter int                            XCHG_DEPTH = 1024,   // entries in the exchange table
+  parameter int                            PROG_DEPTH = tile_pkg::DEFAULT_PROG_DEPTH,  // instructions per tile
+  parameter int                            XCHG_DEPTH = cluster_pkg::DEFAULT_XCHG_DEPTH,  // entries in the exchange table
   parameter int                            DEPTH      = 16,     // words in each hostlink FIFO
   parameter logic [system_pkg::N_BUGS-1:0] BUGS       = '0      // planted bugs; 0 = none
 ) (

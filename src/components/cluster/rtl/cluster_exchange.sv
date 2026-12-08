@@ -33,7 +33,7 @@ module cluster_exchange
   import cluster_pkg::*;
 #(
   parameter int                TILES      = 2,
-  parameter int                XCHG_DEPTH = 1024,
+  parameter int                XCHG_DEPTH = DEFAULT_XCHG_DEPTH,
   parameter int                LANES      = DEFAULT_LANES,
   parameter logic [N_BUGS-1:0] BUGS       = '0
 ) (
