@@ -96,9 +96,9 @@ class lanesim_scoreboard extends uvm_component;
   endfunction
 
   // A row's physical place in tile t at bank `bank`, by the tile's rule with the image's ff_base.
-  function int unsigned phys(int unsigned t, logic [9:0] addr, bit nb, bit bank);
+  function int unsigned phys(int unsigned t, logic [AW-1:0] addr, bit nb, bit bank);
     bit in_ff = t < cur.plan.img.ff_base.size() && addr >= cur.plan.img.ff_base[t];
-    return {addr[9:1], addr[0] ^ (in_ff & (bank ^ nb))};
+    return {addr[AW-1:1], addr[0] ^ (in_ff & (bank ^ nb))};
   endfunction
 
   // ---- The run ---------------------------------------------------------------------------------
@@ -155,7 +155,7 @@ class lanesim_scoreboard extends uvm_component;
     if (o.kind != hostlink_uvm_pkg::OBS_CMD || cur == null) return;
     if (o.c.op == CMD_RUN) n_run++;
     if (o.c.op == CMD_RUN || o.c.op == CMD_READ) begin
-      int unsigned k = {o.c.tile, o.c.addr[10:0]};
+      int unsigned k = {o.c.tile, o.c.addr[ROWF_W-1:0]};
       pending.push_back(o.c.op == CMD_RUN ? -1 : cur.plan != null && cur.plan.img.out_bit.exists(k) ? cur.plan.img.out_bit[k] : -2);
       pend_step.push_back(n_run);
     end
@@ -177,10 +177,10 @@ class lanesim_scoreboard extends uvm_component;
 
   static function string cmd_str(cmd_t c);
     case (c.op)
-      CMD_WRITE: return $sformatf("WRITE tile %0d field %03h data %016h", c.tile, c.addr[10:0], c.data[63:0]);
+      CMD_WRITE: return $sformatf("WRITE tile %0d field %03h data %016h", c.tile, c.addr[ROWF_W-1:0], c.data[63:0]);
       CMD_RUN:   return $sformatf("RUN %0d", c.data[31:0]);
-      CMD_READ:  return $sformatf("READ tile %0d field %03h", c.tile, c.addr[10:0]);
-      default:   return $sformatf("LOAD kind %0d tile %0d addr %0d word %h", c.addr[11:10], c.tile, c.addr[9:0], c.data);
+      CMD_READ:  return $sformatf("READ tile %0d field %03h", c.tile, c.addr[ROWF_W-1:0]);
+      default:   return $sformatf("LOAD kind %0d tile %0d addr %0d word %h", c.addr[ADDR_W-1:LADDR_W], c.tile, c.addr[LADDR_W-1:0], c.data);
     endcase
   endfunction
 
@@ -236,15 +236,15 @@ class lanesim_scoreboard extends uvm_component;
         if (o.prog[t][i] === img.prog[t][i]) cmp[0]++;
         else
           bad(0, $sformatf("tile %0d program word %0d: %h, the image has %h", t, i, o.prog[t][i], img.prog[t][i]));
-      if (o.ff_base[t] === 10'(img.ff_base[t])) cmp[0]++;
+      if (o.ff_base[t] === AW'(img.ff_base[t])) cmp[0]++;
       else
         bad(0, $sformatf("tile %0d cfg_ff_base %0d, the image has %0d", t, o.ff_base[t], img.ff_base[t]));
     end
     foreach (img.xchg[i])
-      if (o.xchg[i] === img.xchg[i][29:0]) cmp[0]++;
+      if (o.xchg[i] === img.xchg[i][XW-1:0]) cmp[0]++;
       else
-        bad(0, $sformatf("exchange entry %0d: %h, the image has %h", i, o.xchg[i], img.xchg[i][29:0]));
-    if (o.xchg_len === 11'(img.xchg.size())) cmp[0]++;
+        bad(0, $sformatf("exchange entry %0d: %h, the image has %h", i, o.xchg[i], img.xchg[i][XW-1:0]));
+    if (o.xchg_len === XLW'(img.xchg.size())) cmp[0]++;
     else
       bad(0, $sformatf("exchange length %0d, the image has %0d", o.xchg_len, img.xchg.size()));
   endfunction
@@ -265,19 +265,19 @@ class lanesim_scoreboard extends uvm_component;
       cycles_cmp++;
     end
     for (int k = 0; k < N_FF; k++)
-      if (FF_CMP[k]) row(o, FF_TILE[k], phys(FF_TILE[k], 10'(FF_ROW[k]), 1'b0, bank), ff[k],
+      if (FF_CMP[k]) row(o, FF_TILE[k], phys(FF_TILE[k], AW'(FF_ROW[k]), 1'b0, bank), ff[k],
                          $sformatf("flip-flop %s", ff_name(k)));
     for (int i = 0; i < N_MBOX; i++)
       if (FF_CMP[MBOX_FF[i]]) row(o, MBOX_TILE[i], MBOX_ROW[i], ff[MBOX_FF[i]],
                                   $sformatf("mailbox of flip-flop %s", ff_name(MBOX_FF[i])));
     if (o.cyc > 0)
       for (int b = 0; b < N_OUT; b++)
-        row(o, OUT_TILE[b], phys(OUT_TILE[b], OUT_FIELD[b][9:0], OUT_FIELD[b][10], bank), r.out_bits[b],
+        row(o, OUT_TILE[b], phys(OUT_TILE[b], OUT_FIELD[b][AW-1:0], OUT_FIELD[b][AW], bank), r.out_bits[b],
             $sformatf("output %s", out_bit_name(b)));
   endfunction
 
   function void row(lanesim_cycle_obs o, int unsigned t, int unsigned p, logic [63:0] w, string what);
-    int unsigned k = t * 1024 + p;
+    int unsigned k = t * ROWS + p;
     logic [63:0] got = o.rows.exists(k) ? o.rows[k] : 'x;
     if (got === w) cmp[2]++;
     else begin
@@ -333,7 +333,7 @@ class lanesim_scoreboard extends uvm_component;
       why = $sformatf("value %h, run %0d had %h", got.value, e.same_as, values[e.same_as]);
     else if (e.differs_from >= 0 && got.value === values[e.differs_from])
       why = $sformatf("value %h, the same as run %0d", got.value, e.differs_from);
-    else if (e.tiles >= 0 && got.tile_error !== 16'(e.tiles))
+    else if (e.tiles >= 0 && got.tile_error !== MAX_TILES'(e.tiles))
       why = $sformatf("tiles in error %b", got.tile_error);
     if (why != "")
       bad(4, $sformatf("%s; expected %s. Pins: %s", why, e.convert2string(), got.convert2string()));

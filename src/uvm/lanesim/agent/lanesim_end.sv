@@ -5,7 +5,7 @@ class lanesim_end extends uvm_object;
   `uvm_object_utils(lanesim_end)
   bit          done, pass, fail, fault;
   logic [31:0] value;
-  logic [15:0] tile_error;               // bit k: tile k's error at the end
+  logic [MAX_TILES-1:0] tile_error;             // bit k: tile k's error at the end
   longint      clocks;                   // host clocks from the release of rst_n to this edge
 
   function new(string name = "lanesim_end");

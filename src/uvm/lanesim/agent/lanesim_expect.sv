@@ -34,7 +34,7 @@ class lanesim_expect extends uvm_object;
     if (pass && has_value)     s = {s, $sformatf(", value %h", value)};
     if (same_as >= 0)          s = {s, $sformatf(", value of run %0d", same_as)};
     if (differs_from >= 0)     s = {s, $sformatf(", value not that of run %0d", differs_from)};
-    if (tiles >= 0)            s = {s, $sformatf(", tiles in error %b", 16'(tiles))};
+    if (tiles >= 0)            s = {s, $sformatf(", tiles in error %b", MAX_TILES'(tiles))};
     return s;
   endfunction
 endclass

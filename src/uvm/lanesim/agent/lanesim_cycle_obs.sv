@@ -10,11 +10,11 @@ class lanesim_cycle_obs extends uvm_object;
   realtime             t_event;          // the falling cluster_clk edge where start or done was high
   int unsigned         cyc;              // CYC_ROWS: simulated cycles since reset
   // CYC_LOAD
-  logic [74:0]         prog[$][$];       // per tile, every word of program memory
-  logic [9:0]          ff_base[$];       // per tile
-  logic [29:0]         xchg[$];          // every entry of the table
-  logic [10:0]         xchg_len;
-  // CYC_ROWS: physical rows, key tile * 1024 + row
+  logic [IW-1:0]       prog[$][$];       // per tile, every word of program memory
+  logic [AW-1:0]       ff_base[$];       // per tile
+  logic [XW-1:0]       xchg[$];          // every entry of the table
+  logic [XLW-1:0]      xchg_len;
+  // CYC_ROWS: physical rows, key tile * ROWS + row
   logic [63:0]         rows[int unsigned];
 
   function new(string name = "lanesim_cycle_obs");

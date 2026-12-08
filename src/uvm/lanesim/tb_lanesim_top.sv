@@ -133,7 +133,7 @@ module tb_lanesim_top;
   assign pif.rst_n       = lif.rst_n;
   assign pif.start       = dut.u_system.start;
   assign pif.done        = dut.u_system.done;
-  for (genvar k = 0; k < 16; k++) begin : g_tile_error
+  for (genvar k = 0; k < cluster_pkg::MAX_TILES; k++) begin : g_tile_error
     if (k < TILES) begin : g_tile
       assign pif.tile_error[k] = dut.u_system.u_cluster.tile_error[k];
     end else begin : g_none
@@ -148,7 +148,7 @@ module tb_lanesim_top;
 
   for (genvar k = 0; k < TILES; k++) begin : g_tile_probe
     class tile_probe extends lanesim_probe_tile;
-      function logic [74:0] prog(int unsigned i);
+      function logic [tile_pkg::IW-1:0] prog(int unsigned i);
         return dut.u_system.u_cluster.g_tile[k].u_tile.u_fetch.u_prog.mem[i];
       endfunction
       // the tile's rule: memory bank phys[2:1], offset {phys[9:3], phys[0]} (tile_pkg)
@@ -161,7 +161,7 @@ module tb_lanesim_top;
           default: return dut.u_system.u_cluster.g_tile[k].u_tile.u_state.g_bank[3].u_bank.mem[off];
         endcase
       endfunction
-      function logic [9:0] ff_base();
+      function logic [tile_pkg::AW-1:0] ff_base();
         return dut.u_system.u_cluster.g_tile[k].u_tile.cfg_ff_base;
       endfunction
     endclass
@@ -174,10 +174,10 @@ module tb_lanesim_top;
 
   if (1) begin : g_cluster_probe
     class xchg_probe extends lanesim_probe_cluster;
-      function logic [29:0] xchg(int unsigned i);
+      function logic [cluster_pkg::XW-1:0] xchg(int unsigned i);
         return dut.u_system.u_cluster.u_cluster.u_xchg.u_table.mem[i];
       endfunction
-      function logic [10:0] xchg_len();
+      function logic [cluster_pkg::XLW-1:0] xchg_len();
         return dut.u_system.u_cluster.u_cluster.u_xchg.len;
       endfunction
     endclass
