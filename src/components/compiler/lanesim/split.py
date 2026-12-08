@@ -29,7 +29,9 @@ from .model import NetlistModel, TileModel
 from .netlist import CompileError, Netlist, Port
 
 N_CONST = 8                 # rows 0-7: the constants of every tile program
-XCHG_LAG = 3                # clocks from an exchange read to the write of that row
+# Clocks from an exchange read to the write of that row. cluster/rtl/cluster_pkg.sv: XCHG_LAG =
+# ROW_RD_LAT + 1, with ROW_RD_LAT = 4 in tile/rtl/tile_pkg.sv. tests/test_split.py checks both.
+XCHG_LAG = 5
 TILE_BITS = 4               # a tile number on every port
 XCHG_HEX_DIGITS = 8         # xchg.hex: one 30-bit entry per line
 
