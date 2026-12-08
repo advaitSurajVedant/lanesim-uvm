@@ -53,16 +53,16 @@ module hostlink_exec
 
   // cluster: load port
   output logic                load_we,
-  output logic [1:0]          load_sel,
+  output logic [KIND_W-1:0]   load_sel,
   output logic [TILE_W-1:0]   load_tile,
-  output logic [9:0]          load_addr,
+  output logic [LADDR_W-1:0]  load_addr,
   output logic [DATA_W-1:0]   load_wdata,
 
   // cluster: row port
   output logic                row_we,
   output logic                row_re,
   output logic [TILE_W-1:0]   row_tile,
-  output logic [10:0]         row_addr,
+  output logic [ROWF_W-1:0]   row_addr,
   output logic [ROW_W-1:0]    row_wdata,
   input  logic [ROW_W-1:0]    row_rdata,
   input  logic                row_rvalid,
@@ -193,12 +193,12 @@ module hostlink_exec
       spare_run0 <= cmdq_data.data[31:0] == '0;
     end
     if (take) begin
-      load_sel   <= head.addr[11:10];
+      load_sel   <= head.addr[LADDR_W +: KIND_W];
       load_tile  <= head.tile;
-      load_addr  <= head.addr[9:0];
+      load_addr  <= head.addr[LADDR_W-1:0];
       load_wdata <= head.data;
       row_tile   <= head.tile;
-      row_addr   <= head.addr[10:0];
+      row_addr   <= head.addr[ROWF_W-1:0];
       row_wdata  <= head.data[ROW_W-1:0];
     end
   end
