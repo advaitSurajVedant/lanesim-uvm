@@ -56,8 +56,8 @@ the CPU's 16 KB do not limit the size of the design. The image's format is the
 | Parameter | Default | Meaning |
 |---|---:|---|
 | `TILES` | 2 | Tiles in the cluster, 1 to 16 (2^`TW`). Checked at build time |
-| `PROG_DEPTH` | 1,024 | Instructions per tile, 2 to 1,024 (2^`LAW`, what the load address reaches). Checked at build time in `system_cluster` |
-| `XCHG_DEPTH` | 1,024 | Entries in the exchange table, 2 to 1,024. Checked at build time in the [cluster](../components/cluster/README.md#interface) |
+| `PROG_DEPTH` | 1,024 | Instructions per tile, 2 to 1,024 (2^`LAW`, what the load address reaches). Checked at build time in `system_cluster`; a power of two, checked at build time here (`SIZES` holds its log2) |
+| `XCHG_DEPTH` | 1,024 | Entries in the exchange table, 2 to 1,024. Checked at build time in the [cluster](../components/cluster/README.md#interface); a power of two, checked at build time here |
 | `DEPTH` | 16 | Words in each hostlink FIFO |
 | `RAM_WORDS` | 4,096 | The CPU's RAM in 32-bit words (16 KB) |
 | `RAM_INIT` | `""` | The firmware: a `$readmemh` file for the CPU's RAM. `""` for synthesis |
@@ -67,14 +67,31 @@ the CPU's 16 KB do not limit the size of the design. The image's format is the
 |---|---|---|---|
 | `u_host_rst` | `hostlink_reset` | host | Releases `rst_n` in step with `host_clk`, for the CPU and `hostlink_regs` |
 | `u_cpu` | `cpu` | host | Runs the firmware. Its external bus goes to `u_regs`; its input stream port is `img_*` |
-| `u_regs` | `hostlink_regs` | host | Turns the CPU's 32-bit loads and stores into the hostlink's 93-bit commands and 64-bit results |
+| `u_regs` | `hostlink_regs` | host | Turns the CPU's 32-bit loads and stores into the hostlink's 93-bit commands and 64-bit results; returns `SIZES` |
 | `u_system` | `system` | host, cluster | The hostlink, the cluster and the tiles. Gets the raw `rst_n`; it has its own `hostlink_reset` copies |
 | `lanesim` | | | Wires only, and the planted bugs |
 
 **The CPU's bus.** Every address from `0x8000_0000` up is the CPU's external bus, and all of it
 goes to `hostlink_regs`, which decodes only `bus_addr[4:2]`. So its 8 registers repeat every
-32 bytes; the firmware uses `0x8000_0000` to `0x8000_0014`. `hostlink_regs` keeps `BUG` = 0 and
+32 bytes; the firmware uses `0x8000_0000` to `0x8000_001C` (not `STATUS`). `hostlink_regs` keeps `BUG` = 0 and
 the cpu its own `BUGS` = 0: `lanesim`'s planted bugs are in its wiring only.
+
+**`SIZES`.** `lanesim` sets `hostlink_regs`' parameter `SIZES` to `system_pkg::sizes_word(TILES,
+tile_pkg::AW, PROG_DEPTH, XCHG_DEPTH)`: the machine's sizes in this layout, which the compiler
+also writes as an image's [sizes word](../components/compiler/README.md#the-image). The
+[firmware](../fw/README.md#what-it-does) reads it at `0x8000_001C`.
+
+| Bits | Field | Default (2 tiles) |
+|---|---|---:|
+| 10:0 | `TILES` | 2 |
+| 15:12 | `tile_pkg::AW`, row address bits | 10 |
+| 20:16 | log2 of `PROG_DEPTH` | 10 |
+| 28:24 | log2 of `XCHG_DEPTH` | 10 |
+| Other | 0 | |
+
+The default machine reads `0x0A0A_A002`. The field positions are constants of `system_pkg`
+(`SZ_*`). The register holds a log2, so `lanesim` stops the build when `PROG_DEPTH` or
+`XCHG_DEPTH` is not a power of two (`make size-checks` tries both).
 
 **No register on the bus.** The cpu passes its core's request to the bus without a register, and
 `hostlink_regs` answers combinationally from its FIFOs' flags. So a path runs from the core's
@@ -136,7 +153,7 @@ A failed check stops lint, synthesis and every testbench build (Verilator with
 
 | Module | Clock | Job |
 |---|---|---|
-| `system_pkg` | | The planted bugs of `system` and `system_cluster` |
+| `system_pkg` | | The planted bugs of `lanesim`, `system` and `system_cluster`; the layout of `SIZES` (`sizes_word`) |
 | `hostlink` | Both | Commands in, results out. Drives the cluster's load port, row port and `start` |
 | `hostlink_reset` | Cluster | A second copy: releases `rst_n` in step with `cluster_clk` for the cluster |
 | `system_cluster` | Cluster | The cluster and `TILES` tiles, below |
@@ -315,7 +332,7 @@ From the main directory of the repository:
 ```bash
 tools/setup_tools.sh      # once: Yosys, Verilator, UVM into ~/tools
 make lint                 # Verilator lint of lanesim, system and system_cluster, 1, 2, 3 and 16 tiles, each planted bug
-make size-checks          # each build-time size check: lint with TILES, XCHG_DEPTH or PROG_DEPTH out of range must stop
+make size-checks          # each build-time size check: lint with TILES, XCHG_DEPTH or PROG_DEPTH out of range, or a depth not a power of two, must stop
 make regress              # UVM: tiles + cluster (row level, design level), then through the hostlink
 make mutants              # 10 planted wiring bugs, a changed exchange entry and image, accbug2: each must show
 make perf                 # clocks per simulated cycle, driven directly, through the hostlink, on lanesim
