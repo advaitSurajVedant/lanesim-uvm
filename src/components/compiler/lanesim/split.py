@@ -33,6 +33,7 @@ N_CONST = 8                 # rows 0-7: the constants of every tile program
 # ROW_RD_LAT + 1, with ROW_RD_LAT = 4 in tile/rtl/tile_pkg.sv. tests/test_split.py checks both.
 XCHG_LAG = 5
 TILE_BITS = 4               # a tile number on every port
+XCHG_DEPTH = 1024           # entries in the cluster's exchange table, its default XCHG_DEPTH
 XCHG_HEX_DIGITS = 8         # xchg.hex: one 30-bit entry per line
 
 
@@ -165,10 +166,10 @@ class _Splitter:
 
 
 # ---- 2. Fill, 3. mailboxes, 4. per tile ---------------------------------------------------------
-def split(nl, tiles, rows=isa.ROWS, instr=1024, latency=comp.DEFAULT_LATENCY):
-    """Split nl over `tiles` tiles of `rows` rows and `instr` instructions. Returns a
-    ClusterProgram. Raises CompileError if a sink does not fit one tile or the design needs more
-    tiles than there are."""
+def split(nl, tiles, rows=isa.ROWS, instr=1024, latency=comp.DEFAULT_LATENCY, xchg=XCHG_DEPTH):
+    """Split nl over `tiles` tiles of `rows` rows and `instr` instructions, with an exchange table
+    of `xchg` entries. Returns a ClusterProgram. Raises CompileError if a sink does not fit one
+    tile, the design needs more tiles than there are, or more entries than the table holds."""
     if not 1 <= tiles <= 1 << TILE_BITS:
         raise CompileError(f'--tiles must be 1 to {1 << TILE_BITS}')
     sp = _Splitter(nl, rows, instr, latency)
@@ -214,6 +215,9 @@ def split(nl, tiles, rows=isa.ROWS, instr=1024, latency=comp.DEFAULT_LATENCY):
                         latency=latency)
     _make_map(nl, cp)
     cp.entries = order_entries(_entries(nl, cp, owner))
+    if len(cp.entries) > xchg:
+        raise CompileError(f'design needs {len(cp.entries)} exchange entries; the table holds '
+                           f'{xchg}')
     _make_flops(nl, cp, owner)
     cp.stalls = count_stalls(cp.entries)
     return cp
@@ -412,7 +416,9 @@ def check(nl, cp, cycles=200, lanes=64, seed=1):
 # ---- Output files ------------------------------------------------------------------------------
 def write_all(cp, out_dir, srcs):
     """tile<k>/ with each tile's files (emit.write_all), then xchg.hex, map.json,
-    cluster_map_pkg.sv, ref_lanes.sv and image.hex for the whole cluster."""
+    cluster_map_pkg.sv, ref_lanes.sv and image.hex for the whole cluster. The image is built
+    first: a design it refuses writes no file."""
+    words = image.from_split(cp)
     os.makedirs(out_dir, exist_ok=True)
     for p in cp.parts:
         d = os.path.join(out_dir, f'tile{p.index}')
@@ -443,7 +449,7 @@ def write_all(cp, out_dir, srcs):
                            inputs=[(n, bits) for n, bits in cp.inputs],
                            outputs=[(n, fs) for n, fs in cp.outputs])
     emit._write_ref_lanes(view, os.path.join(out_dir, 'ref_lanes.sv'))
-    image.write(image.from_split(cp), out_dir)
+    image.write(words, out_dir)
 
 
 def _mailbox_name(part, k):

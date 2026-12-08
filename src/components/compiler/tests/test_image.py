@@ -1,4 +1,4 @@
-"""C25 to C28: the image, the compiled design as one stream of words for the CPU in lanesim
+"""C25 to C28, C33: the image, the compiled design as one stream of words for the CPU in lanesim
 (tests/README.md).
 
 parse() below reads an image by the table in ../README.md ("The image"), written apart from
@@ -14,7 +14,7 @@ import sys
 
 import pytest
 
-from lanesim import compile as comp, image, isa, netlist, split
+from lanesim import compile as comp, emit, image, isa, netlist, split
 from lanesim.netlist import CompileError
 from netgen import TT_AND2, TT_XOR2, make, random_netlist
 
@@ -126,6 +126,52 @@ def test_a_single_tile_program_gets_an_image_with_one_tile_and_no_table():
     assert s['init'] == [(v, 0, a, nb) for (a, nb), v in prog.init]
     assert all(r[0] == 1 and r[1] == 0 for r in s['inputs'])         # one row per input bit
     assert [r[0] for r in s['outputs']] == [0, 1]
+
+
+# ---- C33: the firmware's limits --------------------------------------------------------------------
+def wide(n_in, n_out):
+    """n_in input bits; n_out output bits, output j a copy of input j mod n_in; a tree of XOR
+    LUTs over every input and output bit into one flip-flop (its reads spread the rows over the
+    four memory banks)."""
+    net = iter(range(1000, 100000))
+    ins = [next(net) for _ in range(n_in)]
+    outs = [next(net) for _ in range(n_out)]
+    luts = [(0x2, [ins[j % n_in]], o) for j, o in enumerate(outs)]
+    level = ins + outs
+    while len(level) > 1:
+        nxt = []
+        for k in range(0, len(level), 4):
+            luts.append((0x6996, level[k:k + 4], next(net)))
+            nxt.append(luts[-1][2])
+        level = nxt
+    return make(inputs=[('in', ins)], luts=luts, flops=[(level[0], next(net), 0)],
+                outputs=[('y', outs)])
+
+
+def test_input_rows_up_to_the_firmware_s_limit_and_no_more():
+    s = parse(image.from_program(comp.compile_netlist(wide(image.MAX_IN_ROWS, 1))))
+    assert len(s['inputs']) == image.MAX_IN_ROWS == 256
+    with pytest.raises(CompileError, match='needs 257 input rows; the firmware keeps 256'):
+        image.from_program(comp.compile_netlist(wide(image.MAX_IN_ROWS + 1, 1)))
+
+
+def test_output_rows_up_to_the_firmware_s_limit_and_no_more():
+    s = parse(image.from_program(comp.compile_netlist(wide(1, image.MAX_OUT_ROWS))))
+    assert len(s['outputs']) == image.MAX_OUT_ROWS == 256
+    with pytest.raises(CompileError, match='needs 257 output rows; the firmware keeps 256'):
+        image.from_program(comp.compile_netlist(wide(1, image.MAX_OUT_ROWS + 1)))
+
+
+def test_a_refused_image_writes_no_file(tmp_path):
+    with pytest.raises(CompileError, match='input rows'):
+        emit.write_all(comp.compile_netlist(wide(image.MAX_IN_ROWS + 1, 1)), str(tmp_path / 'out'), ['wide'])
+    assert not (tmp_path / 'out').exists()
+
+
+def test_a_tile_above_the_row_word_s_tile_bits_is_an_error():
+    assert image.row_word(0, 15, (0, 0)) == 15 << isa.RW
+    with pytest.raises(CompileError, match='tile 16 does not fit the 4 tile bits of a row word'):
+        image.row_word(0, 16, (0, 0))
 
 
 # ---- C26: the sum ------------------------------------------------------------------------------

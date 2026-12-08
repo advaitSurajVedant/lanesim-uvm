@@ -22,8 +22,13 @@ module system
   import hostlink_pkg::cmd_t;
   import hostlink_pkg::RSP_W;
   import hostlink_pkg::ROW_W;
+  import hostlink_pkg::TILE_W;
+  import hostlink_pkg::ROWF_W;
+  import hostlink_pkg::KIND_W;
+  import hostlink_pkg::LADDR_W;
+  import hostlink_pkg::DATA_W;
 #(
-  parameter int                            TILES      = 2,      // tiles in the cluster, 1 to 16
+  parameter int                            TILES      = 2,      // tiles in the cluster, 1 to 16, checked
   parameter int                            PROG_DEPTH = 1024,   // instructions per tile
   parameter int                            XCHG_DEPTH = 1024,   // entries in the exchange table
   parameter int                            DEPTH      = 16,     // words in each hostlink FIFO
@@ -42,19 +47,48 @@ module system
   output logic [RSP_W-1:0] rsp
 );
 
+  // Build-time check: a tile number has cluster_pkg::TW bits, so more tiles would alias.
+  if (TILES < 1 || TILES > cluster_pkg::MAX_TILES) begin : g_bad_tiles
+    $fatal(1, "system: TILES = %0d; it must be 1 to %0d (2**TW, TW = %0d tile number bits)",
+           TILES, cluster_pkg::MAX_TILES, cluster_pkg::TW);
+  end
+
+  // Build-time checks: the hostlink computes its widths in its own package; they must be the
+  // cluster's and the tile's. The row width needs no check: LANES of system_cluster is ROW_W.
+  if (TILE_W != cluster_pkg::TW) begin : g_bad_tile_w
+    $fatal(1, "system: hostlink_pkg::TILE_W = %0d, cluster_pkg::TW = %0d; they must be equal",
+           TILE_W, cluster_pkg::TW);
+  end
+  if (ROWF_W != tile_pkg::RW) begin : g_bad_rowf_w
+    $fatal(1, "system: hostlink_pkg::ROWF_W = %0d, tile_pkg::RW = %0d; they must be equal",
+           ROWF_W, tile_pkg::RW);
+  end
+  if (LADDR_W != cluster_pkg::LAW) begin : g_bad_laddr_w
+    $fatal(1, "system: hostlink_pkg::LADDR_W = %0d, cluster_pkg::LAW = %0d; they must be equal",
+           LADDR_W, cluster_pkg::LAW);
+  end
+  if (DATA_W != cluster_pkg::LW) begin : g_bad_data_w
+    $fatal(1, "system: hostlink_pkg::DATA_W = %0d, cluster_pkg::LW = %0d; they must be equal",
+           DATA_W, cluster_pkg::LW);
+  end
+  if (KIND_W != $bits(cluster_pkg::load_sel_e)) begin : g_bad_kind_w
+    $fatal(1, "system: hostlink_pkg::KIND_W = %0d, $bits(cluster_pkg::load_sel_e) = %0d; they must be equal",
+           KIND_W, $bits(cluster_pkg::load_sel_e));
+  end
+
   // hostlink_reset for the cluster
   logic                     clu_rst_n;
 
   // hostlink to cluster: load port, row port, start
   logic                     load_we;
-  logic [1:0]               load_sel;
-  logic [3:0]               load_tile;
-  logic [9:0]               load_addr;
-  logic [74:0]              load_wdata;
+  logic [KIND_W-1:0]        load_sel;
+  logic [TILE_W-1:0]        load_tile;
+  logic [LADDR_W-1:0]       load_addr;
+  logic [DATA_W-1:0]        load_wdata;
   logic                     row_we;
   logic                     row_re;
-  logic [3:0]               row_tile;
-  logic [10:0]              row_addr;
+  logic [TILE_W-1:0]        row_tile;
+  logic [ROWF_W-1:0]        row_addr;
   logic [ROW_W-1:0]         row_wdata;
   logic                     start;
 
@@ -67,11 +101,11 @@ module system
   logic [31:0]              cycles;
 
   // the three wires a planted bug can change
-  logic [3:0]               clu_row_tile;
+  cluster_pkg::tile_t       clu_row_tile;
   cluster_pkg::load_sel_e   clu_load_sel;
   logic                     link_done;
 
-  assign clu_row_tile = BUGS[system_pkg::BUG_TILE_SWAP] ? {row_tile[3:2], row_tile[0], row_tile[1]}
+  assign clu_row_tile = BUGS[system_pkg::BUG_TILE_SWAP] ? {row_tile[TILE_W-1:2], row_tile[0], row_tile[1]}
                                                         : row_tile;
   assign clu_load_sel = cluster_pkg::load_sel_e'(BUGS[system_pkg::BUG_SEL_LOW] ? {1'b0, load_sel[0]}
                                                                                : load_sel);

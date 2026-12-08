@@ -1,4 +1,4 @@
-"""C15 to C22: splitting a design over the tiles of a cluster (tests/README.md).
+"""C15 to C22, C34: splitting a design over the tiles of a cluster (tests/README.md).
 
 The netlists are built by hand or at random (netgen), so these tests need no Yosys. Every split
 gets the checks the command line runs: every tile's program keeps the bank rule, the exchange
@@ -10,7 +10,7 @@ import re
 
 import pytest
 
-from lanesim import compile as comp, isa, split
+from lanesim import compile as comp, image, isa, split
 from lanesim.netlist import CompileError
 from netgen import TT_AND2, TT_XOR2, make, random_netlist
 
@@ -19,6 +19,7 @@ A, B, Y, Y2, Q, Q2 = 10, 11, 12, 13, 20, 21
 RTL = pathlib.Path(__file__).resolve().parents[2]
 TILE_PKG = RTL / 'tile' / 'rtl' / 'tile_pkg.sv'
 CLUSTER_PKG = RTL / 'cluster' / 'rtl' / 'cluster_pkg.sv'
+CLUSTER_SV = RTL / 'cluster' / 'rtl' / 'cluster.sv'
 
 
 def assert_legal_and_equal(nl, cp, rows=isa.ROWS, instr=1024, cycles=30):
@@ -110,6 +111,25 @@ def test_a_design_that_needs_more_tiles_than_the_cluster_has_is_an_error():
 def test_a_sink_that_does_not_fit_one_tile_is_an_error():
     with pytest.raises(CompileError, match='do not fit one tile'):
         split.split(swap_pair(), 4, instr=1)
+
+
+def test_a_design_that_needs_more_exchange_entries_than_the_table_holds_is_an_error():
+    need = len(split.split(swap_pair(), 2, instr=2).entries)
+    assert need == 2
+    cp = split.split(swap_pair(), 2, instr=2, xchg=need)                 # at the limit
+    assert len(cp.entries) == need
+    assert_legal_and_equal(swap_pair(), cp)
+    with pytest.raises(CompileError, match='needs 2 exchange entries; the table holds 1'):
+        split.split(swap_pair(), 2, instr=2, xchg=need - 1)
+
+
+def test_the_tile_bits_and_the_table_depth_are_the_cluster_s():
+    """TILE_BITS (and the image's tile field) against TW in cluster_pkg.sv, XCHG_DEPTH against
+    the default of the cluster's parameter in cluster.sv."""
+    tw = int(re.search(r'localparam int TW\s*=\s*(\d+);', CLUSTER_PKG.read_text()).group(1))
+    assert split.TILE_BITS == image.TILE_BITS == tw
+    depth = re.search(r'parameter int\s+XCHG_DEPTH\s*=\s*(\d+)', CLUSTER_SV.read_text()).group(1)
+    assert split.XCHG_DEPTH == int(depth)
 
 
 def entry(src, dst):

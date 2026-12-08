@@ -108,7 +108,7 @@ there is no speed comparison with a software simulator.
 A larger design needs changes that are not built: wider tile and address fields, deeper tile
 memories, a split that computes less logic twice, a copy of more than one row per clock, and
 RAMs kept as RAMs. The first two are planned in [docs/proposals/sizes.md](docs/proposals/sizes.md)
-(approved 2026-12-08, not built).
+(approved 2026-12-08; its step 0 is built: the sizes are unchanged, the build stops on one that does not fit).
 
 ## Try it
 
@@ -135,7 +135,7 @@ The script is `tools/run_checks.py`.
 
 | Level | Runs |
 |---|---|
-| quick | `tools/check_repo.py`; `make lint` in every component and in the main directory; the compiler's pytest; `make fw` |
+| quick | `tools/check_repo.py`; `make lint` in every component and in the main directory; the compiler's pytest; `make fw`; `make size-checks` (each build-time size check stops a build with a bad value) |
 | default | quick, plus `make regress` (and `isa-regress` for the tile) in every component and `make regress` in the main directory |
 | full | default, plus `make mutants` everywhere (in the main directory after `make ls-long`: `mac4`'s machine tests at full length), then `make coverage`, then `perf`, `synth`, `depth`, `fmax` where a component has them |
 

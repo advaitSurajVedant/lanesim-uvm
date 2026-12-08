@@ -30,10 +30,22 @@ python3 lsc.py --top <module> --out <folder> <file.v> ...
 | `--check-cycles N` | Optional. Random cycles for the self-check. Default 200. 0 skips it |
 | `--tiles N` | Optional. Tiles in the cluster, 1 to 16. Default 1. See [Splitting over tiles](#splitting-over-tiles) |
 | `--tile-rows R`, `--tile-instr I` | Optional. Rows and instructions one tile may use. Default 1,024 each. Smaller values force a split, for tests |
+| `--xchg-depth D` | Optional. Entries the exchange table holds, the cluster's `XCHG_DEPTH`. Default 1,024 |
 
 The compiler refuses, with a message: more than one clock, a combinational loop, a signal with
 no driver, a design that needs more rows or instructions than one tile may use (with `--tiles 1`)
 or more tiles than `--tiles` (above 1).
+
+It also refuses what the [firmware](../../fw/README.md) would refuse, before it writes any file:
+
+| A design that needs | Message |
+|---|---|
+| More exchange entries than `--xchg-depth` | `design needs N exchange entries; the table holds D` |
+| More than 256 input rows | `design needs N input rows; the firmware keeps 256` |
+| More than 256 output rows | `design needs N output rows; the firmware keeps 256` |
+| A tile above 15 in a row word of the image | `tile T does not fit the 4 tile bits of a row word (0 to 15)` |
+
+An input row is one per input bit and tile that reads it. An output row is one per output bit.
 
 ### Output
 

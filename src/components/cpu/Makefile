@@ -52,8 +52,9 @@ build/prog/%.hex: build/prog/%.elf
 
 # ---- UVM: the cpu with a bus responder and a model of the memory map ---------------------------
 VLT_QUIET := -Wno-fatal -Wno-lint -Wno-style
+# -Werror-USERFATAL: a build-time check that fails ($fatal in a generate) stops the build.
 UVM_FLAGS := --binary -j $(JOBS) --assert --timing --timescale 1ns/1ps $(VLT_QUIET) -Wno-SYMRSVDWORD \
-  -Wno-ZERODLY -Wno-CONSTRAINTIGN +define+UVM_NO_DPI +define+LANESIM_UVM +incdir+$(UVM_HOME)
+  -Wno-ZERODLY -Wno-CONSTRAINTIGN -Werror-USERFATAL +define+UVM_NO_DPI +define+LANESIM_UVM +incdir+$(UVM_HOME)
 
 UVM_BIN := build/uvm/Vtb_cpu_top
 TB_SRCS := uvm/cpu_if.sv uvm/sva/cpu_sva.sv uvm/cpu/cpu_uvm_pkg.sv uvm/cpu/cpu_tests_pkg.sv uvm/cpu/tb_cpu_top.sv

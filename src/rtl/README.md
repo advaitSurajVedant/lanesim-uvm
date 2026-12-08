@@ -55,9 +55,9 @@ the CPU's 16 KB do not limit the size of the design. The image's format is the
 
 | Parameter | Default | Meaning |
 |---|---:|---|
-| `TILES` | 2 | Tiles in the cluster, 1 to 16 |
-| `PROG_DEPTH` | 1,024 | Instructions per tile |
-| `XCHG_DEPTH` | 1,024 | Entries in the exchange table |
+| `TILES` | 2 | Tiles in the cluster, 1 to 16 (2^`TW`). Checked at build time |
+| `PROG_DEPTH` | 1,024 | Instructions per tile, 2 to 1,024 (2^`LAW`, what the load address reaches). Checked at build time in `system_cluster` |
+| `XCHG_DEPTH` | 1,024 | Entries in the exchange table, 2 to 1,024. Checked at build time in the [cluster](../components/cluster/README.md#interface) |
 | `DEPTH` | 16 | Words in each hostlink FIFO |
 | `RAM_WORDS` | 4,096 | The CPU's RAM in 32-bit words (16 KB) |
 | `RAM_INIT` | `""` | The firmware: a `$readmemh` file for the CPU's RAM. `""` for synthesis |
@@ -107,14 +107,30 @@ Everything else is the hostlink's and the cluster's. The top level owns only the
 
 | Parameter | Default | Meaning |
 |---|---:|---|
-| `TILES` | 2 | Tiles in the cluster, 1 to 16 |
-| `PROG_DEPTH` | 1,024 | Instructions per tile |
-| `XCHG_DEPTH` | 1,024 | Entries in the exchange table |
+| `TILES` | 2 | Tiles in the cluster, 1 to 16 (2^`TW`). Checked at build time |
+| `PROG_DEPTH` | 1,024 | Instructions per tile, 2 to 1,024 (2^`LAW`, what the load address reaches). Checked at build time in `system_cluster` |
+| `XCHG_DEPTH` | 1,024 | Entries in the exchange table, 2 to 1,024. Checked at build time in the [cluster](../components/cluster/README.md#interface) |
 | `DEPTH` | 16 | Words in each hostlink FIFO |
 | `BUGS` | 0 | One bit per planted wiring bug (`system_pkg`). Only testbenches change it |
 
 The hostlink's `ROW_LAT` is set from the cluster's `cluster_pkg::HOST_RD_LAT` (5), so the two
 cannot disagree. The cluster's `LANES` is set from `hostlink_pkg::ROW_W` (64), for the same reason.
+
+The hostlink takes its widths from its own package. `system` stops the build when they differ
+from the others':
+
+| `hostlink_pkg` | Must equal | Default |
+|---|---|---:|
+| `TILE_W` | `cluster_pkg::TW`, tile number bits | 4 |
+| `ROWF_W` | `tile_pkg::RW`, row field bits | 11 |
+| `LADDR_W` | `cluster_pkg::LAW`, load address bits | 10 |
+| `DATA_W` | `cluster_pkg::LW`, load word bits | 75 |
+| `KIND_W` | `$bits(cluster_pkg::load_sel_e)`, load kind bits | 2 |
+
+These checks cannot be tried without editing a package, so `make size-checks` does not try them.
+
+A failed check stops lint, synthesis and every testbench build (Verilator with
+`-Werror-USERFATAL`).
 
 ## system: inside
 
@@ -136,10 +152,10 @@ the [tile port](../components/tile/README.md#interface) of the same name without
 
 | Parameter | Default | Meaning |
 |---|---:|---|
-| `TILES` | 2 | Tiles, 1 to 16 |
-| `XCHG_DEPTH` | 1,024 | Entries in the exchange table |
+| `TILES` | 2 | Tiles, 1 to 16 (2^`TW`). Checked at build time |
+| `XCHG_DEPTH` | 1,024 | Entries in the exchange table, 2 to 1,024. Checked at build time in the [cluster](../components/cluster/README.md#interface) |
 | `LANES` | 64 | Bits per row |
-| `PROG_DEPTH` | 1,024 | Instructions per tile |
+| `PROG_DEPTH` | 1,024 | Instructions per tile, 2 to 1,024 (2^`LAW`, what the load address reaches). Checked at build time in `system_cluster` |
 | `BUGS` | 0 | One bit per planted wiring bug (`system_pkg`). `system` passes its own down |
 
 | Module | Job |
@@ -299,6 +315,7 @@ From the main directory of the repository:
 ```bash
 tools/setup_tools.sh      # once: Yosys, Verilator, UVM into ~/tools
 make lint                 # Verilator lint of lanesim, system and system_cluster, 1, 2, 3 and 16 tiles, each planted bug
+make size-checks          # each build-time size check: lint with TILES, XCHG_DEPTH or PROG_DEPTH out of range must stop
 make regress              # UVM: tiles + cluster (row level, design level), then through the hostlink
 make mutants              # 10 planted wiring bugs, a changed exchange entry and image, accbug2: each must show
 make perf                 # clocks per simulated cycle, driven directly, through the hostlink, on lanesim

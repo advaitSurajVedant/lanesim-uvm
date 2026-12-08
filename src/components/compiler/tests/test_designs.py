@@ -1,4 +1,4 @@
-"""C12 to C14, C22, C23, and the two-clock case of C10: whole designs through Yosys and the
+"""C12 to C14, C22, C23, the command line of C34, and the two-clock case of C10: whole designs through Yosys and the
 compiler (tests/README.md).
 
 Skipped when Yosys is not installed (tools/setup_tools.sh installs it).
@@ -138,3 +138,20 @@ def test_command_line_refuses_a_design_too_big_for_the_cluster(tmp_path):
                         '--out', str(tmp_path), '--tiles', '2', '--tile-instr', '12']
                        + [str(DESIGNS / f) for f in files], capture_output=True, text=True)
     assert r.returncode == 1 and 'the cluster has 2' in r.stderr
+
+
+def test_command_line_refuses_a_table_deeper_than_xchg_depth(tmp_path):
+    top, files = CASES['acc_checked']
+    def run(depth, out):
+        return subprocess.run([sys.executable, str(ROOT / 'compiler' / 'lsc.py'), '--top', top,
+                               '--out', str(out), '--tiles', '2', '--tile-instr', '20',
+                               '--check-cycles', '0', '--xchg-depth', str(depth)]
+                              + [str(DESIGNS / f) for f in files], capture_output=True, text=True)
+    r = run(1024, tmp_path / 'ok')
+    assert r.returncode == 0, r.stdout + r.stderr
+    need = len((tmp_path / 'ok' / 'xchg.hex').read_text().split())
+    assert need > 1
+    assert run(need, tmp_path / 'limit').returncode == 0                  # at the limit
+    r = run(need - 1, tmp_path / 'over')
+    assert r.returncode == 1
+    assert f'needs {need} exchange entries; the table holds {need - 1}' in r.stderr

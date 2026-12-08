@@ -67,6 +67,13 @@ module tile
            MIN_DIST, FWD_REACH + 1, FWD_REACH + 1);
   end
 
+  // The compare with the first flip-flop row (tile_decode, tile_state) splits a row address into
+  // two 5-bit halves, which is right for AW = 10 only.
+  if (AW != 10) begin : g_bad_aw
+    $fatal(1, "tile: AW = %0d; it must be 10 (other row address widths come with step 3 of docs/proposals/sizes.md)",
+           AW);
+  end
+
   typedef logic [LANES-1:0] lanes_t;
 
   // tile_ctrl

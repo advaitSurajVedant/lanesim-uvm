@@ -32,6 +32,9 @@ def main():
                     help='rows one tile may use (smaller values force a split, for tests)')
     ap.add_argument('--tile-instr', type=int, default=1024,
                     help='instructions one tile may use (smaller values force a split, for tests)')
+    ap.add_argument('--xchg-depth', type=int, default=split.XCHG_DEPTH,
+                    help=f'entries the exchange table holds (default {split.XCHG_DEPTH}, the '
+                         'cluster\'s XCHG_DEPTH); a design that needs more is refused')
     args = ap.parse_args()
     if args.tiles > 1:
         return main_split(args)
@@ -99,7 +102,7 @@ def main_split(args):
         t1 = time.time()
         nl = netlist.load(json_path, args.top)
         cp = split.split(nl, args.tiles, rows=args.tile_rows, instr=args.tile_instr,
-                         latency=args.latency)
+                         latency=args.latency, xchg=args.xchg_depth)
         split.write_all(cp, args.out, args.srcs)
         t2 = time.time()
     except netlist.CompileError as e:
