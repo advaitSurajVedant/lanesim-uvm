@@ -1,7 +1,8 @@
 # Proposal: sizes as parameters
 
 **State:** approved by the owner on 2026-12-08: D1 to D6 at the end are all answered yes.
-Step 0 is built (2026-12-08). Steps 1 to 4 are not. Until step 3 is merged the sizes stay as
+Step 0 is built (2026-12-08). Steps 1 to 4 are not. Step 2 is specified in
+[detail](#step-2-in-detail-software-interface-version-2). Until step 3 is merged the sizes stay as
 the [README](../../README.md#how-large-a-design-fits-today) states them.
 
 ## Why
@@ -156,9 +157,124 @@ modelled the copy between tiles with a delay of 3 clocks, the cluster's is 5 sin
 Results were not affected (the cluster waits by itself). The predicted waits and the chosen
 order could be. A compiler test now compares its delay with the cluster's package.
 
+## Step 2 in detail: software interface version 2
+
+Built at the default sizes. The tile, the CPU and the hostlink's core (`hostlink`, its command and
+its result) do not change. Four places change: the register front-end, the cluster's copy-entry
+load word, the image, the firmware.
+
+### Registers (`hostlink_regs`)
+
+| Offset | Name | Read | Write |
+|---|---|---|---|
+| `0x00` | `CMD0` | Data 31:0 as held | Data 31:0 |
+| `0x04` | `CMD1` | Data 63:32 as held | Data 63:32 |
+| `0x08` | `CMD2` | Data 95:64 as held | Data 95:64 |
+| `0x0C` | `CMD3` | The fields last pushed, in place | Push: op in 31:30, tile in 29:20, addr in 19:0 |
+| `0x10` | `STATUS` | As today | Ignored |
+| `0x14` | `RSP0` | As today | Ignored |
+| `0x18` | `RSP1` | As today | Ignored |
+| `0x1C` | `SIZES` | The sizes of this machine | Ignored |
+
+`bus_addr[4:2]` is decoded as today, so all 8 offsets are now in use.
+
+| `CMD3` field | Bits | A `LOAD` | A `WRITE` or `READ` |
+|---|---|---|---|
+| op | 31:30 | 3 | 0 or 2 |
+| tile | 29:20 | tile | tile |
+| addr | 19:0 | kind in 19:18, address in 17:0 | row field in 15:0 |
+
+The registers hold and pass on only the low bits the machine uses: `DATA_W` of the data,
+`TILE_W` of the tile, `LADDR_W` of the address, `ROWF_W` of the row field. A bit that is not
+held reads 0. The command that goes to the hostlink is the hostlink's own, unchanged:
+
+| Command field | From |
+|---|---|
+| `op` | `CMD3` 31:30 |
+| `tile` | The low `TILE_W` bits of `CMD3` 29:20 |
+| `addr` of a `LOAD` | `{CMD3 19:18, the low LADDR_W bits of CMD3 17:0}` |
+| `addr` of any other op | The low `ROWF_W` bits of `CMD3` 15:0, zero above |
+| `data` | The low `DATA_W` bits of `{CMD2, CMD1, CMD0}` |
+
+The field positions are constants of `hostlink_pkg`. The build stops if a width of the machine
+does not fit its field (`TILE_W` above 10, `LADDR_W` above 18, `ROWF_W` above 16, `DATA_W`
+above 96).
+
+### `SIZES`
+
+A parameter of `hostlink_regs` (32 bits, default 0), returned on a read of `0x1C`. The hostlink
+does not know its meaning. `lanesim` sets it; the layout is a function of `system_pkg`.
+
+| Bits | Field | Range |
+|---|---|---|
+| 10:0 | Tiles | 1 to 1,024 |
+| 15:12 | `AW` | 10 to 14 |
+| 20:16 | log2 of the program depth | 1 to 18 |
+| 28:24 | log2 of the copy table depth | 1 to 18 |
+| Other | 0 | |
+
+The default machine with 2 tiles reads `0x0A0A_A002`. `lanesim` stops the build when a depth is
+not a power of two (the register holds a log2). `system` and the components keep their ranges.
+
+### The cluster's load word for a copy entry
+
+| `load_wdata` bits | Field |
+|---|---|
+| 15:0 | Source row field (low `RW` bits used) |
+| 25:16 | Source tile (low `TW` bits used) |
+| 47:32 | Destination row field |
+| 57:48 | Destination tile |
+
+The table keeps its 30 bits per entry. The other three load kinds do not change (their values
+are in the low bits). The positions are constants of `cluster_pkg`, with a build-time check
+that `RW` and `TW` fit.
+
+### The image
+
+| Order | Words | Content |
+|---:|---|---|
+| 1 | 1 | The mark `LSM2` (`0x4C534D32`) |
+| 2 | 1 | The sizes it was compiled for, in the layout of `SIZES` |
+| 3 | Per tile: 1 + 3 x n + 1 | n; each instruction as bits 31:0, 63:32, 95:64; the first flip-flop row |
+| 4 | 1 + 2 x entries | Each copy entry as its source word, then its destination word |
+| 5 | 1 + rows | Starting rows: value in 31, tile in 25:16, row field in 15:0 |
+| 6 | 1 + rows | Input rows: first in 31, tile, row field |
+| 7 | 1 + rows | Output rows: check in 31, tile, row field |
+| 8 | 1 | The sum of every word before it |
+
+The word with the tile count is gone: the sizes word holds it. The compiler fills the sizes
+word from the tiles of the split, its `AW`, and its two depth flags (the log2, rounded up).
+
+### The firmware
+
+One binary for every configuration. It reads `SIZES` once. An image whose sizes word differs
+from `SIZES` ends with code 1, detail 2 (today detail 2 is a bad tile count). Its limits on the
+image (tiles, instructions, copy entries, starting rows) come from `SIZES`. The 256 input rows
+and 256 output rows it keeps in RAM stay.
+
+| Command | Stores today | Stores in version 2 |
+|---|---:|---:|
+| `LOAD` of an instruction | 3 | 4 |
+| `LOAD` of a copy entry | 3 | 3 |
+| `LOAD` of a first flip-flop row or a length | 3 | 2 |
+| `WRITE` | 3 | 3 |
+| `RUN`, `READ` | 2, 1 | 2, 1 |
+
+### What is verified
+
+| Check | How |
+|---|---|
+| The mapping of every `CMD3` field for every op | The register tests: the command the monitor saw on the hostlink's side against the stores the bus monitor saw |
+| A planted bug in the new mapping | New: the address of every command is taken in the `LOAD` form. A register test and a machine test must catch it |
+| `SIZES` | A register test reads a non-zero parameter value. A machine test loads an image whose sizes word differs and expects code 1, detail 2 |
+| The copy-entry word | The cluster's tests and the top-level tests load every entry in the new form |
+| Everything else | Every check passes as before. Code coverage is closed again under the same three reasons. Every planted bug is caught |
+
 ## Decisions for the owner
 
-All six answered yes on 2026-12-08.
+D1 to D6 were answered yes on 2026-12-08. D7 to D10 are details of step 2 that D2 left open.
+They are open. Step 2 is built as recommended on its branch and is not merged before they are
+answered.
 
 | | Question | Recommendation |
 |---|---|---|
@@ -168,3 +284,7 @@ All six answered yes on 2026-12-08.
 | D4 | Do the defaults stay 16 tiles, 1,024 rows, 1,024 instructions? | Yes. Every number published so far stays valid |
 | D5 | The second configuration that is regressed: `AW` 12, `TW` 6, depths 4,096, in the full check only? | Yes. It is the largest size whose compare still splits into two halves of at most 6 bits |
 | D6 | May steps 0 and 1 start before the other answers? They change no behaviour | Yes |
+| D7 | Where do the fixed fields of version 2 become the machine's widths: in the registers (`hostlink_regs`), or in a new command format of the hostlink's core? | In the registers. The core, its 93-bit command and its 19 tests stay as verified. The cost is one choice by op in the registers: the address of a `LOAD` and of the other ops sit in different bits |
+| D8 | `SIZES` as a parameter of `hostlink_regs` that `lanesim` sets, in the layout [above](#sizes), with the depths as a log2? | Yes. The hostlink stays free of the other components' packages. A log2 keeps it one word; `lanesim` then takes only depths that are powers of two |
+| D9 | Must the image's sizes word equal `SIZES` exactly? An image compiled for a 1,024-entry table is then refused by a machine with 4,096 | Yes. One compare, no rule per field. A design is compiled for one machine |
+| D10 | A new planted bug in the registers: the address of every command is taken in the `LOAD` form? | Yes. The choice by op is the new logic of D7; the bug shows that a test checks it |
