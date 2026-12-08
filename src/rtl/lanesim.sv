@@ -12,12 +12,13 @@
 //   u_cpu       cpu             host           runs the firmware; external bus to u_regs, input
 //                                              stream from img_*
 //   u_regs      hostlink_regs   host           the cpu's bus to the hostlink's 93-bit commands
-//                                              and 64-bit results
+//                                              and 64-bit results; SIZES at 0x1C
 //   u_system    system          host, cluster  the hostlink, the cluster, the tiles; gets the raw
 //                                              rst_n and releases it with its own copies
 //
 // Every address of the cpu's external bus (0x8000_0000 and up) goes to hostlink_regs, which
-// decodes bus_addr[4:2]. hostlink_regs keeps BUG = 0 and the cpu its BUGS = 0: lanesim's own
+// decodes bus_addr[4:2]. Its parameter SIZES is this machine's sizes word (system_pkg::sizes_word:
+// TILES, tile_pkg::AW, the log2 of PROG_DEPTH and of XCHG_DEPTH), which the firmware reads. hostlink_regs keeps BUG = 0 and the cpu its BUGS = 0: lanesim's own
 // planted bugs (BUGS bits 5 to 8, system_pkg) are in its wiring only, each on one of these wires;
 // with BUGS = 0 each is a plain wire. BUGS goes down to system, which has bits 0 to 4.
 //   cpu_bus_ready   bus_ready as the cpu gets it            BUG_READY_HIGH
@@ -58,6 +59,20 @@ module lanesim
     $fatal(1, "lanesim: TILES = %0d; it must be 1 to %0d (2**TW, TW = %0d tile number bits)",
            TILES, cluster_pkg::MAX_TILES, cluster_pkg::TW);
   end
+
+  // Build-time check: SIZES holds the log2 of each depth, so each must be a power of two.
+  if ((PROG_DEPTH & (PROG_DEPTH - 1)) != 0) begin : g_bad_prog_depth
+    $fatal(1, "lanesim: PROG_DEPTH = %0d; SIZES holds its log2, so it must be a power of two",
+           PROG_DEPTH);
+  end
+  if ((XCHG_DEPTH & (XCHG_DEPTH - 1)) != 0) begin : g_bad_xchg_depth
+    $fatal(1, "lanesim: XCHG_DEPTH = %0d; SIZES holds its log2, so it must be a power of two",
+           XCHG_DEPTH);
+  end
+
+  // The sizes of this machine, read by the firmware at 0x1C.
+  localparam logic [31:0] SIZES = system_pkg::sizes_word(TILES, tile_pkg::AW, PROG_DEPTH,
+                                                         XCHG_DEPTH);
 
   // hostlink_reset for the cpu and hostlink_regs
   logic             host_rst_n;
@@ -103,7 +118,7 @@ module lanesim
     .done, .pass(cpu_pass), .fail(cpu_fail), .value, .fault
   );
 
-  hostlink_regs u_regs (
+  hostlink_regs #(.SIZES(SIZES)) u_regs (
     .host_clk, .rst_n(host_rst_n),
     .bus_valid, .bus_ready, .bus_addr(regs_bus_addr), .bus_wdata, .bus_wstrb, .bus_rdata,
     .cmd_valid, .cmd_ready, .cmd, .rsp_valid, .rsp_ready, .rsp

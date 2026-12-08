@@ -629,7 +629,7 @@ define size_check
 endef
 
 .PHONY: size-checks
-size-checks: ## each build-time size check fires: lint with TILES, XCHG_DEPTH, PROG_DEPTH out of range, one at a time
+size-checks: ## each build-time size check fires: lint with TILES, XCHG_DEPTH, PROG_DEPTH out of range or a depth not a power of two, one at a time
 	$(call size_check,cluster,$(SC_RTL),TILES=17,cluster: TILES = 17; it must be 1 to 16)
 	$(call size_check,cluster,$(SC_RTL),TILES=0,cluster: TILES = 0; it must be 1 to 16)
 	$(call size_check,cluster,$(SC_RTL),XCHG_DEPTH=2048,cluster: XCHG_DEPTH = 2048; it must be 2 to 1024)
@@ -639,6 +639,8 @@ size-checks: ## each build-time size check fires: lint with TILES, XCHG_DEPTH, P
 	$(call size_check,system_cluster,$(SC_RTL),PROG_DEPTH=1,system_cluster: PROG_DEPTH = 1; it must be 2 to 1024)
 	$(call size_check,system,$(RTL),TILES=17,system: TILES = 17; it must be 1 to 16)
 	$(call size_check,lanesim,$(CPU_VLT) $(LS_RTL),TILES=17,lanesim: TILES = 17; it must be 1 to 16)
+	$(call size_check,lanesim,$(CPU_VLT) $(LS_RTL),PROG_DEPTH=1000,lanesim: PROG_DEPTH = 1000; SIZES holds its log2)
+	$(call size_check,lanesim,$(CPU_VLT) $(LS_RTL),XCHG_DEPTH=768,lanesim: XCHG_DEPTH = 768; SIZES holds its log2)
 	@echo "size-checks: every check fires"
 
 depth: ## gates on the longest path into every register of system_cluster with 2 tiles, then of lanesim
