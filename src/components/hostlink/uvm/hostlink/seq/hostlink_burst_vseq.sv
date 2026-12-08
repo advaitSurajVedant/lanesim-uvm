@@ -19,7 +19,7 @@ class hostlink_burst_vseq extends hostlink_vseq_base;
     int unsigned slow = 0;
 
     // rows to read
-    for (int r = 0; r < 16; r++) send(make(CMD_WRITE, $urandom_range(15), r, rand_word()));
+    for (int r = 0; r < 16; r++) send(make(CMD_WRITE, $urandom_range((1 << TILE_W) - 1), r, rand_word()));
     drain();
 
     // 1. host takes at once

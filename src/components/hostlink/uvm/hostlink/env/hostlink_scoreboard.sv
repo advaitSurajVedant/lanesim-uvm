@@ -45,7 +45,7 @@ class hostlink_scoreboard extends uvm_component;
 
   // the reference cluster
   logic [63:0] ref_rows  [int];
-  logic [74:0] ref_loads [int];
+  logic [DATA_W-1:0] ref_loads [int];
   bit          ref_error  = 1'b0;
   logic [31:0] ref_cycles = '0;
 
@@ -97,11 +97,11 @@ class hostlink_scoreboard extends uvm_component;
     hostlink_obs o = hostlink_obs::type_id::create("want");
     o.sel = '0; o.tile = '0; o.addr = '0; o.data = '0;
     case (c.op)
-      CMD_LOAD:  begin o.kind = OBS_LOAD;  o.sel = c.addr[11:10]; o.tile = c.tile;
-                       o.addr = 12'(c.addr[9:0]); o.data = c.data; end
-      CMD_WRITE: begin o.kind = OBS_WRITE; o.tile = c.tile; o.addr = 12'(c.addr[10:0]);
-                       o.data = 75'(c.data[63:0]); end
-      CMD_READ:  begin o.kind = OBS_READ;  o.tile = c.tile; o.addr = 12'(c.addr[10:0]); end
+      CMD_LOAD:  begin o.kind = OBS_LOAD;  o.sel = c.addr[ADDR_W-1:LADDR_W]; o.tile = c.tile;
+                       o.addr = ADDR_W'(c.addr[LADDR_W-1:0]); o.data = c.data; end
+      CMD_WRITE: begin o.kind = OBS_WRITE; o.tile = c.tile; o.addr = ADDR_W'(c.addr[ROWF_W-1:0]);
+                       o.data = DATA_W'(c.data[63:0]); end
+      CMD_READ:  begin o.kind = OBS_READ;  o.tile = c.tile; o.addr = ADDR_W'(c.addr[ROWF_W-1:0]); end
       default:         o.kind = OBS_START;
     endcase
     return o;
@@ -205,15 +205,15 @@ class hostlink_scoreboard extends uvm_component;
     case (o.kind)
       OBS_LOAD:
         if (hostlink_cluster_model::load_names_tile(o.sel) && o.tile >= cfg.tiles) ref_error = 1'b1;
-        else ref_loads[hostlink_cluster_model::load_key(o.sel, o.tile, o.addr[9:0])] = o.data;
+        else ref_loads[hostlink_cluster_model::load_key(o.sel, o.tile, o.addr[LADDR_W-1:0])] = o.data;
       OBS_WRITE:
         if (o.tile >= cfg.tiles) ref_error = 1'b1;
-        else ref_rows[{o.tile, o.addr[10:0]}] = o.data[63:0];
+        else ref_rows[{o.tile, o.addr[ROWF_W-1:0]}] = o.data[63:0];
       OBS_READ: begin
         r.op    = CMD_READ;
         r.value = '0;
         if (o.tile >= cfg.tiles) ref_error = 1'b1;
-        else if (ref_rows.exists({o.tile, o.addr[10:0]})) r.value = ref_rows[{o.tile, o.addr[10:0]}];
+        else if (ref_rows.exists({o.tile, o.addr[ROWF_W-1:0]})) r.value = ref_rows[{o.tile, o.addr[ROWF_W-1:0]}];
         if (expected) exp_rsp.push_back(r);
       end
       default: begin                        // start

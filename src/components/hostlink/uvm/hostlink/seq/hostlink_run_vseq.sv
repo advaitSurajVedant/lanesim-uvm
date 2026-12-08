@@ -86,9 +86,9 @@ class hostlink_run_vseq extends hostlink_vseq_base;
       int unsigned row = $urandom_range(15);
       repeat ($urandom_range(6, 1)) send(rand_cmd_of(CMD_READ));
       send(make_run(rand_n()));
-      send(make(CMD_WRITE, $urandom_range(15), row, rand_word()));
+      send(make(CMD_WRITE, $urandom_range((1 << TILE_W) - 1), row, rand_word()));
       send(make_run($urandom_range(3, 1)));
-      send(make(CMD_WRITE, $urandom_range(15), row, rand_word()));
+      send(make(CMD_WRITE, $urandom_range((1 << TILE_W) - 1), row, rand_word()));
       send(make_run(0));
     end
     drain();
@@ -96,7 +96,7 @@ class hostlink_run_vseq extends hostlink_vseq_base;
     // 4. error high before the RUN: a WRITE of a tile the cluster does not have sets it
     cfg.tiles = 14;
     for (int i = 0; i < 4; i++) begin
-      send(make(CMD_WRITE, 15, $urandom_range(15), rand_word()));
+      send(make(CMD_WRITE, (1 << TILE_W) - 1, $urandom_range(15), rand_word()));
       send(make_run(i == 0 ? 0 : 1 + 4 * i));
       send(make_run(3));
       send(make_run(0));

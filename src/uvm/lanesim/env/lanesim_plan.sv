@@ -62,7 +62,7 @@ class lanesim_plan extends uvm_object;
   // The input bit an input row feeds: the map's IN_WR_* entry for its tile and field.
   static function int in_bit_of(logic [31:0] row);
     for (int i = 0; i < N_IN_WR; i++)
-      if (IN_WR_TILE[i] == int'(row[14:11]) && IN_WR_FIELD[i] == row[10:0]) return IN_WR_BIT[i];
+      if (IN_WR_TILE[i] == int'(row[RW + TW - 1:RW]) && IN_WR_FIELD[i] == row[RW-1:0]) return IN_WR_BIT[i];
     return -1;
   endfunction
 
@@ -125,11 +125,11 @@ class lanesim_plan extends uvm_object;
     foreach (img.prog[t]) begin
       foreach (img.prog[t][i])
         q.push_back(load(LD_PROG, t, i, img.prog[t][i], $sformatf("LOAD_PROG tile %0d word %0d", t, i)));
-      q.push_back(load(LD_FF_BASE, t, 0, 75'(img.ff_base[t]), $sformatf("LOAD_FF_BASE tile %0d", t)));
+      q.push_back(load(LD_FF_BASE, t, 0, DATA_W'(img.ff_base[t]), $sformatf("LOAD_FF_BASE tile %0d", t)));
     end
     foreach (img.xchg[i])
-      q.push_back(load(LD_XCHG, 0, i, 75'(img.xchg[i]), $sformatf("LOAD_XCHG entry %0d", i)));
-    q.push_back(load(LD_XCHG_LEN, 0, 0, 75'(img.xchg.size()), "LOAD_XCHG_LEN"));
+      q.push_back(load(LD_XCHG, 0, i, DATA_W'(img.xchg[i]), $sformatf("LOAD_XCHG entry %0d", i)));
+    q.push_back(load(LD_XCHG_LEN, 0, 0, DATA_W'(img.xchg.size()), "LOAD_XCHG_LEN"));
     foreach (img.init_rows[k]) begin
       logic [31:0] r = img.init_rows[k];
       q.push_back(write(r, r[31] ? '1 : '0, 0, $sformatf("starting row %0d", k)));
@@ -142,8 +142,8 @@ class lanesim_plan extends uvm_object;
       c.m      = '0;
       c.c.op   = CMD_RUN;
       c.m.op   = OP_ALL;
-      c.c.data = 75'(n[s - 1]);
-      c.m.data = 75'(32'hFFFF_FFFF);
+      c.c.data = DATA_W'(n[s - 1]);
+      c.m.data = DATA_W'(32'hFFFF_FFFF);
       c.step   = s;
       c.what   = $sformatf("RUN %0d", n[s - 1]);
       q.push_back(c);
@@ -152,10 +152,10 @@ class lanesim_plan extends uvm_object;
         c.m      = '0;
         c.c.op   = CMD_READ;
         c.m.op   = OP_ALL;
-        c.c.tile = img.out_rows[k][14:11];
+        c.c.tile = img.out_rows[k][RW + TW - 1:RW];
         c.m.tile = '1;
-        c.c.addr = 12'(img.out_rows[k][10:0]);
-        c.m.addr = 12'h7FF;
+        c.c.addr = ADDR_W'(img.out_rows[k][RW-1:0]);
+        c.m.addr = ADDR_W'({ROWF_W{1'b1}});
         c.step   = s;
         c.what   = $sformatf("READ of output %s", out_bit_name(k));
         q.push_back(c);
@@ -169,33 +169,33 @@ class lanesim_plan extends uvm_object;
     c.m      = '0;
     c.c.op   = CMD_WRITE;
     c.m.op   = OP_ALL;
-    c.c.tile = row[14:11];
+    c.c.tile = row[RW + TW - 1:RW];
     c.m.tile = '1;
-    c.c.addr = 12'(row[10:0]);
-    c.m.addr = 12'h7FF;
-    c.c.data = 75'(v);
-    c.m.data = 75'({64{1'b1}});
+    c.c.addr = ADDR_W'(row[RW-1:0]);
+    c.m.addr = ADDR_W'({ROWF_W{1'b1}});
+    c.c.data = DATA_W'(v);
+    c.m.data = DATA_W'({64{1'b1}});
     c.step   = s;
     c.what   = what;
     return c;
   endfunction
 
   // A LOAD, and the fields the cluster takes for its kind (src/components/cluster/README.md, Loading).
-  local function lanesim_cmd_t load(int unsigned kind, int unsigned t, int unsigned a, logic [74:0] w, string what);
+  local function lanesim_cmd_t load(int unsigned kind, int unsigned t, int unsigned a, logic [DATA_W-1:0] w, string what);
     lanesim_cmd_t c;
     c.c      = '0;
     c.m      = '0;
     c.c.op   = CMD_LOAD;
     c.m.op   = OP_ALL;
-    c.c.tile = 4'(t);
-    c.c.addr = {2'(kind), 10'(a)};
+    c.c.tile = TILE_W'(t);
+    c.c.addr = {KIND_W'(kind), LADDR_W'(a)};
     c.c.data = w;
-    c.m.addr = 12'hC00;
+    c.m.addr = {{KIND_W{1'b1}}, LADDR_W'(0)};
     case (kind)
-      LD_PROG:     begin c.m.tile = '1; c.m.addr = 12'hFFF; c.m.data = '1; end
-      LD_FF_BASE:  begin c.m.tile = '1; c.m.data = 75'(10'h3FF); end
-      LD_XCHG:     begin c.m.addr = 12'hFFF; c.m.data = 75'(30'h3FFF_FFFF); end
-      default:     c.m.data = 75'(11'h7FF);
+      LD_PROG:     begin c.m.tile = '1; c.m.addr = '1; c.m.data = '1; end
+      LD_FF_BASE:  begin c.m.tile = '1; c.m.data = DATA_W'({AW{1'b1}}); end
+      LD_XCHG:     begin c.m.addr = '1; c.m.data = DATA_W'({XW{1'b1}}); end
+      default:     c.m.data = DATA_W'({XLW{1'b1}});
     endcase
     c.step = 0;
     c.what = what;

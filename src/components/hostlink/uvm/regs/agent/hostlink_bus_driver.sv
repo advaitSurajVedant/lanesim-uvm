@@ -61,7 +61,7 @@ class hostlink_bus_driver extends uvm_driver #(hostlink_bus_item);
       BUS_CMD: begin
         // which of CMD0, CMD1 the command needs: a WRITE or LOAD both, a RUN CMD0 (its N), a READ none
         bit need [2] = '{it.c.op != CMD_READ, it.c.op == CMD_WRITE || it.c.op == CMD_LOAD};
-        logic [92:0] bits = it.c;
+        logic [CMD_W-1:0] bits = it.c;
         for (int k = 0; k < 2; k++) begin
           if (need[k] && (it.all_stores || shadow[k] !== bits[32 * k +: 32])) begin
             xfer(k == 0 ? A_CMD0 : A_CMD1, bits[32 * k +: 32], 4'b1111, pre, it, r, ok);
@@ -69,7 +69,7 @@ class hostlink_bus_driver extends uvm_driver #(hostlink_bus_item);
             if (!ok) return;
           end
         end
-        xfer(A_CMD2, 32'(bits[92:64]), 4'b1111, pre, it, r, ok);
+        xfer(A_CMD2, 32'(bits[CMD_W-1:64]), 4'b1111, pre, it, r, ok);
       end
       BUS_RESULT: begin
         if (!it.rsp1_only) begin

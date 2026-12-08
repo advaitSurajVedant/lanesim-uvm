@@ -16,8 +16,8 @@ class hostlink_order_vseq extends hostlink_vseq_base;
 
     // 1. a READ on each side of a WRITE of the same row, no gaps
     cfg.run_min = 1; cfg.run_max = 10;
-    for (int t = 0; t < 16; t++) begin
-      int unsigned row = $urandom_range(2047);
+    for (int t = 0; t < (1 << TILE_W); t++) begin
+      int unsigned row = $urandom_range((1 << ROWF_W) - 1);
       send(make(CMD_READ, t, row, '0));
       send(make(CMD_WRITE, t, row, rand_word()));
       send(make(CMD_READ, t, row, '0));

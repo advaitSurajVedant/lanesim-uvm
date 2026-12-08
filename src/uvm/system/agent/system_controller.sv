@@ -37,7 +37,7 @@ class system_controller extends uvm_driver #(cycle_item);
   virtual ref_lanes_if   r;
 
   localparam int SCRATCH_LO = 512;                 // rows from here up are the controller's
-  localparam int XCHG_DEPTH = 1024;                // the system's default
+  localparam int XCHG_DEPTH = cluster_pkg::DEFAULT_XCHG_DEPTH;  // the system's default
 
   // the compiled design, read from +PROG=<folder>
   logic [IW-1:0] prog [TILES][$];
@@ -46,12 +46,12 @@ class system_controller extends uvm_driver #(cycle_item);
   // the model of the cluster
   int unsigned   runs;                             // simulated cycles since reset
   bit            err;
-  logic [9:0]    ff_base [MAX_TILES];
-  logic [63:0]   scratch [int];                    // tile * 1024 + physical row
+  logic [AW-1:0] ff_base [MAX_TILES];
+  logic [63:0]   scratch [int];                    // tile * ROWS + physical row
   logic [IW-1:0] pmem [MAX_TILES][int];            // program words loaded; a reset keeps them
   bit            pmem_new = 1'b1;                  // a program word changed since bad was computed
-  logic [15:0]   bad;                              // tiles whose program breaks a rule before EDGE
-  logic [15:0]   terr;                             // tiles that must have raised error since reset
+  logic [MAX_TILES-1:0] bad;                       // tiles whose program breaks a rule before EDGE
+  logic [MAX_TILES-1:0] terr;                            // tiles that must have raised error since reset
 
   system_expect  exp_q [$];
   mailbox #(system_ref_job) ref_mb = new();
@@ -79,14 +79,14 @@ class system_controller extends uvm_driver #(cycle_item);
     for (int i = 0; i < N_IN_WR; i++) check_low(IN_WR_FIELD[i]);
   endfunction
 
-  function void check_low(logic [10:0] f);
-    if (int'(f[9:0]) >= SCRATCH_LO)
-      `uvm_fatal("SCRATCH", $sformatf("the design uses row %0d; scratch rows start at %0d", f[9:0], SCRATCH_LO))
+  function void check_low(logic [RW-1:0] f);
+    if (int'(f[AW-1:0]) >= SCRATCH_LO)
+      `uvm_fatal("SCRATCH", $sformatf("the design uses row %0d; scratch rows start at %0d", f[AW-1:0], SCRATCH_LO))
   endfunction
 
   function void start_of_simulation_phase(uvm_phase phase);
-    logic [79:0] words [1024];
-    logic [31:0] entries [1024];
+    logic [79:0] words [1 << LAW];      // prog.hex: 80 bits a line; a load address reaches 2^LAW
+    logic [31:0] entries [1 << LAW];    // xchg.hex: 32 bits a line
     for (int k = 0; k < TILES; k++) begin
       $readmemh($sformatf("%s/tile%0d/prog.hex", lcfg.prog_file, k), words, 0, N_INSTR[k] - 1);
       for (int i = 0; i < N_INSTR[k]; i++) prog[k].push_back(words[i][IW-1:0]);
@@ -105,10 +105,10 @@ class system_controller extends uvm_driver #(cycle_item);
   endfunction
 
   // The physical row a row field names on tile t now (src/components/tile/README.md, the bank bit).
-  function int phys(int t, logic [10:0] f);
-    logic [9:0] a    = f[9:0];
-    logic       flip = (a >= ff_base[t]) && ((runs[0] ^ f[10]) == 1'b1);
-    return t * 1024 + int'({a[9:1], a[0] ^ flip});
+  function int phys(int t, logic [RW-1:0] f);
+    logic [AW-1:0] a    = f[AW-1:0];
+    logic          flip = (a >= ff_base[t]) && ((runs[0] ^ f[AW]) == 1'b1);
+    return t * ROWS + int'({a[AW-1:1], a[0] ^ flip});
   endfunction
 
   // An instruction that breaks a rule of the tile: an unknown opcode, or a LUT with a source
@@ -124,10 +124,10 @@ class system_controller extends uvm_driver #(cycle_item);
 
   // The tiles whose program, from address 0 to its first EDGE, breaks a rule. A word never loaded
   // ends the walk (the design's programs end with EDGE).
-  function logic [15:0] bad_tiles();
-    logic [15:0] b = '0;
+  function logic [MAX_TILES-1:0] bad_tiles();
+    logic [MAX_TILES-1:0] b = '0;
     for (int t = 0; t < TILES; t++)
-      for (int a = 0; a < 1024 && pmem[t].exists(a); a++) begin
+      for (int a = 0; a < (1 << LAW) && pmem[t].exists(a); a++) begin
         if (instr_t'(pmem[t][a]).op == OP_EDGE) break;
         if (breaks_rule(pmem[t][a])) begin
           b[t] = 1'b1;
@@ -153,7 +153,7 @@ class system_controller extends uvm_driver #(cycle_item);
     case (c.op)
       CMD_WRITE: begin
         if (t >= TILES) err = 1'b1;
-        else if (int'(c.addr[9:0]) >= SCRATCH_LO) scratch[phys(t, c.addr[10:0])] = c.data[63:0];
+        else if (int'(c.addr[ROW_AW-1:0]) >= SCRATCH_LO) scratch[phys(t, c.addr[ROWF_W-1:0])] = c.data[63:0];
       end
       CMD_READ: begin
         e = new();
@@ -161,9 +161,9 @@ class system_controller extends uvm_driver #(cycle_item);
           e.check = 1'b1;
           e.want  = '0;
           err     = 1'b1;
-        end else if (int'(c.addr[9:0]) >= SCRATCH_LO && scratch.exists(phys(t, c.addr[10:0]))) begin
+        end else if (int'(c.addr[ROW_AW-1:0]) >= SCRATCH_LO && scratch.exists(phys(t, c.addr[ROWF_W-1:0]))) begin
           e.check = 1'b1;
-          e.want  = scratch[phys(t, c.addr[10:0])];
+          e.want  = scratch[phys(t, c.addr[ROWF_W-1:0])];
         end
       end
       CMD_RUN: begin
@@ -183,14 +183,14 @@ class system_controller extends uvm_driver #(cycle_item);
         e.want      = {31'b0, err, 32'(runs)};
       end
       default: begin                                        // LOAD
-        case (load_sel_e'(c.addr[11:10]))
+        case (load_sel_e'(c.addr[ADDR_W-1:LADDR_W]))
           LOAD_PROG:     if (t >= TILES) err = 1'b1;
                          else begin
-                           pmem[t][int'(c.addr[9:0])] = c.data[IW-1:0];
+                           pmem[t][int'(c.addr[LADDR_W-1:0])] = c.data[IW-1:0];
                            pmem_new = 1'b1;
                          end
-          LOAD_FF_BASE:  if (t >= TILES) err = 1'b1; else ff_base[t] = c.data[9:0];
-          LOAD_XCHG_LEN: if (int'(c.data[10:0]) > XCHG_DEPTH) err = 1'b1;
+          LOAD_FF_BASE:  if (t >= TILES) err = 1'b1; else ff_base[t] = c.data[AW-1:0];
+          LOAD_XCHG_LEN: if (int'(c.data[XLW-1:0]) > XCHG_DEPTH) err = 1'b1;
           default: ;
         endcase
       end
@@ -221,27 +221,27 @@ class system_controller extends uvm_driver #(cycle_item);
     send(c, predict(c));
   endtask
 
-  static function cmd_t make(cmd_op_e op, int unsigned tile, int unsigned addr, logic [74:0] data);
+  static function cmd_t make(cmd_op_e op, int unsigned tile, int unsigned addr, logic [DATA_W-1:0] data);
     cmd_t c;
     c.op   = op;
-    c.tile = 4'(tile);
-    c.addr = 12'(addr);
+    c.tile = TILE_W'(tile);
+    c.addr = ADDR_W'(addr);
     c.data = data;
     return c;
   endfunction
 
-  static function cmd_t make_load(load_sel_e sel, int unsigned tile, int unsigned addr, logic [74:0] word);
-    return make(CMD_LOAD, tile, {sel, 10'(addr)}, word);
+  static function cmd_t make_load(load_sel_e sel, int unsigned tile, int unsigned addr, logic [DATA_W-1:0] word);
+    return make(CMD_LOAD, tile, {sel, LADDR_W'(addr)}, word);
   endfunction
 
   // ---- The work items ----------------------------------------------------------------------
   task do_load();
     for (int k = 0; k < TILES; k++) begin
-      foreach (prog[k][i]) issue(make_load(LOAD_PROG, k, i, 75'(prog[k][i])));
-      issue(make_load(LOAD_FF_BASE, k, 0, 75'(FF_BASE[k])));
+      foreach (prog[k][i]) issue(make_load(LOAD_PROG, k, i, DATA_W'(prog[k][i])));
+      issue(make_load(LOAD_FF_BASE, k, 0, DATA_W'(FF_BASE[k])));
     end
-    foreach (xchg[i]) issue(make_load(LOAD_XCHG, 0, i, 75'(xchg[i])));
-    issue(make_load(LOAD_XCHG_LEN, 0, 0, 75'(N_XCHG)));
+    foreach (xchg[i]) issue(make_load(LOAD_XCHG, 0, i, DATA_W'(xchg[i])));
+    issue(make_load(LOAD_XCHG_LEN, 0, 0, DATA_W'(N_XCHG)));
     for (int i = 0; i < N_INIT; i++)
       issue(make(CMD_WRITE, INIT_TILE[i], INIT_FIELD[i], INIT_VALUE[i] ? '1 : '0));
   endtask
@@ -251,19 +251,19 @@ class system_controller extends uvm_driver #(cycle_item);
     bit            rb  = $urandom_range(99) < cfg.p_reads_before_run;
     bit            fb  = $urandom_range(99) < cfg.p_ff_base_before_run;
     int unsigned   st  = $urandom_range(TILES - 1);
-    logic [10:0]   sf  = {1'($urandom), 10'($urandom_range(1023, SCRATCH_LO))};
+    logic [ROWF_W-1:0] sf = {1'($urandom), ROW_AW'($urandom_range((1 << ROW_AW) - 1, SCRATCH_LO))};
     cycle_result   res = cycle_result::type_id::create("system_result");
     system_ref_job job = new();
     if (n == 0) `uvm_fatal("CYCLE", "a simulated cycle needs a RUN of 1 or more")
-    if (rb) issue(make(CMD_WRITE, st, sf, {11'b0, $urandom, $urandom}));
+    if (rb) issue(make(CMD_WRITE, st, sf, {(DATA_W - 64)'(0), $urandom, $urandom}));
     for (int w = 0; w < N_IN_WR; w++) begin
       logic [63:0] row;
       for (int i = 0; i < LANES; i++) row[i] = it.in_vec[i][IN_WR_BIT[w]];
-      issue(make(CMD_WRITE, IN_WR_TILE[w], IN_WR_FIELD[w], 75'(row)));
+      issue(make(CMD_WRITE, IN_WR_TILE[w], IN_WR_FIELD[w], DATA_W'(row)));
     end
-    if (fb) for (int k = 0; k < TILES; k++) issue(make_load(LOAD_FF_BASE, k, 0, 75'(FF_BASE[k])));
+    if (fb) for (int k = 0; k < TILES; k++) issue(make_load(LOAD_FF_BASE, k, 0, DATA_W'(FF_BASE[k])));
     if (rb) repeat (3) issue(make(CMD_READ, st, sf, '0));
-    issue(make(CMD_RUN, 0, 0, 75'(n)));
+    issue(make(CMD_RUN, 0, 0, DATA_W'(n)));
     job.in_vec = it.in_vec;
     job.n      = n;
     job.sample = it.compare;
@@ -299,7 +299,7 @@ class system_controller extends uvm_driver #(cycle_item);
     wait_idle();
     case (it.reset_mode)
       RST_IN_RUN: begin
-        issue(make(CMD_RUN, 0, 0, 75'(20)));       // about 20 x 53 clocks of busy on acc2
+        issue(make(CMD_RUN, 0, 0, DATA_W'(20)));       // about 20 x 53 clocks of busy on acc2
         do @(posedge v.cluster_clk); while (v.start !== 1'b1);
         repeat ($urandom_range(200, 1)) @(posedge v.cluster_clk);
       end

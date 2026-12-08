@@ -81,7 +81,7 @@ module tb_system_top;
   assign hif.cycles     = dut.cycles;
 
   // every tile's error, as the tile drives it, for the tile-error monitor
-  for (genvar k = 0; k < 16; k++) begin : g_tile_error
+  for (genvar k = 0; k < cluster_pkg::MAX_TILES; k++) begin : g_tile_error
     if (k < TILES) begin : g_tile
       assign pif.tile_error[k] = dut.u_cluster.tile_error[k];
     end else begin : g_none

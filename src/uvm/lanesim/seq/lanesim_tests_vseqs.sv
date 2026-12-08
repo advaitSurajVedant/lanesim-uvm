@@ -177,23 +177,24 @@ class lanesim_error_tile_vseq extends lanesim_vseq_base;
   endfunction
 
   // Instruction i of tile t with the cause planted; i random before the first EDGE (for cause 1 a
-  // LUT). Instruction bits: op [74:71]; source k's addr[2:1] at [11k+13 : 11k+12].
-  function logic [74:0] bad_word(lanesim_image img, int unsigned t, int unsigned cause,
+  // LUT). Instruction bits: op [IW-1:IW-4] (74:71); source k's addr[2:1] at
+  // [RW k + RW + 2 : RW k + RW + 1] (11k+13 : 11k+12).
+  function logic [IW-1:0] bad_word(lanesim_image img, int unsigned t, int unsigned cause,
                                         output int unsigned i);
     int unsigned cand [$];
-    logic [74:0] w;
+    logic [IW-1:0] w;
     int unsigned k;
     foreach (img.prog[t][a]) begin
-      if (img.prog[t][a][74:71] == 4'h2) break;                     // EDGE
-      if (cause == 0 || img.prog[t][a][74:71] == 4'h1) cand.push_back(a);
+      if (img.prog[t][a][IW-1:IW-4] == 4'h2) break;                    // EDGE
+      if (cause == 0 || img.prog[t][a][IW-1:IW-4] == 4'h1) cand.push_back(a);
     end
     if (cand.size() == 0) `uvm_fatal("TILE_ERROR", $sformatf("tile %0d has no instruction for cause %0d", t, cause))
     i = cand[$urandom_range(cand.size() - 1)];
     w = img.prog[t][i];
-    if (cause == 0) w[74:71] = 4'($urandom_range(15, 3));
+    if (cause == 0) w[IW-1:IW-4] = 4'($urandom_range(15, 3));
     else begin
       k = $urandom_range(3);
-      w[11 * k + 12 +: 2] = 2'(k + $urandom_range(3, 1));
+      w[RW * k + RW + 1 +: 2] = 2'(k + $urandom_range(3, 1));
     end
     return w;
   endfunction
@@ -201,7 +202,7 @@ class lanesim_error_tile_vseq extends lanesim_vseq_base;
   // One run of the image with tile t's cause planted: code 3 at step 1, tile t in error.
   task bad_run(lanesim_image good, int unsigned t, int unsigned cause);
     int unsigned   i;
-    logic [74:0]   w = bad_word(good, t, cause, i);
+    logic [IW-1:0] w = bad_word(good, t, cause, i);
     string         why = cause == 0 ? "unknown opcode" : "LUT source outside its memory bank";
     lanesim_expect e   = fail($sformatf("tile %0d, %s", t, why), 3, 1);
     int            idx;

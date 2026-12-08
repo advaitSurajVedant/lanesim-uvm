@@ -84,15 +84,15 @@ class system_vseq_base extends uvm_sequence #(cycle_item);
   endtask
 
   // A row field at or above the controller's scratch rows.
-  static function logic [10:0] scratch_field(bit nb, int unsigned addr);
-    return {nb, 10'(addr)};
+  static function logic [ROWF_W-1:0] scratch_field(bit nb, int unsigned addr);
+    return {nb, ROW_AW'(addr)};
   endfunction
 
-  static function cmd_t make(cmd_op_e op, int unsigned tile, int unsigned addr, logic [74:0] data);
+  static function cmd_t make(cmd_op_e op, int unsigned tile, int unsigned addr, logic [DATA_W-1:0] data);
     return system_controller::make(op, tile, addr, data);
   endfunction
 
-  static function cmd_t make_load(load_sel_e sel, int unsigned tile, int unsigned addr, logic [74:0] word);
+  static function cmd_t make_load(load_sel_e sel, int unsigned tile, int unsigned addr, logic [DATA_W-1:0] word);
     return system_controller::make_load(sel, tile, addr, word);
   endfunction
 

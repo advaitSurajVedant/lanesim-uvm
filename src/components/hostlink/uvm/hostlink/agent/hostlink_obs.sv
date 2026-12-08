@@ -5,11 +5,11 @@ class hostlink_obs extends uvm_object;
   realtime      t;                 // when
   cmd_t         c;                 // OBS_CMD: the command taken
   logic [63:0]  value;             // OBS_RSP: the result. OBS_RDATA: row_rdata
-  logic [1:0]   sel;               // OBS_LOAD: load_sel. OBS_WAIT: 0 RUN for a READ, 1 LOAD for a
+  logic [KIND_W-1:0] sel;          // OBS_LOAD: load_sel. OBS_WAIT: 0 RUN for a READ, 1 LOAD for a
                                    // READ, 2 LOAD for the quiet window after a WRITE
-  logic [3:0]   tile;              // OBS_LOAD, OBS_WRITE, OBS_READ
-  logic [11:0]  addr;              // OBS_LOAD: load_addr. OBS_WRITE, OBS_READ: row_addr
-  logic [74:0]  data;              // OBS_LOAD: load_wdata. OBS_WRITE: row_wdata
+  logic [TILE_W-1:0] tile;         // OBS_LOAD, OBS_WRITE, OBS_READ
+  logic [ADDR_W-1:0] addr;         // OBS_LOAD: load_addr. OBS_WRITE, OBS_READ: row_addr
+  logic [DATA_W-1:0] data;         // OBS_LOAD: load_wdata. OBS_WRITE: row_wdata
   logic         error;             // OBS_DONE
   logic [31:0]  cycles;            // OBS_DONE
   int unsigned  len;               // OBS_CMD_STALL, OBS_RSP_STALL: clocks. OBS_READ: READs in

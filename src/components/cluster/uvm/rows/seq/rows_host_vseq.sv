@@ -11,8 +11,8 @@ class rows_host_vseq extends rows_vseq_base;
     foreach (s.progs[k]) begin
       s.progs[k] = new();
       s.progs[k].name    = $sformatf("host.tile%0d", k);
-      s.progs[k].ff_base = 1000;            // rows 1000-1023 are flip-flop pairs
       s.progs[k].n_ff    = 12;
+      s.progs[k].ff_base = ROWS - 2 * 12;   // the top 24 rows (1000-1023) are 12 flip-flop pairs
       s.progs[k].n_in    = 1;
       s.progs[k].words.delete();
       s.progs[k].edge_();
@@ -24,7 +24,7 @@ class rows_host_vseq extends rows_vseq_base;
       cluster_item rd = make(C_READ);
       for (int a = 0; a < ROWS; a++)
         for (int nb = 0; nb < 2; nb++) begin
-          if (nb == 1 && a < 1000) continue;
+          if (nb == 1 && a < ROWS - 2 * 12) continue;
           foreach (s.progs[k]) begin
             row_t f = fld(a, 1'(nb));
             wr.add_row(k, f, isa_prog::rand_row());

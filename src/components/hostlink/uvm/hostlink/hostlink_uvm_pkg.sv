@@ -57,11 +57,11 @@ package hostlink_uvm_pkg;
 
   function automatic string cmd_str(cmd_t c);
     case (c.op)
-      CMD_WRITE: return $sformatf("WRITE tile %0d row %0d value %h", c.tile, c.addr[10:0], c.data[63:0]);
+      CMD_WRITE: return $sformatf("WRITE tile %0d row %0d value %h", c.tile, c.addr[ROWF_W-1:0], c.data[63:0]);
       CMD_RUN:   return $sformatf("RUN %0d", c.data[31:0]);
-      CMD_READ:  return $sformatf("READ tile %0d row %0d", c.tile, c.addr[10:0]);
-      default:   return $sformatf("LOAD kind %0d tile %0d addr %0d word %h", c.addr[11:10], c.tile,
-                                  c.addr[9:0], c.data);
+      CMD_READ:  return $sformatf("READ tile %0d row %0d", c.tile, c.addr[ROWF_W-1:0]);
+      default:   return $sformatf("LOAD kind %0d tile %0d addr %0d word %h", c.addr[ADDR_W-1:LADDR_W], c.tile,
+                                  c.addr[LADDR_W-1:0], c.data);
     endcase
   endfunction
 

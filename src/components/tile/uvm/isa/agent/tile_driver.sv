@@ -39,7 +39,7 @@ class tile_driver extends uvm_driver #(host_item);
     t.ff_base <= it.ff_base;
     foreach (it.words[i]) begin
       t.prog_we    <= 1'b1;
-      t.prog_addr  <= 10'(i);
+      t.prog_addr  <= $clog2(DEFAULT_PROG_DEPTH)'(i);
       t.prog_wdata <= it.words[i];
       @(negedge t.clk);
     end

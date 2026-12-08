@@ -43,7 +43,7 @@ module cluster
   import cluster_pkg::*;
 #(
   parameter int                TILES      = 2,           // 1 to MAX_TILES (16), checked
-  parameter int                XCHG_DEPTH = 1024,        // entries in the exchange table, 2 to 2**LAW, checked
+  parameter int                XCHG_DEPTH = DEFAULT_XCHG_DEPTH,  // entries in the exchange table, 2 to 2**LAW, checked
   parameter int                LANES      = DEFAULT_LANES,
   parameter logic [N_BUGS-1:0] BUGS       = '0           // planted bugs, for testbenches only
 ) (

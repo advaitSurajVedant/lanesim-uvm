@@ -21,6 +21,10 @@ package lanesim_uvm_pkg;
   `include "uvm_macros.svh"
   import hostlink_pkg::cmd_t, hostlink_pkg::CMD_WRITE, hostlink_pkg::CMD_RUN, hostlink_pkg::CMD_READ;
   import hostlink_pkg::CMD_LOAD;
+  import hostlink_pkg::TILE_W, hostlink_pkg::ROWF_W, hostlink_pkg::KIND_W, hostlink_pkg::LADDR_W;
+  import hostlink_pkg::ADDR_W, hostlink_pkg::DATA_W;
+  import tile_pkg::AW, tile_pkg::ROWS, tile_pkg::RW, tile_pkg::IW;
+  import cluster_pkg::TW, cluster_pkg::MAX_TILES, cluster_pkg::XW, cluster_pkg::XLW;
   import hostlink_uvm_pkg::hostlink_obs, hostlink_uvm_pkg::hostlink_cmd_agent, hostlink_uvm_pkg::hostlink_rsp_agent;
   import cpu_uvm_pkg::cpu_cfg, cpu_uvm_pkg::cpu_stream_agent, cpu_uvm_pkg::cpu_stream_sequencer;
   import cpu_uvm_pkg::cpu_stream_seq, cpu_uvm_pkg::cpu_obs;
@@ -28,8 +32,8 @@ package lanesim_uvm_pkg;
 
   localparam int LANES       = 64;
   localparam int NFF         = N_FF > 0 ? N_FF : 1;
-  localparam int PROG_WORDS  = 1024;     // words of a tile's program memory (lanesim's PROG_DEPTH)
-  localparam int XCHG_WORDS  = 1024;     // entries of the exchange table (lanesim's XCHG_DEPTH)
+  localparam int PROG_WORDS  = tile_pkg::DEFAULT_PROG_DEPTH;  // words of a tile's program memory (lanesim's PROG_DEPTH)
+  localparam int XCHG_WORDS  = cluster_pkg::DEFAULT_XCHG_DEPTH;  // entries of the exchange table (lanesim's XCHG_DEPTH)
   // the cluster's load kinds (src/components/cluster/README.md, Loading)
   localparam int LD_PROG     = 0;
   localparam int LD_FF_BASE  = 1;

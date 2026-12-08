@@ -12,7 +12,7 @@ class lanesim_cycle_monitor extends uvm_monitor;
   uvm_analysis_port #(lanesim_cycle_obs) ap;
   lanesim_cfg              cfg;
   virtual lanesim_probe_if p;
-  int unsigned             want[$];      // the rows, key tile * 1024 + row
+  int unsigned             want[$];      // the rows, key tile * ROWS + row
 
   function new(string name, uvm_component parent);
     super.new(name, parent);
@@ -23,13 +23,13 @@ class lanesim_cycle_monitor extends uvm_monitor;
     if (!uvm_config_db #(lanesim_cfg)::get(this, "", "cfg", cfg)) `uvm_fatal("NOCFG", "lanesim_cfg not set")
     p = cfg.pvif;
     for (int k = 0; k < N_FF; k++) begin
-      want.push_back(FF_TILE[k] * 1024 + FF_ROW[k]);
-      want.push_back(FF_TILE[k] * 1024 + (FF_ROW[k] ^ 1));
+      want.push_back(FF_TILE[k] * ROWS + FF_ROW[k]);
+      want.push_back(FF_TILE[k] * ROWS + (FF_ROW[k] ^ 1));
     end
-    for (int i = 0; i < N_MBOX; i++) want.push_back(MBOX_TILE[i] * 1024 + MBOX_ROW[i]);
+    for (int i = 0; i < N_MBOX; i++) want.push_back(MBOX_TILE[i] * ROWS + MBOX_ROW[i]);
     for (int b = 0; b < N_OUT; b++) begin
-      want.push_back(OUT_TILE[b] * 1024 + OUT_FIELD[b][9:0]);
-      want.push_back(OUT_TILE[b] * 1024 + (OUT_FIELD[b][9:0] ^ 1));
+      want.push_back(OUT_TILE[b] * ROWS + OUT_FIELD[b][AW-1:0]);
+      want.push_back(OUT_TILE[b] * ROWS + (OUT_FIELD[b][AW-1:0] ^ 1));
     end
   endfunction
 
@@ -106,7 +106,7 @@ class lanesim_cycle_monitor extends uvm_monitor;
     o.kind = CYC_LOAD;
     o.t    = $realtime;
     foreach (cfg.tile_probe[t]) begin
-      logic [74:0] w[$];
+      logic [IW-1:0] w[$];
       for (int i = 0; i < PROG_WORDS; i++) w.push_back(cfg.tile_probe[t].prog(i));
       o.prog.push_back(w);
       o.ff_base.push_back(cfg.tile_probe[t].ff_base());
@@ -122,8 +122,8 @@ class lanesim_cycle_monitor extends uvm_monitor;
     o.t    = $realtime;
     o.cyc  = cyc;
     foreach (want[i])
-      if (want[i] / 1024 < cfg.tile_probe.size())
-        o.rows[want[i]] = cfg.tile_probe[want[i] / 1024].row(want[i] % 1024);
+      if (want[i] / ROWS < cfg.tile_probe.size())
+        o.rows[want[i]] = cfg.tile_probe[want[i] / ROWS].row(want[i] % ROWS);
     return o;
   endfunction
 endclass

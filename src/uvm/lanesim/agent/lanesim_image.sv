@@ -9,7 +9,7 @@ class lanesim_image extends uvm_object;
   // the sections, from parse()
   bit          ok;                       // every section is where the counts say
   int unsigned tiles;
-  logic [74:0] prog[$][$];               // per tile: the instructions
+  logic [IW-1:0] prog[$][$];             // per tile: the instructions
   int unsigned ff_base[$];               // per tile: the first flip-flop row
   logic [31:0] xchg[$];                  // the exchange entries
   logic [31:0] init_rows[$];             // starting rows  {value, 16'b0, tile, field}
@@ -39,7 +39,7 @@ class lanesim_image extends uvm_object;
   endfunction
 
   static function int unsigned key(logic [31:0] row);
-    return {row[14:11], row[10:0]};
+    return {row[RW + TW - 1:RW], row[RW-1:0]};      // tile in 14:11, field in 10:0
   endfunction
 
   // The word at k, then k + 1; 0 past the end, and ok cleared.
@@ -60,26 +60,26 @@ class lanesim_image extends uvm_object;
     n_in_bits = 0;
     n_init    = 0;
     tiles = at(k);
-    if (tiles > 16) begin ok = 1'b0; return; end
+    if (tiles > MAX_TILES) begin ok = 1'b0; return; end
     for (int t = 0; t < tiles; t++) begin
-      logic [74:0] p[$];
+      logic [IW-1:0] p[$];
       n = at(k);
-      if (n > 1024) begin ok = 1'b0; return; end
+      if (n > PROG_WORDS) begin ok = 1'b0; return; end
       for (int i = 0; i < n; i++) begin
         logic [31:0] w0, w1, w2;
         w0 = at(k);
         w1 = at(k);
         w2 = at(k);
-        p.push_back({w2[10:0], w1, w0});
+        p.push_back({w2[IW-65:0], w1, w0});     // bits 74:64 in the third word
       end
       prog.push_back(p);
       ff_base.push_back(at(k));
     end
     n = at(k);
-    if (n > 1024) begin ok = 1'b0; return; end
+    if (n > XCHG_WORDS) begin ok = 1'b0; return; end
     repeat (n) xchg.push_back(at(k));
     n_init = at(k);
-    if (n_init > 16384) begin ok = 1'b0; return; end
+    if (n_init > MAX_TILES * ROWS) begin ok = 1'b0; return; end
     repeat (n_init) init_rows.push_back(at(k));
     n = at(k);
     if (n > 256) begin ok = 1'b0; return; end
@@ -109,7 +109,7 @@ class lanesim_image extends uvm_object;
 
   // A copy with instruction i of tile t's program replaced by w, and the sum made right again: the
   // firmware loads it as any other image.
-  function lanesim_image with_instr(int unsigned t, int unsigned i, logic [74:0] w);
+  function lanesim_image with_instr(int unsigned t, int unsigned i, logic [IW-1:0] w);
     lanesim_image c = lanesim_image::type_id::create("with_instr");
     int unsigned  k = 2;                 // after the first word and the tile count
     for (int u = 0; u < t; u++) k += 1 + 3 * prog[u].size() + 1;
@@ -118,7 +118,7 @@ class lanesim_image extends uvm_object;
     c.words = words;
     c.words[k]     = w[31:0];
     c.words[k + 1] = w[63:32];
-    c.words[k + 2] = {21'b0, w[74:64]};
+    c.words[k + 2] = 32'(w[IW-1:64]);
     c.words[c.words.size() - 1] = sum(c.words, c.words.size() - 1);
     c.parse();
     return c;

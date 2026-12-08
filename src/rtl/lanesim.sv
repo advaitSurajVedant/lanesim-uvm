@@ -29,8 +29,8 @@ module lanesim
   import hostlink_pkg::RSP_W;
 #(
   parameter int                            TILES      = 2,      // tiles in the cluster, 1 to 16, checked
-  parameter int                            PROG_DEPTH = 1024,   // instructions per tile
-  parameter int                            XCHG_DEPTH = 1024,   // entries in the exchange table
+  parameter int                            PROG_DEPTH = tile_pkg::DEFAULT_PROG_DEPTH,  // instructions per tile
+  parameter int                            XCHG_DEPTH = cluster_pkg::DEFAULT_XCHG_DEPTH,  // entries in the exchange table
   parameter int                            DEPTH      = 16,     // words in each hostlink FIFO
   parameter int                            RAM_WORDS  = 4096,   // the cpu's RAM, 32-bit words
   parameter string                         RAM_INIT   = "",     // the firmware, a $readmemh file

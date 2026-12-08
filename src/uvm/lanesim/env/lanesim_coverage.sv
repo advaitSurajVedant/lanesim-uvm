@@ -127,7 +127,7 @@ class lanesim_coverage extends uvm_component;
     last_load = o.c.op == CMD_LOAD;
     case (o.c.op)
       CMD_WRITE: begin
-        int b = lanesim_plan::in_bit_of({o.c.tile, o.c.addr[10:0]});
+        int b = lanesim_plan::in_bit_of({o.c.tile, o.c.addr[ROWF_W-1:0]});
         writes++;
         if (cfg.img != null && writes > cfg.img.n_init && b >= 0 && b < 2) in01[b] = o.c.data[63:0];
       end
@@ -139,7 +139,7 @@ class lanesim_coverage extends uvm_component;
           if (((v[0] ? in01[0] : ~in01[0]) & (v[1] ? in01[1] : ~in01[1])) != 0) cg_rst_en.sample(v);
       end
       CMD_READ: begin
-        int unsigned k = {o.c.tile, o.c.addr[10:0]};
+        int unsigned k = {o.c.tile, o.c.addr[ROWF_W-1:0]};
         pending.push_back(cfg.img != null && cfg.img.out_bit.exists(k) ? cfg.img.out_bit[k] : -2);
       end
       default: ;
@@ -191,13 +191,13 @@ class lanesim_coverage extends uvm_component;
       return;
     end
     for (int i = 0; i < N_MBOX; i++) begin
-      int unsigned k = MBOX_TILE[i] * 1024 + MBOX_ROW[i];
+      int unsigned k = MBOX_TILE[i] * ROWS + MBOX_ROW[i];
       logic [63:0] v = o.rows.exists(k) ? o.rows[k] : '0;
       if (mbox_prev.size() == N_MBOX && o.cyc > 0 && v !== mbox_prev[i]) cg_mailbox.sample(1'b1);
     end
     mbox_prev.delete();
     for (int i = 0; i < N_MBOX; i++) begin
-      int unsigned k = MBOX_TILE[i] * 1024 + MBOX_ROW[i];
+      int unsigned k = MBOX_TILE[i] * ROWS + MBOX_ROW[i];
       mbox_prev.push_back(o.rows.exists(k) ? o.rows[k] : '0);
     end
   endfunction

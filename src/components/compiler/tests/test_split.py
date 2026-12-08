@@ -20,6 +20,7 @@ RTL = pathlib.Path(__file__).resolve().parents[2]
 TILE_PKG = RTL / 'tile' / 'rtl' / 'tile_pkg.sv'
 CLUSTER_PKG = RTL / 'cluster' / 'rtl' / 'cluster_pkg.sv'
 CLUSTER_SV = RTL / 'cluster' / 'rtl' / 'cluster.sv'
+LSC = pathlib.Path(__file__).resolve().parents[1] / 'lsc.py'
 
 
 def assert_legal_and_equal(nl, cp, rows=isa.ROWS, instr=1024, cycles=30):
@@ -123,13 +124,36 @@ def test_a_design_that_needs_more_exchange_entries_than_the_table_holds_is_an_er
         split.split(swap_pair(), 2, instr=2, xchg=need - 1)
 
 
+def localparam(text, name):
+    """The expression of `localparam int <name> = <expression>;` in a package's text."""
+    return re.search(rf'localparam int {name}\s*=\s*([^;]+);', text).group(1)
+
+
+def evaluate(expr, **names):
+    """A package expression of numbers, +, - and <<, after the names given are replaced."""
+    for name, value in names.items():
+        expr = re.sub(rf'\b{name}\b', str(value), expr)
+    assert re.fullmatch(r'[\d\s+\-<]+', expr), f'cannot evaluate {expr}'
+    return eval(expr)
+
+
 def test_the_tile_bits_and_the_table_depth_are_the_cluster_s():
-    """TILE_BITS (and the image's tile field) against TW in cluster_pkg.sv, XCHG_DEPTH against
-    the default of the cluster's parameter in cluster.sv."""
-    tw = int(re.search(r'localparam int TW\s*=\s*(\d+);', CLUSTER_PKG.read_text()).group(1))
+    """TILE_BITS (and the image's tile field) against TW in cluster_pkg.sv. XCHG_DEPTH against
+    the default of the cluster's parameter in cluster.sv: DEFAULT_XCHG_DEPTH = 1 << LAW in
+    cluster_pkg.sv, LAW = AW from tile_pkg.sv. --tile-instr's default in lsc.py against
+    DEFAULT_PROG_DEPTH = ROWS = 1 << AW in tile_pkg.sv. Any one file changing alone makes this fail."""
+    tile_pkg, cluster_pkg = TILE_PKG.read_text(), CLUSTER_PKG.read_text()
+    tw = int(re.search(r'localparam int TW\s*=\s*(\d+);', cluster_pkg).group(1))
     assert split.TILE_BITS == image.TILE_BITS == tw
-    depth = re.search(r'parameter int\s+XCHG_DEPTH\s*=\s*(\d+)', CLUSTER_SV.read_text()).group(1)
-    assert split.XCHG_DEPTH == int(depth)
+    aw = evaluate(localparam(tile_pkg, 'AW'))
+    law = evaluate(localparam(cluster_pkg, 'LAW'), AW=aw)
+    xchg_depth = evaluate(localparam(cluster_pkg, 'DEFAULT_XCHG_DEPTH'), LAW=law)
+    default = re.search(r'parameter int\s+XCHG_DEPTH\s*=\s*([^,)/]+)', CLUSTER_SV.read_text()).group(1)
+    assert split.XCHG_DEPTH == evaluate(default, DEFAULT_XCHG_DEPTH=xchg_depth)
+    rows = evaluate(localparam(tile_pkg, 'ROWS'), AW=aw)
+    prog_depth = evaluate(localparam(tile_pkg, 'DEFAULT_PROG_DEPTH'), ROWS=rows)
+    tile_instr = re.search(r"'--tile-instr', type=int, default=(\d+)", LSC.read_text()).group(1)
+    assert int(tile_instr) == prog_depth
 
 
 def entry(src, dst):

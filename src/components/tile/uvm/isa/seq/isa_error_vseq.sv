@@ -49,7 +49,7 @@ class isa_error_vseq extends isa_vseq_base;
     p.name  = "no_edge";
     if (!p.randomize() with { ff_base == 48; n_ff == 4; n_in == 4; p_nop == 0; p_hazard == 50; })
       `uvm_fatal("RAND", "could not randomize")
-    p.build_no_edge(1024);
+    p.build_no_edge(PROG_DEPTH);
     run_prog(p, 1);
     // A program after it: loaded from address 0 again, it runs from address 0 again.
     p = small_prog("after_no_edge");

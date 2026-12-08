@@ -37,12 +37,12 @@ class hostlink_coverage extends uvm_subscriber #(hostlink_obs);
   endgroup
 
   // The tile a WRITE, READ or LOAD names, and the kind of a LOAD.
-  covergroup cg_tile with function sample(logic [3:0] tile);
+  covergroup cg_tile with function sample(logic [TILE_W-1:0] tile);
     option.per_instance = 1;
-    cp_tile: coverpoint tile { bins t[] = {[0:15]}; }
+    cp_tile: coverpoint tile { bins t[] = {[0:(1 << TILE_W) - 1]}; }
   endgroup
 
-  covergroup cg_kind with function sample(logic [1:0] sel);
+  covergroup cg_kind with function sample(logic [KIND_W-1:0] sel);
     option.per_instance = 1;
     cp_kind: coverpoint sel { bins prog = {0}; bins ff_base = {1}; bins xchg = {2}; bins xchg_len = {3}; }
   endgroup
@@ -129,7 +129,7 @@ class hostlink_coverage extends uvm_subscriber #(hostlink_obs);
         prev      = t.c.op;
         have_prev = 1'b1;
         if (t.c.op != CMD_RUN) cg_tile.sample(t.c.tile);
-        if (t.c.op == CMD_LOAD) cg_kind.sample(t.c.addr[11:10]);
+        if (t.c.op == CMD_LOAD) cg_kind.sample(t.c.addr[ADDR_W-1:LADDR_W]);
         if (t.c.op == CMD_RUN) begin
           cg_run_n.sample(t.c.data[31:0]);
           run_n.push_back(t.c.data[31:0]);

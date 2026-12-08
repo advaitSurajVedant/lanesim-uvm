@@ -12,7 +12,7 @@ class hostlink_cfg extends uvm_object;
   // cluster model
   int unsigned run_min   = 1;      // clocks busy is high after start
   int unsigned run_max   = 20;
-  int unsigned tiles     = 16;     // TILES of the cluster: a higher tile number is an error
+  int unsigned tiles     = 1 << TILE_W;   // TILES of the cluster: a higher tile number is an error
   // error goes high during the run whose cycles count (since the cluster's reset) is in this list
   int unsigned err_cycles[$];
   // 1: rst_n resets the cluster too. 0: the cluster has its own reset and keeps running, busy,

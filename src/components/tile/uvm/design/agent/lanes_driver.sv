@@ -44,7 +44,7 @@ class lanes_driver extends uvm_driver #(cycle_item);
     end
   endtask
 
-  task write_row(logic [10:0] f, logic [LANES-1:0] value);
+  task write_row(logic [RW-1:0] f, logic [LANES-1:0] value);
     @(negedge t.clk);
     t.row_we    <= 1'b1;
     t.row_addr  <= f;
@@ -55,12 +55,12 @@ class lanes_driver extends uvm_driver #(cycle_item);
 
   // Program, constant rows, and every flip-flop's starting value (both banks).
   task load_program();
-    logic [79:0] words [1024];
+    logic [79:0] words [DEFAULT_PROG_DEPTH];
     $readmemh(cfg.prog_file, words, 0, N_INSTR - 1);
     for (int i = 0; i < N_INSTR; i++) begin
       @(negedge t.clk);
       t.prog_we    <= 1'b1;
-      t.prog_addr  <= 10'(i);
+      t.prog_addr  <= $clog2(DEFAULT_PROG_DEPTH)'(i);
       t.prog_wdata <= words[i][IW-1:0];
     end
     @(negedge t.clk);

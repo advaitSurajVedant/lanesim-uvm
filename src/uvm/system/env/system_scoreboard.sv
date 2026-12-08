@@ -13,8 +13,8 @@ class system_scoreboard extends lanes_scoreboard;
   int unsigned link_checked = 0, runs_checked = 0, link_bad = 0, link_lost = 0, link_extra = 0;
   int unsigned link_messages = 0;
   int unsigned tiles_checked = 0, tile_errors = 0, tiles_bad = 0;
-  logic [15:0] tiles_got = '0;                     // tiles seen raising error since the last reset
-  logic [15:0] tiles_want [$];                     // from the controller, one per reset
+  logic [MAX_TILES-1:0] tiles_got = '0;                    // tiles seen raising error since the last reset
+  logic [MAX_TILES-1:0] tiles_want [$];                    // from the controller, one per reset
 
   function new(string name, uvm_component parent);
     super.new(name, parent);
@@ -29,7 +29,7 @@ class system_scoreboard extends lanes_scoreboard;
 
   // The tiles seen since the last reset against the controller's model.
   function void compare_tiles(string when);
-    logic [15:0] want = tiles_want.size() > 0 ? tiles_want.pop_front() : '0;
+    logic [MAX_TILES-1:0] want = tiles_want.size() > 0 ? tiles_want.pop_front() : '0;
     tiles_checked++;
     if (tiles_got !== want)
       bad_tiles($sformatf("%s: tiles that raised error %b, expected %b (bit k = tile k)", when, tiles_got, want));
@@ -50,7 +50,7 @@ class system_scoreboard extends lanes_scoreboard;
     string msg = "";
     case (t.kind)
       LINK_TILES: begin
-        tiles_want.push_back(t.want[15:0]);
+        tiles_want.push_back(t.want[MAX_TILES-1:0]);
         return;
       end
       LINK_CHECK: begin

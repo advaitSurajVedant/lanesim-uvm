@@ -17,7 +17,7 @@ module cluster_ctrl
   import cluster_pkg::*;
 #(
   parameter int                TILES      = 2,
-  parameter int                XCHG_DEPTH = 1024,
+  parameter int                XCHG_DEPTH = DEFAULT_XCHG_DEPTH,
   parameter logic [N_BUGS-1:0] BUGS       = '0     // planted bugs, one bit each (cluster_pkg)
 ) (
   input  logic              clk,

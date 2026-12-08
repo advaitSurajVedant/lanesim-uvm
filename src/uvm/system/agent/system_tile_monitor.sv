@@ -24,7 +24,7 @@ class system_tile_monitor extends uvm_monitor;
   endfunction
 
   task run_phase(uvm_phase phase);
-    logic [15:0] prev = '0;
+    logic [MAX_TILES-1:0] prev = '0;
     fork
       forever begin
         system_tile_obs o;
@@ -35,7 +35,7 @@ class system_tile_monitor extends uvm_monitor;
       end
       forever begin
         @(posedge v.cluster_clk);
-        for (int k = 0; k < 16; k++) begin
+        for (int k = 0; k < MAX_TILES; k++) begin
           if (p.tile_error[k] === 1'b1 && prev[k] !== 1'b1) begin
             system_tile_obs o = system_tile_obs::type_id::create("obs");
             o.tile   = k;

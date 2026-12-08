@@ -8,13 +8,13 @@ class system_boundary_obs extends uvm_object;
   logic            rst_n;
   logic            load_we;
   logic [1:0]      load_sel;
-  logic [3:0]      load_tile;
-  logic [9:0]      load_addr;
-  logic [74:0]     load_wdata;
+  logic [TW-1:0]   load_tile;
+  logic [LAW-1:0]  load_addr;
+  logic [LW-1:0]   load_wdata;
   logic            row_we;
   logic            row_re;
-  logic [3:0]      row_tile;
-  logic [10:0]     row_addr;
+  logic [TW-1:0]   row_tile;
+  logic [RW-1:0]   row_addr;
   logic [63:0]     row_wdata;
   logic [63:0]     row_rdata;
   logic            row_rvalid;
@@ -29,7 +29,7 @@ class system_boundary_obs extends uvm_object;
   endfunction
 
   // Every bit of the boundary in one vector, in the order of bit_name().
-  localparam int N_BITS = 1 + 2 + 4 + 10 + 75 + 1 + 1 + 4 + 11 + 64 + 64 + 1 + 1 + 1 + 1 + 1 + 32;
+  localparam int N_BITS = 1 + 2 + TW + LAW + LW + 1 + 1 + TW + RW + 64 + 64 + 1 + 1 + 1 + 1 + 1 + 32;
 
   function logic [N_BITS-1:0] bits();
     return {cycles, error, done, busy, start, row_rvalid, row_rdata, row_wdata, row_addr, row_tile,
@@ -41,7 +41,7 @@ class system_boundary_obs extends uvm_object;
     string names [17] = '{"load_we", "load_sel", "load_tile", "load_addr", "load_wdata", "row_we",
                           "row_re", "row_tile", "row_addr", "row_wdata", "row_rdata", "row_rvalid",
                           "start", "busy", "done", "error", "cycles"};
-    int    widths[17] = '{1, 2, 4, 10, 75, 1, 1, 4, 11, 64, 64, 1, 1, 1, 1, 1, 32};
+    int    widths[17] = '{1, 2, TW, LAW, LW, 1, 1, TW, RW, 64, 64, 1, 1, 1, 1, 1, 32};
     foreach (widths[i]) begin
       if (k < widths[i]) return widths[i] == 1 ? names[i] : $sformatf("%s[%0d]", names[i], k);
       k -= widths[i];

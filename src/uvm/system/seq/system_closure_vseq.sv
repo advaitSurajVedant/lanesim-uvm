@@ -39,12 +39,12 @@ class system_closure_vseq extends system_vseq_base;
   // row 1023 with nb = 1.
   task toggle_sweep();
     cmd_t c [$];
-    c.push_back(make_load(LOAD_XCHG, 15, 1023, '1));
-    c.push_back(make_load(LOAD_XCHG, 0, 1022, '0));
-    c.push_back(make(CMD_WRITE, 0, scratch_field(1, 1023), '1));
-    c.push_back(make(CMD_READ,  0, scratch_field(1, 1023), '0));
-    c.push_back(make(CMD_WRITE, 0, scratch_field(1, 1023), '0));
-    c.push_back(make(CMD_READ,  0, scratch_field(1, 1023), '0));
+    c.push_back(make_load(LOAD_XCHG, (1 << TILE_W) - 1, (1 << LADDR_W) - 1, '1));
+    c.push_back(make_load(LOAD_XCHG, 0, (1 << LADDR_W) - 2, '0));
+    c.push_back(make(CMD_WRITE, 0, scratch_field(1, (1 << ROW_AW) - 1), '1));
+    c.push_back(make(CMD_READ,  0, scratch_field(1, (1 << ROW_AW) - 1), '0));
+    c.push_back(make(CMD_WRITE, 0, scratch_field(1, (1 << ROW_AW) - 1), '0));
+    c.push_back(make(CMD_READ,  0, scratch_field(1, (1 << ROW_AW) - 1), '0));
     cmds(c);
   endtask
 
