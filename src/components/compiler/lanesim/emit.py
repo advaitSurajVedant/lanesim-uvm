@@ -31,7 +31,9 @@ def _bits(ports):
 
 def write_all(prog, out_dir, srcs, with_image=True):
     """Every output file of a single-tile program. with_image=False: no image.hex (a tile's share
-    of a split design, whose image is the cluster's)."""
+    of a split design, whose image is the cluster's). The image is built first: a design it
+    refuses writes no file."""
+    words = image.from_program(prog) if with_image else None
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, 'prog.hex'), 'w') as f:
         for w in prog.words:
@@ -71,7 +73,7 @@ def write_all(prog, out_dir, srcs, with_image=True):
     _write_map_pkg(prog, os.path.join(out_dir, 'design_map_pkg.sv'), srcs)
     _write_ref_lanes(prog, os.path.join(out_dir, 'ref_lanes.sv'))
     if with_image:
-        image.write(image.from_program(prog), out_dir)
+        image.write(words, out_dir)
 
 
 def flops_json(flops):

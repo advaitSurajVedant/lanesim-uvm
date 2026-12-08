@@ -21,11 +21,16 @@ load kinds: programs and first flip-flop rows, then the table), not the hostlink
 import os
 
 from . import isa
+from .netlist import CompileError
 
 MARK = 0x4C534D31            # "LSM1": the format's mark and version
 WORD_HEX_DIGITS = 8          # image.hex: one 32-bit word per line
 MASK = 0xFFFFFFFF
 TILE_SHIFT = isa.RW          # a row word: tile[3:0] above the 11-bit field
+TILE_BITS = 4                # the row word's tile field; split.TILE_BITS, a test compares them
+# The firmware's limits (src/fw/main.c): it keeps the input and the output rows in RAM.
+MAX_IN_ROWS = 256            # LS_MAX_IN
+MAX_OUT_ROWS = 256           # LS_MAX_OUT
 FLAG_SHIFT = 31              # value, first, check
 
 # The sections, as the table in the README has them: (order, words).
@@ -50,7 +55,10 @@ def checksum(words, s=0):
 
 def row_word(flag, tile, f):
     """{flag, 16'b0, tile[3:0], field[10:0]} for a row field f = (addr, nb)."""
-    assert 0 <= tile < 16 and flag in (0, 1)
+    if not 0 <= tile < 1 << TILE_BITS:
+        raise CompileError(f'tile {tile} does not fit the {TILE_BITS} tile bits of a row word '
+                           f'(0 to {(1 << TILE_BITS) - 1})')
+    assert flag in (0, 1)
     return (flag << FLAG_SHIFT) | (tile << TILE_SHIFT) | isa.field(*f)
 
 
@@ -62,7 +70,15 @@ def build(programs, entries, init, inputs, outputs):
     init      [(tile, field, value)]: starting rows
     inputs    [[(tile, field), ...] per input bit]: the rows of each input bit
     outputs   [(tile, field, is_check)] per output bit
+
+    Raises CompileError if the input rows or the output rows are more than the firmware keeps.
     """
+    n_in = sum(len(where) for where in inputs)
+    if n_in > MAX_IN_ROWS:
+        raise CompileError(f'design needs {n_in} input rows; the firmware keeps {MAX_IN_ROWS}')
+    if len(outputs) > MAX_OUT_ROWS:
+        raise CompileError(f'design needs {len(outputs)} output rows; the firmware keeps '
+                           f'{MAX_OUT_ROWS}')
     w = [MARK, len(programs)]
     for instr, ff_base in programs:
         w.append(len(instr))
