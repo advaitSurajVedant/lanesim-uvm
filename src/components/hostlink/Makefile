@@ -27,8 +27,9 @@ help: ## list the targets
 
 # ---- UVM: the hostlink between a host and a cluster model --------------------------------------
 VLT_QUIET := -Wno-fatal -Wno-lint -Wno-style
+# -Werror-USERFATAL: a build-time check that fails ($fatal in a generate) stops the build.
 UVM_FLAGS := --binary -j $(JOBS) --assert --timing --timescale 1ns/1ps $(VLT_QUIET) -Wno-SYMRSVDWORD \
-  -Wno-ZERODLY -Wno-CONSTRAINTIGN +define+UVM_NO_DPI +define+LANESIM_UVM +incdir+$(UVM_HOME)
+  -Wno-ZERODLY -Wno-CONSTRAINTIGN -Werror-USERFATAL +define+UVM_NO_DPI +define+LANESIM_UVM +incdir+$(UVM_HOME)
 
 UVM_BIN := build/uvm/Vtb_hostlink_top
 # The cluster model takes its row read latency from the cluster's package.

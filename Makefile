@@ -92,8 +92,9 @@ VLT_QUIET := -Wno-fatal -Wno-lint -Wno-style
 # The +incdir paths stand for the root the SystemVerilog `include lines were written against:
 # src/ for "uvm/system/...", src/components/ for "tile/uvm/...", and the hostlink and cluster
 # folders for the includes of their own packages.
+# -Werror-USERFATAL: a build-time check that fails ($fatal in a generate) stops the build.
 UVM_FLAGS := --binary -j $(JOBS) --assert --timing --timescale 1ns/1ps $(VLT_QUIET) -Wno-SYMRSVDWORD \
-  -Wno-ZERODLY -Wno-CONSTRAINTIGN +define+UVM_NO_DPI +define+LANESIM_UVM +incdir+$(UVM_HOME) \
+  -Wno-ZERODLY -Wno-CONSTRAINTIGN -Werror-USERFATAL +define+UVM_NO_DPI +define+LANESIM_UVM +incdir+$(UVM_HOME) \
   +incdir+src +incdir+src/components +incdir+src/components/hostlink +incdir+src/components/cluster
 
 # The components' own assertions stay bound in: tile_sva and cluster_sva in every set, hostlink_sva

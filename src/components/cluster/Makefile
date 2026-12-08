@@ -27,8 +27,9 @@ help: ## list the targets
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-14s %s\n", $$1, $$2}'
 
 VLT_QUIET := -Wno-fatal -Wno-lint -Wno-style
+# -Werror-USERFATAL: a build-time check that fails ($fatal in a generate) stops the build.
 UVM_FLAGS := --binary -j $(JOBS) --assert --timing $(VLT_QUIET) -Wno-SYMRSVDWORD -Wno-ZERODLY \
-  -Wno-CONSTRAINTIGN +define+UVM_NO_DPI +define+LANESIM_UVM +incdir+$(UVM_HOME)
+  -Wno-CONSTRAINTIGN -Werror-USERFATAL +define+UVM_NO_DPI +define+LANESIM_UVM +incdir+$(UVM_HOME)
 
 define need_uvm
 	@test -f $(UVM_HOME)/uvm_pkg.sv || \

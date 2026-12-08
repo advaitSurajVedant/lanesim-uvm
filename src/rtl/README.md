@@ -129,6 +129,9 @@ from the others':
 
 These checks cannot be tried without editing a package, so `make size-checks` does not try them.
 
+A failed check stops lint, synthesis and every testbench build (Verilator with
+`-Werror-USERFATAL`).
+
 ## system: inside
 
 | Module | Clock | Job |
