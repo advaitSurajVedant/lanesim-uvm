@@ -72,14 +72,14 @@ class design_driver extends uvm_driver #(cycle_item);
   // Every tile's program and first flip-flop row, the exchange table, then every starting row.
   task load_design();
     logic [79:0] words [1 << LAW];      // prog.hex: 80 bits a line; a load address reaches 2^LAW
-    logic [31:0] entries [1 << LAW];    // xchg.hex: 32 bits a line
+    logic [31:0] entries [1 << LAW];    // xchg.hex: 32 bits a line, the entry in the low XW
     for (int k = 0; k < TILES; k++) begin
       $readmemh($sformatf("%s/tile%0d/prog.hex", cfg.prog_file, k), words, 0, N_INSTR[k] - 1);
       for (int i = 0; i < N_INSTR[k]; i++) load_word(LOAD_PROG, k, i, LW'(words[i][IW-1:0]));
       load_word(LOAD_FF_BASE, k, 0, LW'(FF_BASE[k]));
     end
     if (N_XCHG > 0) $readmemh($sformatf("%s/xchg.hex", cfg.prog_file), entries, 0, N_XCHG - 1);
-    for (int i = 0; i < N_XCHG; i++) load_word(LOAD_XCHG, 0, i, LW'(entries[i][XW-1:0]));
+    for (int i = 0; i < N_XCHG; i++) load_word(LOAD_XCHG, 0, i, design_xchg_word(entries[i][XW-1:0]));
     load_word(LOAD_XCHG_LEN, 0, 0, LW'(N_XCHG));
     @(negedge c.clk);
     c.load_we <= 1'b0;

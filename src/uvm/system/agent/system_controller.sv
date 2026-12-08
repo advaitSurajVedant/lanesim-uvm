@@ -3,7 +3,8 @@
 // sequences on the hostlink command agent's sequencer. It turns the results that the result
 // monitor saw back into design-level results.
 //
-//   SYS_LOAD   LOAD every program word, first flip-flop row, exchange entry and the table length,
+//   SYS_LOAD   LOAD every program word, first flip-flop row, exchange entry (in its load word,
+//              design_xchg_word) and the table length,
 //              then WRITE every starting row
 //   SYS_CYCLE  WRITE every input row, one RUN of N, READ every output row. The rows of the READs
 //              become one cycle_result for the design-level scoreboard. The reference gets the
@@ -240,7 +241,7 @@ class system_controller extends uvm_driver #(cycle_item);
       foreach (prog[k][i]) issue(make_load(LOAD_PROG, k, i, DATA_W'(prog[k][i])));
       issue(make_load(LOAD_FF_BASE, k, 0, DATA_W'(FF_BASE[k])));
     end
-    foreach (xchg[i]) issue(make_load(LOAD_XCHG, 0, i, DATA_W'(xchg[i])));
+    foreach (xchg[i]) issue(make_load(LOAD_XCHG, 0, i, DATA_W'(design_xchg_word(xchg[i]))));
     issue(make_load(LOAD_XCHG_LEN, 0, 0, DATA_W'(N_XCHG)));
     for (int i = 0; i < N_INIT; i++)
       issue(make(CMD_WRITE, INIT_TILE[i], INIT_FIELD[i], INIT_VALUE[i] ? '1 : '0));

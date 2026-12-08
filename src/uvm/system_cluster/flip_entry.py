@@ -11,10 +11,20 @@ mailbox's neighbour row, so the reading tile works on a stale or wrong value.
 
 With --image the same entry is changed in image.hex too, and the image's sum is made right
 again, so the firmware takes the image and the machine runs it (src/uvm/README.md, Machine).
+In the image an entry is 2 words, its source word then its destination word, each the row field
+in 15:0 and the tile in 25:16 (src/components/compiler/README.md, The image), so a bit of the
+30-bit entry lands in one of the two words.
 """
 import argparse
 import shutil
 import sys
+
+# xchg.hex: (lowest bit, bits) of each field of a 30-bit entry (cluster_pkg::xchg_entry_t).
+ENTRY_FIELDS = {'src_tile': (26, 4), 'src_row': (15, 11), 'dst_tile': (11, 4), 'dst_row': (0, 11)}
+# image.hex: the word of the entry each field is in (0 source, 1 destination) and its lowest bit
+# there: row field in 15:0, tile in 25:16.
+IMAGE_FIELDS = {'src_tile': (0, 16), 'src_row': (0, 0), 'dst_tile': (1, 16), 'dst_row': (1, 0)}
+SIZES_TILES_MASK = 0x7FF     # the tiles in bits 10:0 of the image's sizes word
 
 
 def main():
@@ -43,18 +53,23 @@ def main():
 
 
 def flip_image(path, entry, bit):
-    """Flip the bit of the entry in the image's exchange section and write the sum again
+    """Flip the bit of the entry in the image's exchange section (in its source or its destination
+    word) and write the sum again
     (src/components/compiler/README.md, The image; the sum of src/fw/README.md)."""
     w = [int(x, 16) for x in open(path).read().split()]
     k = 2
-    for _ in range(w[1]):                  # per tile: count, 3 words per instruction, ff_base
+    for _ in range(w[1] & SIZES_TILES_MASK):   # per tile: count, 3 words per instruction, ff_base
         k += 1 + 3 * w[k] + 1
     if not 0 <= entry < w[k]:
         print(f'flip_entry: {path} has {w[k]} exchange entries, no entry {entry}')
         return 1
-    p = k + 1 + entry
+    for name, (lo, n) in ENTRY_FIELDS.items():
+        if lo <= bit < lo + n:
+            half, at = IMAGE_FIELDS[name]
+            break
+    p = k + 1 + 2 * entry + half
     old = w[p]
-    w[p] ^= 1 << bit
+    w[p] ^= 1 << (at + bit - lo)
     s = 0
     for x in w[:-1]:
         s = (((s << 5) & 0xFFFFFFFF) + (s >> 27) + x) & 0xFFFFFFFF

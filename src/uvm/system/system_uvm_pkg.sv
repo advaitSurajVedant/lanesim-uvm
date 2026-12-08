@@ -59,6 +59,7 @@ package system_uvm_pkg;
   `include "uvm/system/agent/system_boundary_monitor.sv"
   `include "uvm/system/agent/system_tile_obs.sv"
   `include "uvm/system/agent/system_tile_monitor.sv"
+  `include "uvm/system_cluster/design/agent/design_xchg_word.sv"
   `include "uvm/system/agent/system_controller.sv"
   `include "uvm/system/env/system_perf.sv"
   `include "uvm/system/env/system_sequencer.sv"

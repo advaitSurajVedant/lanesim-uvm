@@ -39,6 +39,7 @@ package design_uvm_pkg;
   typedef uvm_sequencer #(cycle_item) lanes_sequencer;
 
   `include "tile/uvm/design/seq/batch_seq.sv"
+  `include "uvm/system_cluster/design/agent/design_xchg_word.sv"
   `include "uvm/system_cluster/design/agent/design_driver.sv"
   `include "uvm/system_cluster/design/agent/design_monitor.sv"
   `include "tile/uvm/design/agent/ref_monitor.sv"
