@@ -8,7 +8,7 @@ python3 -m pytest            # everything
 python3 -m pytest -k banks   # one file or one test by name
 ```
 
-Status, 2026-12-06: 599 passed, 5 skipped in 53 s (`python3 -m pytest -q`, Yosys 0.71, Verilator 5.055). The 5 skipped are
+Status, 2026-12-08: 600 passed, 5 skipped in 38 s (`python3 -m pytest -q`, Yosys 0.71, Verilator 5.055). The 5 skipped are
 random netlists of `test_image.py` (2) and `test_flops.py` (3) with one cone too large for a tile. Before the
 flip-flop map: 545 passed, 2 skipped. Before the image: 507 of 507. Checked on
 2026-12-05: `--tiles 1` writes the same 10 files, byte for byte, as the compiler without the split: the accumulator
@@ -46,7 +46,7 @@ programs on the tile ([`../../tile/uvm/README.md`](../../tile/uvm/README.md)).
 | C18 | Write an input bit read by several tiles to each of them | `test_split.py`: `test_an_input_read_by_two_tiles_is_written_to_both` | no |
 | C19 | Read an output bit from the tile that owns its sink, as it was before the clock edge | `test_split.py`: `test_an_output_is_read_from_the_tile_that_owns_its_sink_as_it_was_before_the_edge` | no |
 | C20 | Refuse a design that needs more tiles than `--tiles`, and a sink whose cone alone does not fit one tile | `test_split.py`: `test_a_design_that_needs_more_tiles_than_the_cluster_has_is_an_error`, `test_a_sink_that_does_not_fit_one_tile_is_an_error`; `test_designs.py`: `test_command_line_refuses_a_design_too_big_for_the_cluster` | one of three |
-| C21 | Count stalls by the cluster's rule and order the table so it has no more stalls than before, keeping every entry | `test_split.py`: `test_stalls_follow_the_rule_a_read_waits_for_a_write_to_its_tile`, `test_ordering_never_adds_stalls_and_keeps_every_entry` (40 random tables), `test_ordering_puts_a_lone_entry_where_it_costs_least` | no |
+| C21 | Count stalls by the cluster's rule and order the table so it has no more stalls than before, keeping every entry | `test_split.py`: `test_the_exchange_lag_is_the_one_in_the_cluster_package` (`XCHG_LAG` against `cluster_pkg.sv` and `tile_pkg.sv`), `test_stalls_follow_the_rule_a_read_waits_for_a_write_to_its_tile`, `test_ordering_never_adds_stalls_and_keeps_every_entry` (40 random tables), `test_ordering_puts_a_lone_entry_where_it_costs_least` | no |
 | C22 | Split so that the cluster (every tile's program, then the exchange) matches the netlist, every tile keeps the bank rule and its limits, and the table keeps both table rules | `test_split.py`: 120 random netlists on tiles of 64 to 96 rows and 32 to 64 instructions (room for the NOPs of latency 4), 20 cycles each; `test_most_random_netlists_are_split_over_several_tiles`; `test_designs.py`: `test_design_split_over_tiles_matches_its_netlist` (the accumulator over 2 and 3 tiles, 200 cycles) | for the designs |
 | C23 | Write the cluster's files in the documented format, with the latency used, and work from the command line with `--tiles` | `test_designs.py`: `test_split_output_files`, `test_command_line_split` | yes |
 | C24 | Measure how large a design splits over the cluster: two copies of `mac` on two tiles with rows copied and the clocks per simulated cycle, and the compiler's reason when a design does not fit | `test_scale.py`: `test_two_copies_split_and_copy_rows`, `test_too_large_says_why` | yes |

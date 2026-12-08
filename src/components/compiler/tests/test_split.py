@@ -4,7 +4,9 @@ The netlists are built by hand or at random (netgen), so these tests need no Yos
 gets the checks the command line runs: every tile's program keeps the bank rule, the exchange
 table keeps both table rules, and the cluster model matches the netlist on random inputs.
 """
+import pathlib
 import random
+import re
 
 import pytest
 
@@ -13,6 +15,10 @@ from lanesim.netlist import CompileError
 from netgen import TT_AND2, TT_XOR2, make, random_netlist
 
 A, B, Y, Y2, Q, Q2 = 10, 11, 12, 13, 20, 21
+
+RTL = pathlib.Path(__file__).resolve().parents[2]
+TILE_PKG = RTL / 'tile' / 'rtl' / 'tile_pkg.sv'
+CLUSTER_PKG = RTL / 'cluster' / 'rtl' / 'cluster_pkg.sv'
 
 
 def assert_legal_and_equal(nl, cp, rows=isa.ROWS, instr=1024, cycles=30):
@@ -110,12 +116,22 @@ def entry(src, dst):
     return split.Entry(src, (64, 0), dst, (9, 0))
 
 
+def test_the_exchange_lag_is_the_one_in_the_cluster_package():
+    """XCHG_LAG = ROW_RD_LAT + 1 in cluster_pkg.sv; ROW_RD_LAT is in tile_pkg.sv. Either file
+    changing alone makes this fail."""
+    row_rd_lat = int(re.search(r'localparam int ROW_RD_LAT\s*=\s*(\d+);', TILE_PKG.read_text()).group(1))
+    expr = re.search(r'localparam int XCHG_LAG\s*=\s*([^;]+);', CLUSTER_PKG.read_text()).group(1)
+    expr = expr.replace('ROW_RD_LAT', str(row_rd_lat))
+    assert re.fullmatch(r'[\d\s+\-]+', expr), f'cannot evaluate XCHG_LAG = {expr}'
+    assert split.XCHG_LAG == eval(expr)
+
+
 def test_stalls_follow_the_rule_a_read_waits_for_a_write_to_its_tile():
-    # a write lands 3 slots after its read; a read of that tile in that slot waits
+    # a write lands 5 slots after its read; a read of that tile in that slot waits
     assert split.count_stalls([entry(0, 1)] * 5) == 0
-    assert split.count_stalls([entry(0, 1)] * 3 + [entry(1, 0)]) == 3
-    assert split.count_stalls([entry(0, 1), entry(1, 0), entry(0, 1), entry(1, 0)]) == 1
-    assert split.count_stalls([entry(0, 1), entry(0, 2), entry(2, 0), entry(1, 0)]) == 1
+    assert split.count_stalls([entry(0, 1)] * 5 + [entry(1, 0)]) == 5
+    assert split.count_stalls([entry(0, 1), entry(1, 0)] * 3) == 1
+    assert split.count_stalls([entry(0, 1), entry(0, 2), entry(2, 0), entry(0, 3), entry(0, 3), entry(1, 0)]) == 1
 
 
 @pytest.mark.parametrize('seed', range(40))
@@ -131,7 +147,7 @@ def test_ordering_never_adds_stalls_and_keeps_every_entry(seed):
 
 def test_ordering_puts_a_lone_entry_where_it_costs_least():
     es = [entry(0, 1)] * 14 + [entry(1, 0)]
-    assert split.count_stalls(es) == 3
+    assert split.count_stalls(es) == 5
     assert split.count_stalls(split.order_entries(es)) == 1
 
 
