@@ -15,7 +15,7 @@ folder (`src/components/tile/uvm/`, `src/components/cluster/uvm/`, `src/componen
 | Tiles + cluster, row level | [`system_cluster`](../rtl/system_cluster.sv), 3 tiles | `system_cluster/` | The cluster's 9 row-level tests, C1 to C8, C10, C11 ([cluster/uvm/README.md](../components/cluster/uvm/README.md)) | `rows-regress` |
 | Tiles + cluster, design level | `system_cluster`, `acc2` and `acc3` | `system_cluster/design/` | 5 design-level tests, C9 below | `design-regress` |
 | System | [`system`](../rtl/system.sv): the hostlink and `system_cluster` | `system/` | 10 sys tests, S1 to S11 below | `sys-regress` |
-| Machine | `lanesim`: the cpu with the firmware, `hostlink_regs` and `system` | `lanesim/` | 12 tests, J1 to J12 [below](#machine-lanesim-lanesim), judged against the design's RTL | `ls-regress` |
+| Machine | `lanesim`: the cpu with the firmware, `hostlink_regs` and `system` | `lanesim/` | 13 tests, J1 to J13 [below](#machine-lanesim-lanesim), judged against the design's RTL | `ls-regress` |
 
 `make regress` runs the four in this order.
 
@@ -55,6 +55,7 @@ are compiled in unchanged from `src/components/tile/uvm/design/`: `lane_stim`, `
 | Class | File | Job |
 |---|---|---|
 | `design_driver` | `design/agent/design_driver.sv` | Loads every `tile<k>/prog.hex`, the first flip-flop rows, `xchg.hex` and the starting rows on the cluster's host side. Each cycle: writes the input rows of every tile that reads them, runs, reads the outputs. Counts clocks |
+| `design_xchg_word` | `design/agent/design_xchg_word.sv` | A function: an entry of `xchg.hex` (30 bits, as the table holds it) as the [load word of a copy entry](../components/cluster/README.md#loading), each field at `cluster_pkg`'s `XL_*`. The driver here and the system level's controller load every entry with it |
 | `design_monitor` | `design/agent/design_monitor.sv` | Passive. Collects the output rows, `HOST_RD_LAT` clocks after each read |
 | `design_env` | `design/env/design_env.sv` | Driver, monitor, the tile's `ref_monitor` and `lanes_scoreboard`. Named `lanes_env` by a typedef, so the tile's base test builds it |
 
@@ -101,7 +102,7 @@ The rest of this page is the system level: a controller runs the design through 
 
 | Class | From | Job |
 |---|---|---|
-| Controller (`system_controller`) | New | The stand-in for a main controller CPU. A `uvm_driver` on the system's sequencer. Turns each item into hostlink commands and sends them as `hostlink_cmd_seq` on the command agent's sequencer. Loads the design, runs simulated cycles (one `RUN` of 1, or one `RUN` of N with inputs held), sends directed commands, resets. Turns results back into one `cycle_result` per simulated cycle, and predicts every link result |
+| Controller (`system_controller`) | New | The stand-in for a main controller CPU. A `uvm_driver` on the system's sequencer. Turns each item into hostlink commands and sends them as `hostlink_cmd_seq` on the command agent's sequencer. Loads the design (each copy entry in its load word, `design_xchg_word`), runs simulated cycles (one `RUN` of 1, or one `RUN` of N with inputs held), sends directed commands, resets. Turns results back into one `cycle_result` per simulated cycle, and predicts every link result |
 | Command agent, result agent | [hostlink](../components/hostlink/uvm/README.md) | Drive `cmd` and `rsp_ready` on the host clock, with gaps and stalls by knob. Unchanged |
 | Cluster monitor (`hostlink_cluster_monitor`) | hostlink | On the boundary: `READ`s in flight, return buffer level and barrier waits (probes), and `row_rvalid` exactly 5 clocks after `row_re`. One change, see [Status](#status) |
 | Boundary monitor (`system_boundary_monitor`) | New | Every bit of the boundary on every cluster clock, and each reset with what was in progress |
@@ -271,11 +272,11 @@ testbench computes everything it expects from the image, the plan and the refere
 
 | # | Check | Compared | When |
 |---|---|---|---|
-| K0 | Load | Every tile's program memory and first flip-flop row (at the tile's `cfg_ff_base`), the exchange table and its length, read through the hierarchy, against the image | At the first `RUN` of a run |
-| K1 | Commands | Every command on the wires between `hostlink_regs` and the hostlink (the hostlink's passive command monitor) against the next command the image and the plan call for: op, tile, address, data. None missing at the end, none extra | Every command |
+| K0 | Load | Every tile's program memory and first flip-flop row (at the tile's `cfg_ff_base`), the exchange table and its length, read through the hierarchy, against the image. Every load of `SIZES` the bus monitor sees, against the machine's sizes word the plan model computes (`machine_sizes`: the tiles, `AW` and depths the testbench builds `lanesim` with) | At the first `RUN` of a run; `SIZES` at every load, in every run |
+| K1 | Commands | Every command on the wires between `hostlink_regs` and the hostlink (the hostlink's passive command monitor) against the next command the image and the plan call for: op, tile, address, data. None missing at the end, none extra. A run that must end with code 1, detail 1 or 2 (a bad mark or sizes word) sends no command at all: nothing is loaded | Every command; the end of a refused run |
 | K2 | Rows | Every flip-flop's current row on its home tile, every mailbox copy of it on another tile, and every output row, read through the hierarchy, against the reference: 64 lanes | At the first `RUN` (flip-flops and mailboxes: the starting rows), then after every simulated cycle, inside a `RUN` of N too |
 | K3 | Results | Every `RUN` result (`error` 0, `cycles` the plan's total since reset) and every `READ` result against the reference's output at the step's end | Every result the firmware takes |
-| K4 | End | `pass` with `value` equal to the sum the testbench computes from the reference's outputs; or `fail` with code 4 and the first step at whose end the reference's `fail*` outputs show a 1; `fault` 0 | The end |
+| K4 | End | `pass` with `value` equal to the sum the testbench computes from the reference's outputs; or `fail` with code 4 and the first step at whose end the reference's `fail*` outputs show a 1; `fault` 0. In every run whose mark and sizes word the stream monitor saw taken: code 1, detail 2 exactly when the plan model's accept rule (`sizes_case`, written from [fw/README.md](../fw/README.md#what-it-does)) refuses that word on this machine | The end |
 | K5 | Counts | Simulated cycles seen in the machine equal the plan's total; every result taken; no command missing | The end |
 
 Every mismatch message names what differs in the design's words: the flip-flop's or output's
@@ -284,7 +285,9 @@ counts each check apart and prints the sum as `mismatches` for `tools/regress.py
 
 K1 compares the fields the hostlink and the cluster use: `WRITE` tile, row field and
 `data[63:0]`; `RUN` `data[31:0]`; `READ` tile and row field; `LOAD` the kind and, per kind, the
-tile, address and word bits the [cluster](../components/cluster/README.md#loading) takes.
+tile, address and word bits the [cluster](../components/cluster/README.md#loading) takes (for a
+copy entry the low `RW` and `TW` bits of its 4 fields at `XL_*`; the bits above hold what the
+firmware's earlier commands left in `CMD0` to `CMD2`).
 
 A row's place in a tile comes from the image's first flip-flop row and the
 [tile's rule](../components/tile/README.md#flip-flops-and-the-bank-bit), with `bank` taken as the
@@ -303,6 +306,7 @@ the order of commands), not from `main.c`. Given the image and the plan (`seed`,
 | Per step: N, and the 64-bit value of every input bit. An input bit with no rows gets no draw; the reference gets 0 for it | The reference sequence, K1 |
 | From the reference's outputs: every `READ` result, the sum, the end (pass, or code 4 and its step), the total of simulated cycles | K3, K4, K5 |
 | Code 2 and its detail for a plan the firmware must refuse | K4 |
+| The machine's sizes word, and the accept rule for an image's sizes word (`machine_sizes`, `sizes_case`) | K0, K4, the sequences (a compared run must have an image the rule takes), `cg_sizes` |
 
 The image does not say which input bit a group of input rows belongs to (a bit with no rows is
 left out). The model takes that from the compiled map, `cluster_map_pkg` (`IN_WR_*`).
@@ -336,6 +340,7 @@ first `RUN` checks it.
 | Cycle monitor (`lanesim_cycle_monitor`) | New, passive | Each reset; at the first `start` after a reset, the load (K0) and the starting rows; at every `done` of the cluster (every tile done, the exchange finished), the rows K2 needs |
 | Command and result monitors | [hostlink](../components/hostlink/uvm/README.md), passive, unchanged | K1, K3, K5 |
 | Pin monitor (`lanesim_pin_monitor`) | Stage 1 | K4 |
+| Bus monitor (`lanesim_bus_monitor`) | New, passive, on the cpu's external bus (`cpu_if`) | Each transfer that ends, named by the register `bus_addr[4:2]` decodes to: K0's loads of `SIZES` |
 | Stream agent (`cpu_stream_agent`) | [cpu](../components/cpu/uvm/README.md), unchanged | Drives `img_*`; its monitor feeds the coverage of gaps |
 
 ### What a sequence says per run
@@ -352,12 +357,13 @@ K2 or K3 mismatch, `mismatches` K0 to K5 together, `checks` the check-output bit
 
 | Class | From | Job |
 |---|---|---|
-| `lanesim_image` | Stage 1 | The image's words and sections |
+| `lanesim_image` | Stage 1 | The image's words and sections: the sizes word, each copy entry as its load word and as the entry the table holds; copies with an instruction (`with_instr`) or the sizes word (`with_sizes`) changed and the sum made right |
+| `lanesim_bus_monitor`, `lanesim_bus_obs` | New | The bus monitor above |
 | `lanesim_plan` | New | The plan model above |
 | `lanesim_ref_item`, `lanesim_ref_driver`, `lanesim_ref_monitor`, `lanesim_ref_agent`, `lanesim_ref_seq` | New | The reference agent and its sequence |
 | `lanesim_cycle_monitor`, `lanesim_cycle_obs` | New | The machine's side |
 | `lanesim_scoreboard` | Rewritten | K0 to K5; the words taken since the reset, which `ls_reset_test` reads to cut a run in the stream |
-| `lanesim_coverage` | New, replaces stage 1's counters | Subscribers on the monitors; 6 to 8 covergroups |
+| `lanesim_coverage` | New, replaces stage 1's counters | Subscribers on the monitors; 7 to 9 covergroups |
 | `lanesim_perf` | New | Clocks per simulated cycle (`make perf`) |
 | `lanesim_*_vseq` | Stage 1, extended | Reset, stream, reference, interrupt, expected end |
 
@@ -393,29 +399,30 @@ One testbench build per design and tile count, because the reference is compiled
 | J2 | The same over many steps and cycles, the stream with gaps | `ls_run_test`: 64 steps of 1 to 16 cycles, gaps of 1 to 200 clocks before 20 % of the words | `acc2`, `acc3`, `mac4` | K0 to K5 |
 | J3 | Long runs: every cycle inside a `RUN` of N is compared | `ls_long_test`: 12 steps of 1 to 256 cycles | `acc2`, `acc3`, `mac4` | K0 to K5 |
 | J4 | Give the same answer after a reset; each run compared on a fresh reference | `ls_again_test`: 3 runs, back to back, with gaps, another seed | `acc2` | K0 to K5; the same `value`, then another |
-| J5 | Refuse a changed image, a wrong tile count (both directions), a bad plan; then run the good image, compared | `ls_image_test`: one bit flipped (code 1, detail 8); the image of the other tile count (code 3, step 1); `steps` = 0 (code 2, detail 2); `run_max` = 3 (code 2, detail 3); the good image | `acc2`, `acc3` | K4; K0 to K5 on the good image |
+| J5 | Refuse a changed image, a wrong tile count (both directions), a bad plan; then run the good image, compared | `ls_image_test`: the image of the other tile count (code 1, detail 2: its sizes word has another tile count); one bit flipped (code 1, detail 8); `steps` = 0 (code 2, detail 2); `run_max` = 3 (code 2, detail 3); the good image | `acc2`, `acc3` | K4; K1 (no command before the refusal); K0 to K5 on the good image |
 | J6 | Recover from a reset in the stream, in a `LOAD`, with a `RUN` in flight and with `READ`s in flight; the run after each is compared | `ls_reset_test` | `acc2` | K0 to K5 on the 4 runs after the resets |
 | J7 | Work at other clock ratios | `ls_ratio_test`: f_host : f_cluster 1:1, 1:3, 3:1 | `acc2` | K0 to K5 |
 | J8 | Show a bug in the input design as question 2 only | `ls_design_bug_test`: 0 mismatches against Verilator, code 4 at the step the reference says | `accbug2` | K0 to K5 |
-| J9 | Reach 100 % of the coverage model | `ls_closure_test`; fails below 100 % | `acc2`, `accbug2` | Coverage |
+| J9 | Reach 100 % of the coverage model | `ls_closure_test`; fails below 100 %. Its last 5 runs are J13's 5 refused sizes words | `acc2`, `accbug2` | Coverage |
 | J10 | Show a trap on `fault` | `ls_fault_test`: a program of one illegal instruction (`lanesim/ls_fault.S`, built with the cpu's `sw/`) given by `+FW`, twice (a reset between) | `acc2` | `fault` 1, `done` 0 |
 | J11 | Report a tile's `error` as the firmware's specification says: code 3, the step ([fw/README.md](../fw/README.md#reports)); then run the good image, compared | `ls_tile_error_test`: for every tile and 2 causes, the build's image with one instruction before the tile's `EDGE` made bad (as S11) and the sum made right again (`lanesim_image::with_instr`, as `ls_image_test` and `ls-fault-image` change images); then the good image, 8 steps. `mac4`: tile 3 only in `make ls-regress` (`+ERR_FIRST_TILE=3`), all 4 tiles in `make ls-long` | `acc2`, `acc3`, `mac4` | K4: `fail`, code 3, detail 1, only that tile in `error` (probe); K0 to K5 on the good image |
+| J13 | Refuse an image whose sizes word does not fit the machine, before anything is loaded ([fw/README.md](../fw/README.md#what-it-does)); take one whose depths are below the machine's | `ls_sizes_test`: the build's image with its sizes word changed and the sum made right again (`lanesim_image::with_sizes`, as J11 changes an instruction): (a) the tile count + 1, (b) `AW` + 1, (c) the program depth's log2 + 1 over the machine's, (d) the table depth's log2 + 1, (e) one bit outside the four fields, at random. Each: code 1, detail 2, no command. Then the good image, compared. The image taken with smaller depths is every normal run of `acc2` (program depth 20, log2 5) and `acc3` (16, log2 4) on the machine's 1,024 (log2 10) | `acc2`, `acc3` | K4 (the end, and the accept rule against the model); K1 (no command); `cg_sizes`; K0 to K5 on the good image |
 | J12 | Answer at every address `hostlink_regs` decodes: its registers repeat every 32 bytes from `0x8000_0000` ([rtl/README.md](../rtl/README.md#lanesim)) | `ls_mirror_test`: a program in place of the firmware (`lanesim/ls_mirror.S`, `+FW`) `WRITE`s and `READ`s a row through the registers at `0x8000_0000` + 2^k, k = 5 to 30, and writes the sum of the words read to `VALUE`, after `VALUE` = all ones. Between the `WRITE` and the `READ` it stores the inverted words to `CMD0` and `CMD1`, so the row's value is in no register and the result must come from the tile. Twice (a reset between) | `acc2` | K4: `pass`, the sum computed in the sequence, no tile in `error` |
 
-**An image is for one tile count.** Stage 1 measured: the `acc2` image on a 3-tile machine ends
-with code 3 at step 1, as the `acc3` image on 2 tiles does. On 2 tiles the `LOAD`s and `WRITE`s
-to tile 2 are errors. On 3 tiles tile 2 is never loaded, runs to the end of its program memory
-and sets `error`; that holds only while tile 2's program memory has no `EDGE`, so `ls_image_test`
-runs this case first, on a machine fresh from power-on. The rule is in
-[fw/README.md](../fw/README.md#limits) and the [compiler's](../components/compiler/README.md#limits).
+**An image is for one tile count.** The image's sizes word holds its tile count, and the firmware
+compares it with `SIZES` before its first `LOAD` ([fw/README.md](../fw/README.md#what-it-does)):
+the `acc2` image on a 3-tile machine, and the `acc3` image on 2 tiles, end with code 1, detail 2,
+with no command sent (J5). Before the sizes word (stage 1, 2026-12-06) both loaded and ended with
+code 3 at step 1. The rule is in [fw/README.md](../fw/README.md#limits) and the
+[compiler's](../components/compiler/README.md#limits).
 
 ### Coverage model (`lanesim/env/lanesim_coverage.sv`)
 
 Subscribers on the monitors, sampling SystemVerilog `covergroup`s (`option.per_instance = 1`,
 named bins). The coverage is the mean of `get_coverage()` of the groups built for the design: the
-first 6 always, `cg_mailbox` when the design has mailboxes (`N_MBOX` > 0), `cg_bug` only for a
-design with a planted bug (`accbug2`). So the mean is over 7 groups on `acc2` and `acc3`, and 8 on
-`accbug2`. The class judges nothing and steers nothing. The report gives each group's percentage
+first 7 always, `cg_mailbox` when the design has mailboxes (`N_MBOX` > 0), `cg_bug` only for a
+design with a planted bug (`accbug2`). So the mean is over 8 groups on `acc2`, `acc3` and `mac4`,
+and 9 on `accbug2`. The class judges nothing and steers nothing. The report gives each group's percentage
 and the groups below 100 %; Verilator 5.055 has no query for a single bin, so the bins not hit
 are not listed.
 
@@ -424,6 +431,7 @@ are not listed.
 | `cg_run_n` | Command monitor, every `RUN` | N: 1, 2 to 9, 10 to 99, 100 and more |
 | `cg_gap` | Stream monitor, every word taken | Gap before it: 0, 1 to 5, 6 and more clocks |
 | `cg_end` | Pin monitor | pass, codes 1, 2, 3; code 3 with a tile in `error` at the end (probe) |
+| `cg_sizes` | Stream monitor, the second word taken after a reset (the sizes word) | The first reason the plan model's accept rule refuses it on this machine: another tile count, another `AW`, a deeper program, a deeper table, a reserved bit set. A word the rule takes is not sampled: every normal run of `acc2` and `acc3` is one, so a bin for it would measure nothing |
 | `cg_reset` | Command and result monitors, every fall of `rst_n` | In the stream (no command in progress), in a `LOAD`, a `RUN` in flight, `READ`s in flight |
 | `cg_outputs` | Result monitor, every `READ` of an output row | One coverpoint over 2 x output bit + value: every output bit read as 0 and as 1 in some lane. The value 1 of a check output is an `ignore_bins` (a `with` clause on `out_bit_is_check`) |
 | `cg_rst_en` | Command monitor, the input `WRITE`s of a step | The 4 values of `rst`, `en` in some lane of a step |
@@ -470,7 +478,11 @@ stage 1 caught them.
 | A field named `design` | `lanesim_cfg.dname` | `design` is a keyword in Verilator 5 |
 | The cut "with `READ`s in flight" | A reset at the first host clock where the oldest result to come is a `READ`'s | The specification names no count. The log line `CUT` gives the results still to come |
 | "A check output read as 1" | One bin of `cg_bug`: any check output read as 1. `cg_bug` (with code 4) is built and counted only on `accbug2` | `accbug2` breaks the reset rule only: `fail[1]` and `fail[2]` never fire there |
-| `ls_image_test`'s order | The other tile count first, then the flipped bit, the bad plans, the good image | The 3-tile case needs a machine fresh from power-on (see above) |
+| `ls_image_test`'s order | The other tile count first, then the flipped bit, the bad plans, the good image | Before the sizes word the 3-tile case needed a machine fresh from power-on. Now it loads nothing; the order stays so the runs after it are as before |
+| The accept rule's tests | One test, `ls_sizes_test`, with the 5 cases as runs of one sequence, then the good image | As `ls_image_test` tests the other refused images: one run each, the sum made right so only the sizes word differs |
+| The reserved bit of case (e) | One of the 12 bits outside the four fields, at random per seed | The spec names none; the firmware compares them all at once |
+| Where the machine's sizes word is checked | K0, from a new passive bus monitor on the cpu's bus | The machine's testbench had no bus monitor. The cpu's own pin monitor reports every clock; this one reports only the transfers that end |
+| "Nothing loaded" | No command at all on the hostlink's command port in a run that ends with code 1, detail 1 or 2 | The firmware sends nothing before its first `LOAD`; a `WRITE` or `RUN` there would be wrong too |
 | `ls_closure_test` | 2 compared runs with the bins' stimuli, then the refused images and the resets | Fewest runs that reach 100 % on `acc2` and `accbug2` |
 | The perf numbers | The same definitions as `system_perf`: per cycle `start` to the next `start`; inside a `RUN` of 100 first `start` to last `done`, over 100 | Comparable with the system level |
 
