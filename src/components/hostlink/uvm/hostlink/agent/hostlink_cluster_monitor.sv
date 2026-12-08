@@ -85,21 +85,21 @@ class hostlink_cluster_monitor extends uvm_monitor;
         hostlink_obs o = make(OBS_LOAD);
         o.sel  = v.load_sel;
         o.tile = v.load_tile;
-        o.addr = 12'(v.load_addr);
+        o.addr = ADDR_W'(v.load_addr);
         o.data = v.load_wdata;
         ap.write(o);
       end
       if (v.row_we === 1'b1) begin
         hostlink_obs o = make(OBS_WRITE);
         o.tile = v.row_tile;
-        o.addr = 12'(v.row_addr);
-        o.data = 75'(v.row_wdata);
+        o.addr = ADDR_W'(v.row_addr);
+        o.data = DATA_W'(v.row_wdata);
         ap.write(o);
       end
       if (v.row_re === 1'b1) begin
         hostlink_obs o = make(OBS_READ);
         o.tile = v.row_tile;
-        o.addr = 12'(v.row_addr);
+        o.addr = ADDR_W'(v.row_addr);
         o.len  = in_flight;
         ap.write(o);
       end

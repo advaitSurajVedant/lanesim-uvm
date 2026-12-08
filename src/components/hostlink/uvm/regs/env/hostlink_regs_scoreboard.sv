@@ -20,7 +20,7 @@ class hostlink_regs_scoreboard extends hostlink_scoreboard;
   uvm_analysis_imp_bus  #(hostlink_bus_obs, hostlink_regs_scoreboard) bus_imp;
 
   typedef struct {
-    logic [92:0] c;
+    logic [CMD_W-1:0] c;
     realtime     t;
   } tcmd_t;
   typedef struct {

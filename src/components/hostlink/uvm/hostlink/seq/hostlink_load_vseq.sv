@@ -19,7 +19,7 @@ class hostlink_load_vseq extends hostlink_vseq_base;
       send(rand_cmd_of(CMD_WRITE));
       send(rand_cmd_of(CMD_LOAD));
       repeat (k) send(rand_cmd_of(CMD_WRITE));
-      send(make(CMD_LOAD, $urandom_range(15), 1024, rand_word()));    // LOAD_FF_BASE
+      send(make(CMD_LOAD, $urandom_range((1 << TILE_W) - 1), 1 << LADDR_W, rand_word()));   // LOAD_FF_BASE
       send(rand_cmd_of(CMD_WRITE));
       send(rand_cmd_of(CMD_READ));
     end

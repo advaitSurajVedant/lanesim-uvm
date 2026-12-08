@@ -24,14 +24,14 @@ interface hostlink_if;
 
   // cluster side
   logic             load_we;
-  logic [1:0]       load_sel;
-  logic [3:0]       load_tile;
-  logic [9:0]       load_addr;
-  logic [74:0]      load_wdata;
+  logic [KIND_W-1:0]  load_sel;
+  logic [TILE_W-1:0]  load_tile;
+  logic [LADDR_W-1:0] load_addr;
+  logic [DATA_W-1:0]  load_wdata;
   logic             row_we;
   logic             row_re;
-  logic [3:0]       row_tile;
-  logic [10:0]      row_addr;
+  logic [TILE_W-1:0] row_tile;
+  logic [ROWF_W-1:0] row_addr;
   logic [63:0]      row_wdata;
   logic [63:0]      row_rdata;
   logic             row_rvalid;

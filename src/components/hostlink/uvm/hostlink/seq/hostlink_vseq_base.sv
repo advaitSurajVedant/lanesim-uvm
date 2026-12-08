@@ -27,22 +27,22 @@ class hostlink_vseq_base extends uvm_sequence;
     s.start(p_sequencer.cmd_sqr);
   endtask
 
-  static function logic [74:0] rand_word();
-    return {11'($urandom), $urandom, $urandom};
+  static function logic [DATA_W-1:0] rand_word();
+    return {(DATA_W - 64)'($urandom), $urandom, $urandom};
   endfunction
 
-  function cmd_t make(cmd_op_e op, int unsigned tile, int unsigned addr, logic [74:0] data);
+  function cmd_t make(cmd_op_e op, int unsigned tile, int unsigned addr, logic [DATA_W-1:0] data);
     cmd_t c;
     c.op   = op;
-    c.tile = 4'(tile);
-    c.addr = 12'(addr);
+    c.tile = TILE_W'(tile);
+    c.addr = ADDR_W'(addr);
     c.data = data;
     return c;
   endfunction
 
   // A RUN of n simulated cycles.
   function cmd_t make_run(int unsigned n);
-    return make(CMD_RUN, 0, 0, 75'(n));
+    return make(CMD_RUN, 0, 0, DATA_W'(n));
   endfunction
 
   // A random N for a RUN: 0 (1 in 10), 1 (6 in 10), 2 to 9 (2 in 10), 10 to 20 (1 in 10).
@@ -54,9 +54,9 @@ class hostlink_vseq_base extends uvm_sequence;
   // A random command of kind op. Rows come mostly from a small set, so reads find rows that were
   // written. A RUN gets a random N.
   function cmd_t rand_cmd_of(cmd_op_e op);
-    int unsigned addr = ($urandom_range(9) < 8) ? $urandom_range(15) : $urandom_range(4095);
+    int unsigned addr = ($urandom_range(9) < 8) ? $urandom_range(15) : $urandom_range((1 << ADDR_W) - 1);
     if (op == CMD_RUN) return make_run(rand_n());
-    return make(op, $urandom_range(15), addr, rand_word());
+    return make(op, $urandom_range((1 << TILE_W) - 1), addr, rand_word());
   endfunction
 
   // A random command, from the weights.

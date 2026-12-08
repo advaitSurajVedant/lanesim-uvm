@@ -24,7 +24,7 @@ class hostlink_perf_vseq extends hostlink_vseq_base;
     // 1. latency
     sb.reset_latency();
     repeat (50) begin
-      send(make(CMD_READ, $urandom_range(15), $urandom_range(15), '0), 1);
+      send(make(CMD_READ, $urandom_range((1 << TILE_W) - 1), $urandom_range(15), '0), 1);
       drain();
     end
     `uvm_info("PERF", $sformatf("READ latency, command taken to result taken: %s host clocks (min / mean / max), host %0.2f ns, cluster %0.2f ns",

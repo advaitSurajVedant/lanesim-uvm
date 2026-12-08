@@ -27,7 +27,7 @@ class hostlink_cluster_model extends uvm_component;
   virtual hostlink_if v;
 
   logic [63:0]  rows  [int];       // key: {tile, row field}
-  logic [74:0]  loads [int];       // key: {kind, tile, address}, unused fields 0
+  logic [DATA_W-1:0] loads [int];       // key: {kind, tile, address}, unused fields 0
   bit           error  = 1'b0;
   logic [31:0]  cycles = '0;
   int unsigned  busy_left = 0;
@@ -48,12 +48,12 @@ class hostlink_cluster_model extends uvm_component;
     v = cfg.vif;
   endfunction
 
-  static function int load_key(logic [1:0] sel, logic [3:0] tile, logic [9:0] addr);
+  static function int load_key(logic [KIND_W-1:0] sel, logic [TILE_W-1:0] tile, logic [LADDR_W-1:0] addr);
     case (sel)
       2'd0:    return {sel, tile, addr};       // LOAD_PROG
-      2'd1:    return {sel, tile, 10'd0};      // LOAD_FF_BASE
-      2'd2:    return {sel, 4'd0, addr};       // LOAD_XCHG
-      default: return {sel, 4'd0, 10'd0};      // LOAD_XCHG_LEN
+      2'd1:    return {sel, tile, LADDR_W'(0)};    // LOAD_FF_BASE
+      2'd2:    return {sel, TILE_W'(0), addr};    // LOAD_XCHG
+      default: return {sel, TILE_W'(0), LADDR_W'(0)};    // LOAD_XCHG_LEN
     endcase
   endfunction
 
