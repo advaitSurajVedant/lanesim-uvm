@@ -52,9 +52,9 @@ class system_tile_error_vseq extends system_vseq_base;
         w = bad_word(t, cause, i);
         why = cause == 0 ? "unknown opcode" : "LUT source outside its memory bank";
         `uvm_info("TILE_ERROR", $sformatf("tile %0d, %s: instruction %0d becomes %h", t, why, i, w), UVM_LOW)
-        c.push_back(make_load(LOAD_PROG, t, i, 75'(w)));
-        c.push_back(make(CMD_RUN, 0, 0, 75'(1)));
-        c.push_back(make(CMD_RUN, 0, 0, 75'(5)));
+        c.push_back(make_load(LOAD_PROG, t, i, DATA_W'(w)));
+        c.push_back(make(CMD_RUN, 0, 0, DATA_W'(1)));
+        c.push_back(make(CMD_RUN, 0, 0, DATA_W'(5)));
         cmds(c);
         reset_and_reload(RST_IDLE);
         chunk(between);

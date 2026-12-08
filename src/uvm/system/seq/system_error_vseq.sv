@@ -14,10 +14,10 @@ class system_error_vseq extends system_vseq_base;
     chunk(between);
     repeat (n_each) begin
       cmd_t c [$];
-      c.push_back(make(CMD_READ, TILES, $urandom_range(2047), '0));
-      c.push_back(make(CMD_READ, 15, $urandom_range(2047), '0));
-      c.push_back(make(CMD_RUN, 0, 0, 75'(1)));
-      c.push_back(make(CMD_RUN, 0, 0, 75'(5)));
+      c.push_back(make(CMD_READ, TILES, $urandom_range((1 << ROWF_W) - 1), '0));
+      c.push_back(make(CMD_READ, (1 << TILE_W) - 1, $urandom_range((1 << ROWF_W) - 1), '0));
+      c.push_back(make(CMD_RUN, 0, 0, DATA_W'(1)));
+      c.push_back(make(CMD_RUN, 0, 0, DATA_W'(5)));
       cmds(c);
       reset_and_reload(RST_IDLE);
       chunk(between);

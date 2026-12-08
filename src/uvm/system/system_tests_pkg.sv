@@ -6,6 +6,7 @@ package system_tests_pkg;
   import tile_pkg::*;
   import cluster_pkg::load_sel_e, cluster_pkg::LOAD_FF_BASE, cluster_pkg::LOAD_XCHG, cluster_pkg::LOAD_PROG;
   import hostlink_pkg::cmd_t, hostlink_pkg::cmd_op_e;
+  import hostlink_pkg::TILE_W, hostlink_pkg::ROW_AW, hostlink_pkg::ROWF_W, hostlink_pkg::LADDR_W, hostlink_pkg::DATA_W;
   import hostlink_pkg::CMD_WRITE, hostlink_pkg::CMD_RUN, hostlink_pkg::CMD_READ;
   import hostlink_uvm_pkg::*;
   import cluster_map_pkg::*;

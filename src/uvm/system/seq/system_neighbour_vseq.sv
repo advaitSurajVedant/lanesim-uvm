@@ -36,15 +36,15 @@ class system_neighbour_vseq extends system_vseq_base;
 
   // WRITE a, READ, READ, WRITE b, READ, WRITE a, READ on one scratch row: a, a, b, a.
   task same_row(int t);
-    logic [10:0] f = scratch_field($urandom_range(1), 600 + t);
+    logic [ROWF_W-1:0] f = scratch_field($urandom_range(1), 600 + t);
     logic [63:0] a = rand_row(), b = rand_row();
     cmd_t c [$];
-    c.push_back(make(CMD_WRITE, t, f, 75'(a)));
+    c.push_back(make(CMD_WRITE, t, f, DATA_W'(a)));
     c.push_back(make(CMD_READ,  t, f, '0));
     c.push_back(make(CMD_READ,  t, f, '0));
-    c.push_back(make(CMD_WRITE, t, f, 75'(b)));
+    c.push_back(make(CMD_WRITE, t, f, DATA_W'(b)));
     c.push_back(make(CMD_READ,  t, f, '0));
-    c.push_back(make(CMD_WRITE, t, f, 75'(a)));
+    c.push_back(make(CMD_WRITE, t, f, DATA_W'(a)));
     c.push_back(make(CMD_READ,  t, f, '0));
     cmds(c);
   endtask
@@ -54,25 +54,25 @@ class system_neighbour_vseq extends system_vseq_base;
   // its LOAD_FF_BASE. Then the design's own first flip-flop row comes back.
   task ff_base_now(int t);
     cmd_t c [$];
-    c.push_back(make_load(LOAD_FF_BASE, t, 0, 75'(1022)));
-    c.push_back(make(CMD_WRITE, t, scratch_field(0, 512), 75'(rand_row())));
-    c.push_back(make(CMD_WRITE, t, scratch_field(0, 513), 75'(rand_row())));
-    c.push_back(make_load(LOAD_FF_BASE, t, 0, 75'(512)));
+    c.push_back(make_load(LOAD_FF_BASE, t, 0, DATA_W'(ROWS - 2)));
+    c.push_back(make(CMD_WRITE, t, scratch_field(0, 512), DATA_W'(rand_row())));
+    c.push_back(make(CMD_WRITE, t, scratch_field(0, 513), DATA_W'(rand_row())));
+    c.push_back(make_load(LOAD_FF_BASE, t, 0, DATA_W'(512)));
     c.push_back(make(CMD_READ, t, scratch_field(0, 512), '0));
     c.push_back(make(CMD_READ, t, scratch_field(1, 512), '0));
-    c.push_back(make_load(LOAD_FF_BASE, t, 0, 75'(1022)));
+    c.push_back(make_load(LOAD_FF_BASE, t, 0, DATA_W'(ROWS - 2)));
     c.push_back(make(CMD_READ, t, scratch_field(0, 512), '0));
     c.push_back(make(CMD_READ, t, scratch_field(0, 513), '0));
-    c.push_back(make_load(LOAD_FF_BASE, t, 0, 75'(FF_BASE[t])));
+    c.push_back(make_load(LOAD_FF_BASE, t, 0, DATA_W'(FF_BASE[t])));
     cmds(c);
   endtask
 
   // n READs of one scratch row while the host takes no result for 600 host clocks.
   task burst_stalled(int unsigned n);
-    logic [10:0] f = scratch_field(0, 700);
+    logic [ROWF_W-1:0] f = scratch_field(0, 700);
     cmd_t c [$];
     int unsigned s_min = p_sequencer.hcfg.stall_min, s_max = p_sequencer.hcfg.stall_max;
-    cmds('{make(CMD_WRITE, 0, f, 75'(rand_row()))});
+    cmds('{make(CMD_WRITE, 0, f, DATA_W'(rand_row()))});
     drain();
     p_sequencer.hcfg.stall_min = 600;
     p_sequencer.hcfg.stall_max = 600;
