@@ -16,6 +16,7 @@ Models: `src/components/tile/README.md` (specification), `src/components/tile/uv
 | What is tested, by which test, checked by what; results with dates | the component's `uvm/README.md` or `tests/README.md`; for the components together `src/uvm/README.md` |
 | Why a design step was taken, measured at that time | `src/components/<component>/docs/reviews/NNN-*/` (frozen) |
 | What a script does | `tools/README.md` and the script's header |
+| A change across components, before it is built: what, cost, order, the owner's decisions | `docs/proposals/<name>.md` |
 
 Before writing a fact, find its home. If it is not this page, write a link.
 
