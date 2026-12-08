@@ -80,8 +80,6 @@ module hostlink_regs
   logic [DATA_REGS-1:0] wr_data;        // a store to CMD0, CMD1, CMD2
   cmd_op_e              push_op;
   logic                 load_form;      // the push's addr is taken in the LOAD form
-  logic [REG_W-1:0]     cmd3_rd;        // CMD3 as read
-  logic [C_DATA_W-1:0]  data_rd;        // {CMD2, CMD1, CMD0} as read
 
   // Bits the decode does not use.
   logic                 unused;
@@ -124,30 +122,26 @@ module hostlink_regs
     else               bus_ready = 1'b1;
   end
 
-  // CMD3 as read: the held fields at their places, the addr by the held op.
-  always_comb begin
-    cmd3_rd = '0;
-    cmd3_rd[C3_OP +: OP_W]     = held_op;
-    cmd3_rd[C3_TILE +: TILE_W] = held_tile;
-    if (held_op == CMD_LOAD) begin
-      cmd3_rd[C3_KIND +: KIND_W] = held_addr[LADDR_W +: KIND_W];
-      cmd3_rd[LADDR_W-1:0]       = held_addr[LADDR_W-1:0];
-    end else begin
-      cmd3_rd[ROWF_W-1:0]        = held_addr[ROWF_W-1:0];
-    end
-  end
-
-  assign data_rd = C_DATA_W'(data);
-
-  // Every value of sel is a register, so the case has no default.
+  // Every value of sel is a register, so the case has no default. The data registers read the
+  // bits held, 0 above; CMD3 reads the held fields at their places, the addr by the held op.
+  // No signal holds a bit that is always 0, so code coverage has none to exclude.
   always_comb begin
     bus_rdata = '0;
     if (rd) begin
       case (sel)
-        R_CMD0:   bus_rdata = data_rd[0 * REG_W +: REG_W];
-        R_CMD1:   bus_rdata = data_rd[1 * REG_W +: REG_W];
-        R_CMD2:   bus_rdata = data_rd[2 * REG_W +: REG_W];
-        R_CMD3:   bus_rdata = cmd3_rd;
+        R_CMD0:   bus_rdata = REG_W'(data);
+        R_CMD1:   bus_rdata = REG_W'(C_DATA_W'(data) >> REG_W);
+        R_CMD2:   bus_rdata = REG_W'(C_DATA_W'(data) >> (2 * REG_W));
+        R_CMD3: begin
+          bus_rdata[C3_OP +: OP_W]     = held_op;
+          bus_rdata[C3_TILE +: TILE_W] = held_tile;
+          if (held_op == CMD_LOAD) begin
+            bus_rdata[C3_KIND +: KIND_W] = held_addr[LADDR_W +: KIND_W];
+            bus_rdata[LADDR_W-1:0]       = held_addr[LADDR_W-1:0];
+          end else begin
+            bus_rdata[ROWF_W-1:0]        = held_addr[ROWF_W-1:0];
+          end
+        end
         R_STATUS: bus_rdata = REG_W'({cmd_ready, rsp_valid});
         R_RSP0:   bus_rdata = rsp[REG_W-1:0];
         R_RSP1:   bus_rdata = rsp[RSP_W-1:REG_W];
