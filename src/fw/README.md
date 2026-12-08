@@ -9,18 +9,21 @@ linked in, it arrives in the stream. What any program for this CPU needs (the st
 linker script, the register addresses) is the cpu's, in
 [`components/cpu/sw/`](../components/cpu/README.md#software).
 
-**State: built (`make fw`); runs in the machine's tests of [`src/uvm/`](../uvm/README.md), which judge `lanesim` against the design's RTL in Verilator (stage 2, 2026-12-06).**
+**State: version 2 (software interface of the [sizes proposal](../../docs/proposals/sizes.md#step-2-in-detail-software-interface-version-2), 2026-12-08) built (`make fw`), not yet run. Version 1 ran in the machine's tests of [`src/uvm/`](../uvm/README.md), which judge `lanesim` against the design's RTL in Verilator (stage 2, 2026-12-06). Those tests move to version 2 with the top level.**
 
 ## What it does
 
 | # | Step | Reads from the stream | Sends to the hostlink |
 |---:|---|---|---|
-| 1 | **Load** the image, word by word, as it arrives | Every word of the [image](../components/compiler/README.md#the-image) | For each tile: `LOAD_PROG` of every instruction, then `LOAD_FF_BASE`. `LOAD_XCHG` of every entry, then `LOAD_XCHG_LEN`. `WRITE` of every starting row, all 0 or all 1. The order of `system_controller.do_load` |
+| 1 | **Load** the image, word by word, as it arrives. Its sizes word must equal `SIZES` | Every word of the [image](../components/compiler/README.md#the-image) | For each tile: `LOAD_PROG` of every instruction, then `LOAD_FF_BASE`. `LOAD_XCHG` of every entry (2 words), then `LOAD_XCHG_LEN`. `WRITE` of every starting row, all 0 or all 1. The order of `system_controller.do_load` |
 | 2 | **Keep the map**: the input rows and output rows go into two arrays in RAM | The image's input and output rows | |
 | 3 | **Check** the image's last word, the sum | The sum | |
 | 4 | Take the **plan** | 3 words: `seed`, `steps`, `run_max` | |
 | 5 | **Steps**, `steps` times | | `WRITE` of every input row; one `RUN` of N; `READ` of every output row |
 | 6 | **Report** on `done`, `pass`, `fail`, `value` | | |
+
+The firmware reads `SIZES` once, before the image's sizes word. Its limits on the image come
+from it (see Reports), so one binary serves every configuration of the machine.
 
 The map is the only part of the image the CPU keeps. So the CPU's RAM limits the number of
 input and output bits of the design, not its size: `LS_MAX_IN` = 256 input rows and
@@ -76,15 +79,24 @@ the stream must start again from the image's first word, and the design is loade
 ## The driver: `lanesim.h`, `lanesim.c`
 
 The driver owns the hostlink's command encoding. `hostlink_regs` sits at `0x8000_0000` on the
-CPU's external bus; its registers are the [hostlink's](../components/hostlink/README.md#registers).
+CPU's external bus; its registers are the [hostlink's](../components/hostlink/README.md#registers),
+version 2. `CMD0` to `CMD2` hold the data and keep it between commands; a store to `CMD3`
+pushes. So a command stores only the data registers whose bits it uses, and there is one
+function per load kind.
 
-| Function | Does | Bus transfers |
+| Function | Does | Stores |
 |---|---|---|
-| `ls_load(kind, tile, addr, w0, w1, w2)` | `LOAD` one word of the design: kind, tile, address, the word as bits 31:0, 63:32, 74:64 | 3 stores |
-| `ls_write(tile, field, lo, hi)` | `WRITE` a row | 3 stores |
-| `ls_run(n)` | `RUN` n simulated cycles | 2 stores |
-| `ls_read(tile, field)` | `READ` a row | 1 store |
-| `ls_take(&lo)` | Take the oldest result: returns bits 63:32, puts 31:0 in `lo` | 2 loads |
+| `ls_load_instr(tile, addr, w0, w1, w2)` | `LOAD_PROG`: one instruction as bits 31:0, 63:32, 95:64 | `CMD0`, `CMD1`, `CMD2`, `CMD3`: 4 |
+| `ls_load_ff_base(tile, row)` | `LOAD_FF_BASE`: a tile's first flip-flop row (low bits) | `CMD0`, `CMD3`: 2 |
+| `ls_load_entry(addr, src, dst)` | `LOAD_XCHG`: a copy entry as its source word and its destination word (bits 57:0) | `CMD0`, `CMD1`, `CMD3`: 3 |
+| `ls_load_len(n)` | `LOAD_XCHG_LEN`: the copy table's length (low bits) | `CMD0`, `CMD3`: 2 |
+| `ls_write(tile, field, lo, hi)` | `WRITE` a row (bits 63:0) | `CMD0`, `CMD1`, `CMD3`: 3 |
+| `ls_run(n)` | `RUN` n simulated cycles (bits 31:0) | `CMD0`, `CMD3`: 2 |
+| `ls_read(tile, field)` | `READ` a row | `CMD3`: 1 |
+| `ls_take(&lo)` | Take the oldest result: returns bits 63:32, puts 31:0 in `lo` | 2 loads (`RSP0`, `RSP1`) |
+
+The data bits a command does not use hold what an earlier command left; the cluster and the
+hostlink do not read them.
 
 A push waits while the command FIFO is full, a take while no result waits. The hostlink holds
 24 unread results (8 in its return buffer, 16 in its result FIFO). A program that has pushed 24
@@ -103,7 +115,7 @@ the first failure.
 
 | Code | Meaning | Detail | Question |
 |---:|---|---|---|
-| 1 | The image is not valid | 1 first word, 2 tiles (0 or above 16), 3 instructions of a tile (above 1,024), 4 exchange entries (above 1,024), 5 starting rows (above 16,384), 6 input rows (above `LS_MAX_IN`, or the first row has `first` = 0), 7 output rows (above `LS_MAX_OUT`), 8 the sum | Use of LaneSim |
+| 1 | The image is not valid | 1 first word (not `LSM2`), 2 the sizes word differs from `SIZES`, 3 instructions of a tile (above the program depth of `SIZES`), 4 exchange entries (above the table depth of `SIZES`), 5 starting rows (above tiles x 2^`AW` of `SIZES`), 6 input rows (above `LS_MAX_IN`, or the first row has `first` = 0), 7 output rows (above `LS_MAX_OUT`), 8 the sum | Use of LaneSim |
 | 2 | The plan is not valid | 2 `steps` is 0 or above 2^28 - 1; 3 `run_max` is not a power of two | Use of LaneSim |
 | 3 | A `RUN` came back with `error` = 1 or a wrong `cycles` | The step, from 1 | 1: LaneSim, or the image it was given |
 | 4 | A check of the design fired: a `fail*` output row was not 0 | The step, from 1 | 2: the design |
@@ -113,14 +125,15 @@ before the plan.
 
 ## Sizes
 
-Measured with `make fw` (riscv64-unknown-elf-gcc 13.2, `-O2`), from `size build/fw/lanesim_fw.elf`.
+Measured with `make fw` (riscv64-unknown-elf-gcc 13.2, `-O2`), from `size build/fw/lanesim_fw.elf`,
+2026-12-08. Version 1 in brackets.
 
 | Section | Bytes | What |
 |---|---:|---|
-| text | 1,976 | Code and constants |
-| data | 0 | None: a reset needs no reload |
-| bss | 2,060 | The two row arrays (2 x 256 x 4 bytes) and 12 bytes of state |
-| Stack room left | 12,348 | 16,384 - 1,976 - 2,060; the linker requires at least 512 |
+| text | 2,080 (1,976) | Code and constants. One driver function per load kind |
+| data | 0 (0) | None: a reset needs no reload |
+| bss | 2,060 (2,060) | The two row arrays (2 x 256 x 4 bytes) and 12 bytes of state |
+| Stack room left | 12,244 (12,348) | 16,384 - 2,080 - 2,060; the linker requires at least 512 |
 
 The disassembly (`build/fw/lanesim_fw.dis`) has no `mul`, `div`, `rem` or `call` to a library.
 
@@ -139,17 +152,8 @@ RV32I, `-march=rv32i -mabi=ilp32 -ffreestanding -nostdlib`, no libgcc: the code 
 - **256 input rows and 256 output rows.** A design with more needs larger arrays (`LS_MAX_IN`,
   `LS_MAX_OUT`) or a map read again from the stream.
 - **Inputs are random, one bit per lane, about half 1.** No other distribution yet.
-- **An image is for one tile count.** The image must be compiled with `--tiles` equal to the
-  machine's `TILES` ([compiler](../components/compiler/README.md#limits)). The firmware does not
-  compare the image's tile count with the machine's: it has no way to read `TILES`. On fewer
-  tiles than the image has, the `LOAD`s to the missing tiles set the cluster's `error`; on more, a
-  tile not loaded since power-on runs to the end of its program memory and sets `error`. Either
-  way the first `RUN` comes back with `error` = 1: code 3, step 1. A reset does not clear a
-  program memory, so a tile that still holds a program from an earlier image runs it again, with
-  its first flip-flop row back at 0, and sets no `error`. The new image's exchange table does not
-  name that tile, so the image's own tiles are not disturbed. Measured once on 2026-12-06, with a
-  sequence that is not one of the tests: the `acc2` image streamed after the `acc3` image on 3
-  tiles ended with `pass` and the `value` it gives on 2 tiles, and `tile_sva` reported the old
-  program's writes (64 errors). So whether an image for fewer tiles runs depends on what the
-  machine ran before: do not rely on it.
+- **An image is for one machine.** Its sizes word (tiles, `AW`, the two depths) must equal the
+  machine's `SIZES` ([compiler](../components/compiler/README.md#limits)); any other image ends
+  with code 1, detail 2 before its first `LOAD`. So an image compiled with a `--tile-instr` or
+  `--xchg-depth` other than the machine's depths is refused even if it would fit.
 - **No timeout.** A stream that stops, or a hostlink that never answers, stops the firmware.

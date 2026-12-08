@@ -3,16 +3,15 @@
  * (seed, steps, run_max); runs the steps; reports. main returns 0 for pass, 1 for fail, after
  * writing VALUE; cpu_start.S then sets done with pass or fail.
  *
+ * The limits on the image (tiles, instructions, copy entries, starting rows) come from SIZES,
+ * read once, so one binary serves every configuration.
+ *
  * RV32I with no libgcc: no *, / or % on variables. No .data: a reset restarts here with the RAM
  * as the last run left it, and cpu_start.S clears .bss. */
 #include "cpu.h"
 #include "lanesim.h"
 
-#define LS_MARK       0x4C534D31u   /* the image's first word */
-#define LS_MAX_TILES  16u
-#define LS_MAX_INSTR  1024u         /* per tile */
-#define LS_MAX_XCHG   1024u
-#define LS_MAX_INIT   16384u        /* 16 tiles x 1,024 rows */
+#define LS_MARK       0x4C534D32u   /* the image's first word, LSM2 */
 #define LS_MAX_IN     256u          /* input rows kept in RAM */
 #define LS_MAX_OUT    256u          /* output rows kept in RAM */
 #define LS_MAX_STEPS  0x0FFFFFFFu   /* the step fits the 28-bit detail */
@@ -25,8 +24,8 @@
 #define LS_BAD_RUN    3u
 #define LS_CHECK      4u
 
-static unsigned in_rows[LS_MAX_IN];     /* {first, 16'b0, tile[3:0], field[10:0]} */
-static unsigned out_rows[LS_MAX_OUT];   /* {check, 16'b0, tile[3:0], field[10:0]} */
+static unsigned in_rows[LS_MAX_IN];     /* {first, 5'b0, tile[9:0], field[15:0]} */
+static unsigned out_rows[LS_MAX_OUT];   /* {check, 5'b0, tile[9:0], field[15:0]} */
 static unsigned n_in, n_out;
 
 /* The sum: a rotation left by 5, then an add. */
@@ -44,8 +43,8 @@ static inline unsigned ls_rnd(unsigned *x)
 	return v;
 }
 
-static inline unsigned row_tile(unsigned r)  { return (r >> 11) & 0xFu; }
-static inline unsigned row_field(unsigned r) { return r & 0x7FFu; }
+static inline unsigned row_tile(unsigned r)  { return (r >> 16) & LS_TILE_MASK; }
+static inline unsigned row_field(unsigned r) { return r & LS_ROWF_MASK; }
 static inline unsigned row_flag(unsigned r)  { return r >> 31; }
 
 static unsigned img_sum;                /* the sum of the image's words so far */
@@ -67,34 +66,38 @@ static int fail(unsigned code, unsigned detail)
 /* Load the image as it arrives. Returns 0, or the detail of code 1. */
 static unsigned load_image(void)
 {
-	unsigned tiles, n, i, t, want;
+	unsigned sizes, tiles, n, i, t, want;
 
 	img_sum = 0;
 	if (next() != LS_MARK)
 		return 1;
-	tiles = next();
-	if (tiles == 0 || tiles > LS_MAX_TILES)
+	sizes = LS_SIZES;
+	if (next() != sizes)
 		return 2;
+	tiles = LS_SZ_TILES(sizes);
 	for (t = 0; t < tiles; t++) {
 		n = next();
-		if (n > LS_MAX_INSTR)
+		if (n > (1u << LS_SZ_PROG(sizes)))
 			return 3;
 		for (i = 0; i < n; i++) {
 			unsigned w0 = next();
 			unsigned w1 = next();
 			unsigned w2 = next();
-			ls_load(LS_LOAD_PROG, t, i, w0, w1, w2);
+			ls_load_instr(t, i, w0, w1, w2);
 		}
-		ls_load(LS_LOAD_FF_BASE, t, 0, next(), 0, 0);
+		ls_load_ff_base(t, next());
 	}
 	n = next();
-	if (n > LS_MAX_XCHG)
+	if (n > (1u << LS_SZ_XCHG(sizes)))
 		return 4;
-	for (i = 0; i < n; i++)
-		ls_load(LS_LOAD_XCHG, 0, i, next(), 0, 0);
-	ls_load(LS_LOAD_XCHG_LEN, 0, 0, n, 0, 0);
+	for (i = 0; i < n; i++) {
+		unsigned src = next();
+		unsigned dst = next();
+		ls_load_entry(i, src, dst);
+	}
+	ls_load_len(n);
 	n = next();
-	if (n > LS_MAX_INIT)
+	if (n > (tiles << LS_SZ_AW(sizes)))
 		return 5;
 	for (i = 0; i < n; i++) {
 		unsigned r = next();
