@@ -1,7 +1,7 @@
 # Proposal: sizes as parameters
 
 **State:** approved by the owner on 2026-12-08: D1 to D6 at the end are all answered yes.
-Step 0 is built (2026-12-08). Steps 1 to 4 are not. Until step 3 is merged the sizes stay as
+Steps 0 and 1 are built (2026-12-08). Steps 2 to 4 are not. Until step 3 is merged the sizes stay as
 the [README](../../README.md#how-large-a-design-fits-today) states them.
 
 ## Why
@@ -146,7 +146,7 @@ Each step is its own branch with its own check before the merge.
 | Step | What | Changes behaviour | State |
 |---|---|---|---|
 | 0 | Fixes the inventory found, sizes unchanged: the widths that follow a size computed in the packages (the hostlink's in its own, checked against the others in `system`), the build-time checks, the compiler's two missing checks | No | Built, 2026-12-08: results, coverage tables and synthesis counts identical before and after |
-| 1 | Testbench literals become package constants | No | Not built |
+| 1 | Testbench literals become package constants | No | Built, 2026-12-08: the two default depths are `DEFAULT_PROG_DEPTH` (`tile_pkg`) and `DEFAULT_XCHG_DEPTH` (`cluster_pkg`); results, the compiler's 91 output files, coverage tables and synthesis counts identical before and after |
 | 2 | Software interface version 2 at the default sizes: registers, load words, image, firmware, compiler, `SIZES` | Yes: the register offsets and the image | Not built |
 | 3 | `AW` as a build-time choice. 10 to 12 first. 13 and 14 after the clock is measured | Only in a non-default build | Not built |
 | 4 | `TW` up to 10. The second configuration in the full check. The 5,575-LUT design on the machine | Only in a non-default build | Not built |
