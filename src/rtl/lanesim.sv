@@ -17,10 +17,12 @@
 //                                              rst_n and releases it with its own copies
 //
 // Every address of the cpu's external bus (0x8000_0000 and up) goes to hostlink_regs, which
-// decodes bus_addr[4:2]. Its parameter SIZES is this machine's sizes word (system_pkg::sizes_word:
-// TILES, tile_pkg::AW, the log2 of PROG_DEPTH and of XCHG_DEPTH), which the firmware reads. hostlink_regs keeps BUG = 0 and the cpu its BUGS = 0: lanesim's own
-// planted bugs (BUGS bits 5 to 8, system_pkg) are in its wiring only, each on one of these wires;
-// with BUGS = 0 each is a plain wire. BUGS goes down to system, which has bits 0 to 4.
+// decodes bus_addr[4:2]. Its parameter SIZES is this machine's sizes word, which the firmware
+// reads (system_pkg::sizes_word: TILES, tile_pkg::AW, the log2 of PROG_DEPTH and of XCHG_DEPTH).
+//
+// hostlink_regs keeps BUG = 0 and the cpu its BUGS = 0: lanesim's own planted bugs (BUGS bits 5
+// to 8, system_pkg) are in its wiring only, each on one of these wires; with BUGS = 0 each is a
+// plain wire. BUGS goes down to system, which has bits 0 to 4.
 //   cpu_bus_ready   bus_ready as the cpu gets it            BUG_READY_HIGH
 //   regs_bus_addr   bus_addr as hostlink_regs gets it       BUG_ADDR4_LOW
 //   cpu_in_valid    in_valid as the cpu gets it             BUG_IMG_VALID_HIGH
