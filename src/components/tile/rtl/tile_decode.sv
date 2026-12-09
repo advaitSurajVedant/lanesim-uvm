@@ -93,12 +93,13 @@ module tile_decode
   end
 
   always_ff @(posedge clk) begin
+    // One loop over the high half's values; CMP_HI_W >= CMP_LO_W, so v mod 2**CMP_LO_W reaches
+    // every entry of the low table (twice when the halves differ, with the same value).
     if (!busy)
-      for (int v = 0; v < (1 << CMP_HI_W); v++) begin   // CMP_HI_W >= CMP_LO_W
+      for (int v = 0; v < (1 << CMP_HI_W); v++) begin
         dec_gt_hi_tab[v] <= CMP_HI_W'(v) >  cfg_ff_base[AW-1:CMP_LO_W];
         dec_eq_hi_tab[v] <= CMP_HI_W'(v) == cfg_ff_base[AW-1:CMP_LO_W];
-        if (v < (1 << CMP_LO_W))
-          dec_ge_lo_tab[v] <= CMP_LO_W'(v) >= cfg_ff_base[CMP_LO_W-1:0];
+        dec_ge_lo_tab[v % (1 << CMP_LO_W)] <= CMP_LO_W'(v) >= cfg_ff_base[CMP_LO_W-1:0];
       end
   end
 
