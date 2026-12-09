@@ -574,6 +574,52 @@ build time is of version 1, not measured again:
 In `ls_run_test` at 64 steps, seed 1, the checks compared K0 1,679, K1 10,342, K2 63,092, K3
 1,856 values; in `ls_long_test` at 12 steps K2 218,732. All right.
 
+`mac12x6` at `AW` 12, 2 tiles, 2026-12-09, `JOBS=2`, one make at a time (`make regress AW=12`,
+seeds 1 and 2; `make ls-perf AW=12 LS_DESIGN=mac12x6`). The compiler (`lsc.py --aw 12 --tiles 2`,
+3 min 39 s) puts 2,616 LUTs, 2,629 instructions and 4,086 of 4,096 rows on tile 0 (its first
+flip-flop row 3,176), and 431 LUTs, 432 instructions and 628 rows on tile 1. 14 copy entries, 0
+stalls, a 9,928-word image, 172 input rows and 168 output rows (the firmware takes 256 each). The
+tests take the arguments of `mac4`: `+MAX_CLOCKS=4000000` each, `+STEPS=16` for `ls_run_test`
+and `+STEPS=3` for `ls_long_test`. The runs used at most 47 % of that limit.
+
+| Test on `mac12x6` | Drives | Time, seeds 1 and 2 | Simulated cycles compared, seeds 1 and 2 | Host clocks to `done`, seeds 1 and 2 |
+|---|---|---:|---:|---:|
+| `ls_smoke_test` | 8 steps of 1 cycle | 109.3 to 113.4 s | 8 | 1,011,420 |
+| `ls_run_test`, `+STEPS=16` | 16 steps of 1 to 16 cycles, gaps | 192.6 to 209.4 s | 150 and 121 | 1,861,136 and 1,803,212 |
+| `ls_long_test`, `+STEPS=3` | 3 steps of 1 to 256 cycles | 159.5 to 178.0 s | 397 and 469 | 1,482,141 and 1,622,004 |
+
+| Number | `mac12x6`, `AW` 12 |
+|---|---:|
+| Cluster clocks per simulated cycle, `RUN` of 1 per step (16 steps), host and cluster clock 10 ns | 59,648.00 |
+| Same, inside one `RUN` of 100 | 2,660.99 |
+| The cluster's formula: longest program 2,629 + 14 rows copied + 0 stalls + 16 | 2,659 |
+| The same design at `AW` 10, `scale.py --aw 10 --tiles 16 --copies 6` (a prediction, not run) | 7 tiles, 424 to 754 LUTs each, 4,530 LUTs run, 108 rows copied, longest program 755: 880 clocks |
+
+How the 1,011,420 host clocks of `ls_smoke_test` divide between loading the 9,928-word image
+and the 8 steps is not measured.
+
+### At another `AW`
+
+`make regress AW=<n>`, 2026-12-09, `JOBS=2`, one make at a time. At `AW` 10 nothing changed:
+every per-test line of seeds 1 and 2 (the time column aside) is the one of commit 3d27e25.
+
+| `AW` | Seed | Tests passed | Mismatches | Closure tests | Wall clock | Against `AW` 10, the same seed |
+|---:|---:|---:|---:|---|---:|---|
+| 12 | 1 | 66 of 66 | 0 | 100.0 % (5 of 5) | 3,577 s with the builds (`AW` 10: 2,629 s) | The 63 shared tests: the same cycles, lanes, mismatches and checks. 19 lines differ in coverage only (row level 5, system level 14; 0.1 to 4.5 points) |
+| 12 | 2 | 66 of 66 | 0 | 100.0 % (5 of 5) | 1,320 s (`AW` 10: 861 s) | The same; 17 lines differ in coverage only (row level 3, system level 14) |
+| 11 | 1 | see [Status](#status) | | | | |
+
+The coverage per test moves at the row and system levels because some bins follow the
+package's sizes (the row level's table and run-length bins end at `XCHG_DEPTH`, 1,024 or 4,096).
+Which bins move at the system level was not traced. The machine's 24 shared tests give the same line at `AW` 10 and 12.
+
+Planted problems at `AW` 12, seed 1, one build each: `make mutant-sys MUT_MASK=0000000010
+AW=12`, `mutant-sc MUT_MASK=0000001000`, `mutant-ls MUT_MASK=0001000000`, `ls-fault-image`,
+`ls-design-bug`: every test listed at `AW` 10 caught its problem, with the same counts, except
+bit 3 at the row level: `rows_random_test` 324,190 wrong values (70,783 at `AW` 10),
+`rows_stall_test` 82,399 (20,690). The cluster's `rows_host_vseq` reads every row of every tile,
+and a tile has 4 times the rows.
+
 ### Planted problems, results
 
 Version 2 of the software interface, clean tree, 2026-12-09, seed 1, one build each (`make
