@@ -217,9 +217,9 @@ seeds 1 and 2.
 | `AW` | Rows | LUTs | Flip-flops | Block RAM (AMD) | Clock, ECP5 (estimate) | ECP5 cells: LUT4, flip-flops, DP16KD | Slowest path, seed 1 |
 |---:|---:|---:|---:|---|---|---|---|
 | 10 | 1,024 | 1,378 | 1,715 | 4 RAMB36 + 5 RAMB18 | 164.2, 165.3 MHz | 3,028, 2,189, 13 | 6.09 ns: the program memory's output to the IF2 instruction register |
-| 11 | 2,048 | 1,633 | 1,810 | 4 RAMB36 + 9 RAMB18 | 163.1, 161.9 MHz | 3,349, 2,301, 17 | 6.13 ns: a state memory bank's output to `u_read` |
+| 11 | 2,048 | 1,643 | 1,810 | 4 RAMB36 + 9 RAMB18 | 166.5, 165.5 MHz | 3,366, 2,301, 17 | 6.01 ns: a state memory bank's output to `u_read` |
 | 12 | 4,096 | 1,812 | 1,873 | 18 RAMB36 | 140.9, 147.1 MHz | 3,700, 2,382, 36 | 7.10 ns: the program memory's output to the IF2 instruction register |
-| 13 | 8,192 | 2,580 | 2,033 | 36 RAMB36 | 116.1, 112.5 MHz | 5,013, 2,559, 72 | 8.62 ns: the program memory's output to the IF2 instruction register |
+| 13 | 8,192 | 2,568 | 2,033 | 36 RAMB36 | 117.9, 116.1 MHz | 5,014, 2,559, 72 | 8.48 ns: the program memory's output to the IF2 instruction register |
 | 14 | 16,384 | 2,933 | 2,129 | 76 RAMB36 | 90.5, 95.4 MHz | 5,580, 2,672, 152 | 11.06 ns: the program memory's output to the IF2 instruction register |
 
 Every count includes the program memory of 2^`AW` instructions (the default `PROG_DEPTH`). From
