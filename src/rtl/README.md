@@ -283,13 +283,14 @@ the same before and after the `AW` work.
 | 11 | 2,048 | 5,160 | 4,659 | 51 | 14 | 18 | 88 |
 | 12 | 4,096 | 5,468 | 4,815 | 52 | 44 | 0 | 91 |
 
-Placed and routed (estimate), Lattice ECP5-85, `make fmax-lanesim` and `make fmax-lanesim AW=12`,
+Placed and routed (estimate), Lattice ECP5-85, `make fmax-lanesim` and `make fmax-lanesim AW=<n>`,
 seeds 1 and 2, 2026-12-09, after the `AW` work. The table at the top of this section is of
 2026-12-06.
 
 | `AW` | `cluster_clk` | `host_clk` | Slowest path, seed 1 | Cells (Yosys `synth_ecp5`) |
 |---:|---:|---:|---|---|
 | 10 | 158.18 to 158.78 MHz | 90.03 to 92.84 MHz | `host_clk`, 11.11 ns: the cpu's RAM into the core's `reg_out` | 8,374 LUT4, 5,411 flip-flops, 36 DP16KD, 88 DPR16X4 |
+| 11 | 147.32 to 150.31 MHz | 88.62 to 94.87 MHz | `host_clk`, 10.54 ns: a reset flip-flop into the core's `decoder_trigger` | 9,542 LUT4, 5,668 flip-flops, 46 DP16KD, 89 DPR16X4 |
 | 12 | 111.98 to 119.63 MHz | 84.08 to 88.40 MHz | `host_clk`, 11.89 ns: the cpu's RAM into the core's branch decode | 9,895 LUT4, 5,862 flip-flops, 88 DP16KD, 91 DPR16X4 |
 
 `host_clk` is 2.2 to 2.4 times slower in `lanesim` than in `system` (197 to 221 MHz): the cpu, not the
