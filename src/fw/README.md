@@ -25,6 +25,18 @@ linker script, the register addresses) is the cpu's, in
 The firmware reads `SIZES` once, before the image's sizes word. Its limits on the image come
 from it (see Reports), so one binary serves every configuration of the machine.
 
+**One binary for every `AW`.** `make AW=<n>` builds the machine with tiles of 2^n rows (10 to
+12) under `build/aw<n>/`, but the firmware only in `build/fw/`, for every `AW`. The machine of
+`AW` 11 and 12 loads that file. Checked on 2026-12-09:
+
+| Check | Result |
+|---|---|
+| sha256 of `build/fw/lanesim_fw.hex`, before the `AW` work (commit 3d27e25, `make fw`) | `f84eb12f3d2f6bbe11fce36e67b4647594d8ebb41d2acdf9d44fa333c5c27fab` |
+| Same, after `make regress AW=12 SEED=1` and `SEED=2` in the new tree | The same |
+| What the machine's testbench loads | `build/fw/lanesim_fw.hex` at every `AW` (`tb_lanesim_top.sv`; `+FW` only in the fault and mirror tests) |
+| The machine's tests at `AW` 12 | `make regress AW=12`, seeds 1 and 2: 27 of 27 machine tests passed each (`mac12x6`'s 3 included), 0 mismatches. K0 compares every load of `SIZES` with the machine's word (`0x0C0C_C002` on 2 tiles) |
+| The machine's tests at `AW` 11 | `make regress AW=11 SEED=1`: see [uvm/README.md](../uvm/README.md#status) |
+
 It accepts an image whose sizes word fits `SIZES`:
 
 | Field of the sizes word | Rule | Why |
