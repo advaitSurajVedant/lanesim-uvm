@@ -10,7 +10,7 @@ class rows_xchg_vseq extends rows_vseq_base;
     foreach (lens[i]) begin
       rows_set s = new();
       s.name = $sformatf("table%0d", lens[i]);
-      s.random_progs(lens[i] >= 512 ? 1000 : lens[i] >= 64 ? 200 : 0);
+      s.random_progs(lens[i] >= 512 ? ROWS - 24 : lens[i] >= 64 ? 200 : 0);   // ROWS - 24: 1,000 at AW = 10
       s.random_table(lens[i]);
       if (s.entries.size() != lens[i])
         `uvm_fatal("TABLE", $sformatf("only %0d of %0d table entries fit the rows", s.entries.size(), lens[i]))

@@ -6,6 +6,19 @@
 
 SEED      ?= 1
 TILES     ?= 3
+# AW=<n> builds every target for tiles with that row address width (tile_pkg::AW, set by the macro
+# LANESIM_AW), 10 to 12, under build/aw<n>/. Without it, or with 10, AW is the default, 10, and
+# every path and command is build/... as it is without AW.
+AW        ?= 10
+ifeq ($(AW),10)
+  B       := build
+  AW_VLT  :=
+  AW_SYN  :=
+else
+  B       := build/aw$(AW)
+  AW_VLT  := +define+LANESIM_AW=$(AW)
+  AW_SYN  := -D LANESIM_AW=$(AW)
+endif
 # Parallel C++ jobs for Verilator builds. The UVM build has a few files that each need about
 # 2 GB of RAM to compile, so this stays at 4 or fewer.
 JOBS      ?= $(shell n=$$(nproc 2>/dev/null || echo 4); [ $$n -gt 4 ] && n=4; echo $$n)
@@ -29,7 +42,7 @@ help: ## list the targets
 VLT_QUIET := -Wno-fatal -Wno-lint -Wno-style
 # -Werror-USERFATAL: a build-time check that fails ($fatal in a generate) stops the build.
 UVM_FLAGS := --binary -j $(JOBS) --assert --timing $(VLT_QUIET) -Wno-SYMRSVDWORD -Wno-ZERODLY \
-  -Wno-CONSTRAINTIGN -Werror-USERFATAL +define+UVM_NO_DPI +define+LANESIM_UVM +incdir+$(UVM_HOME)
+  -Wno-CONSTRAINTIGN -Werror-USERFATAL +define+UVM_NO_DPI +define+LANESIM_UVM +incdir+$(UVM_HOME) $(AW_VLT)
 
 define need_uvm
 	@test -f $(UVM_HOME)/uvm_pkg.sv || \
@@ -37,7 +50,7 @@ define need_uvm
 endef
 
 # ---- Row-level UVM: the cluster alone, random programs and exchange tables against a model ------
-ROWS_DIR   := build/rows$(TILES)
+ROWS_DIR   := $(B)/rows$(TILES)
 ROWS_BIN   := $(ROWS_DIR)/uvm/Vtb_rows_top
 ROWS_SRCS  := $(RTL) uvm/sva/cluster_sva.sv uvm/cluster_if.sv uvm/cluster_tile_if.sv \
               ../tile/uvm/isa/isa_gen_pkg.sv uvm/rows/rows_uvm_pkg.sv uvm/rows/rows_tests_pkg.sv \
@@ -86,7 +99,7 @@ mutants: ## each of the 5 planted bugs in turn; the tests must catch every one
 	  $(MAKE) --no-print-directory mutant-one MUT_BUGS=$$m || exit 1; \
 	done
 
-MUT_DIR := build/rows$(TILES)_mut_$(MUT_BUGS)
+MUT_DIR := $(B)/rows$(TILES)_mut_$(MUT_BUGS)
 
 mutant-one:
 	@echo "planted bugs $(MUT_BUGS):"
@@ -107,7 +120,7 @@ mutant-one:
 # must be hit or listed with its reason in uvm/coverage_exclude.txt: a point that is neither
 # (build/cov/holes.txt), a stale exclusion or a failed build or test fails the target.
 COV_FLAGS := --coverage-line --coverage-toggle
-COV_DIR   := build/cov
+COV_DIR   := $(B)/cov
 COV_BIN   := $(COV_DIR)/rows$(TILES)/uvm/Vtb_rows_top
 COV_BIN16 := $(COV_DIR)/rows16/uvm/Vtb_rows_top
 COV16_TESTS := rows_smoke_test rows_random_test rows_host_test rows_length_test rows_xchg_test \
@@ -138,20 +151,22 @@ $(COV_BIN16): $(ROWS_DEPS)
 # ---- Synthesis and timing: the cluster alone, TILES = 2 ----------------------------------------
 .PHONY: synth depth fmax
 synth: ## synthesize the cluster (Yosys synth_xilinx, TILES = 2) and print what it uses
-	@../../../tools/synth.sh cluster rtl/cluster.f build/synth
+	@../../../tools/synth.sh cluster rtl/cluster.f $(B)/synth $(if $(AW_SYN),-- $(AW_SYN))
 
+# tools/depth.py takes no macro: depth is at AW = 10 only.
 depth: ## gates on the longest path into every register of the cluster (TILES = 2)
+	@$(if $(AW_VLT),echo "make depth: AW = 10 only (tools/depth.py takes no macro)"; false)
 	@$(PYTHON) ../../../tools/depth.py --top cluster --flist rtl/cluster.f \
 	  --swap ../../tile/rtl/tile_sdp_ram.sv=../tile/syn/tile_sdp_ram_stub.sv --out build/depth
 
 fmax: ## place and route the cluster (TILES = 2) for a Lattice ECP5-85 (nextpnr): clock speed
-	@../../../tools/fmax.sh cluster rtl/cluster.f build/fmax -- -G TILES=2
+	@../../../tools/fmax.sh cluster rtl/cluster.f $(B)/fmax -- -G TILES=2 $(AW_SYN)
 
 # ---- Static checks: no simulation --------------------------------------------------------------
 .PHONY: lint
 lint: ## Verilator lint of the cluster alone, with 1, 2, 3 and 16 tiles
 	@for t in 1 2 3 16; do \
-	  $(VERILATOR) --lint-only -Wall -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM -GTILES=$$t \
+	  $(VERILATOR) --lint-only -Wall -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM -GTILES=$$t $(AW_VLT) \
 	    --top-module cluster $(RTL) || exit 1; \
 	done && echo "lint: clean"
 

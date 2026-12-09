@@ -2,7 +2,7 @@
 // modules and its testbench. src/components/cluster/README.md is the specification; src/components/compiler/lanesim/split.py
 // must match it.
 //
-// One exchange entry = 30 bits:
+// One exchange entry = 2 x (TW + RW) bits, 30 at AW = 10 (tile_pkg::AW, set by the build):
 //
 //   [29:26] src_tile   the tile to read
 //   [25:15] src_row    row field {nb, addr} to read there
@@ -21,18 +21,18 @@ package cluster_pkg;
 
   localparam int TW        = 4;           // tile number bits, on every port, whatever TILES is
   localparam int MAX_TILES = 1 << TW;
-  localparam int LW        = IW;          // 75: load word, the longest one is an instruction
-  localparam int LAW       = AW;          // 10: load address, a table is at most 2^LAW deep
-  localparam int XLW       = LAW + 1;     // 11: the exchange length, 0 to 2^LAW entries
-  localparam int DEFAULT_XCHG_DEPTH = 1 << LAW;  // 1,024: as deep as the load address reaches
+  localparam int LW        = IW;          // 75 at AW = 10: load word, the longest one is an instruction
+  localparam int LAW       = AW;          // 10 at AW = 10: load address, a table is at most 2^LAW deep
+  localparam int XLW       = LAW + 1;     // 11 at AW = 10: the exchange length, 0 to 2^LAW entries
+  localparam int DEFAULT_XCHG_DEPTH = 1 << LAW;  // 1,024 at AW = 10: as deep as the load address reaches
 
   typedef logic [TW-1:0] tile_t;
 
   typedef enum logic [1:0] {
     LOAD_PROG     = 2'd0,   // one instruction of tile load_tile, at load_addr
-    LOAD_FF_BASE  = 2'd1,   // first flip-flop row of tile load_tile, 10 bits
+    LOAD_FF_BASE  = 2'd1,   // first flip-flop row of tile load_tile, AW bits (10)
     LOAD_XCHG     = 2'd2,   // one exchange entry, at load_addr, in the copy entry's load word
-    LOAD_XCHG_LEN = 2'd3    // number of exchange entries, 11 bits
+    LOAD_XCHG_LEN = 2'd3    // number of exchange entries, XLW bits (11)
   } load_sel_e;
 
   typedef struct packed {
@@ -42,7 +42,7 @@ package cluster_pkg;
     row_t  dst_row;
   } xchg_entry_t;
 
-  localparam int XW = $bits(xchg_entry_t);   // 30
+  localparam int XW = $bits(xchg_entry_t);   // 30 at AW = 10
 
   // The copy entry's load word: the source in the low half, the destination in the high half,
   // each a row field and a tile at fixed positions.

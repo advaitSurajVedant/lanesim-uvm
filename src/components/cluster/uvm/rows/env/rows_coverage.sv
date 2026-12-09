@@ -60,11 +60,11 @@ class rows_coverage extends uvm_subscriber #(rows_info);
     cp_n: coverpoint n { bins b[] = {[1:XCHG_LAG]}; }
   endgroup
 
-  // C6: run length in clocks of busy
+  // C6: run length in clocks of busy. A full table alone takes XCHG_DEPTH clocks (1,024 at AW = 10).
   covergroup cg_run with function sample(int unsigned clocks);
     option.per_instance = 1;
     cp_clocks: coverpoint clocks { bins short_ = {[1:40]}; bins mid = {[41:200]};
-                                   bins long_ = {[201:1023]}; bins longest = {[1024:$]}; }
+                                   bins long_ = {[201:XCHG_DEPTH-1]}; bins longest = {[XCHG_DEPTH:$]}; }
   endgroup
 
   // C7: every cause of error
