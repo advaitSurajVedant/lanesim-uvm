@@ -11,8 +11,9 @@
 //                                              cpu and hostlink_regs
 //   u_cpu       cpu             host           runs the firmware; external bus to u_regs, input
 //                                              stream from img_*
-//   u_regs      hostlink_regs   host           the cpu's bus to the hostlink's 93-bit commands
-//                                              and 64-bit results; SIZES at 0x1C
+//   u_regs      hostlink_regs   host           the cpu's bus to the hostlink's commands (cmd_t,
+//                                              93 bits at AW = 10) and 64-bit results; SIZES at
+//                                              0x1C
 //   u_system    system          host, cluster  the hostlink, the cluster, the tiles; gets the raw
 //                                              rst_n and releases it with its own copies
 //
