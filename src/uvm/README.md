@@ -609,9 +609,11 @@ every per-test line of seeds 1 and 2 (the time column aside) is the one of commi
 | 12 | 2 | 66 of 66 | 0 | 100.0 % (5 of 5) | 1,320 s (`AW` 10: 861 s) | The same; 17 lines differ in coverage only (row level 3, system level 14) |
 | 11 | 1 | 63 of 63 | 0 | 100.0 % (5 of 5) | 2,300 s with the builds | The same cycles, lanes, mismatches and checks. 16 lines differ in coverage only (row level 4, system level 12) |
 
-The coverage per test moves at the row and system levels because some bins follow the
-package's sizes (the row level's table and run-length bins end at `XCHG_DEPTH`, 1,024 or 4,096).
-Which bins move at the system level was not traced. The machine's 24 shared tests give the same line at `AW` 10, 11 and 12.
+The coverage per test moves at the row and system levels because some of it follows the
+packages' sizes. The row level's table and run-length bins end at `XCHG_DEPTH`, 1,024 or 4,096.
+The system level's toggle coverage of the boundary counts the bits of the load address, the load
+word and the row field, which follow `AW`: 274 bits at `AW` 10, 288 at `AW` 12. The machine's 24
+shared tests give the same line at `AW` 10, 11 and 12.
 
 Planted problems at `AW` 12, seed 1, one build each: `make mutant-sys MUT_MASK=0000000010
 AW=12`, `mutant-sc MUT_MASK=0000001000`, `mutant-ls MUT_MASK=0001000000`, `ls-fault-image`,
