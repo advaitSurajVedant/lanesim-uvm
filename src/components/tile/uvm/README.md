@@ -31,14 +31,17 @@ Assertions (`sva/tile_sva.sv`) are bound into the tile and run in every test at 
 | T2a | Set `error` for a LUT that reads a row 1 to `MIN_DIST` - 1 slots after its write, and never for a legal read, a `NOP` or an empty slot. The run still ends with `done` | `isa_dist_test`, `isa_bypass_test` | Distance x error | Model, `a_close_read_flagged`, `a_close_has_a_cause` |
 | T3 | Run programs shorter than the pipeline | `isa_short_test` | Run length 1, 2-5, 6-40, 41+ | Model, `a_run_length` |
 | T4 | Swap every flip-flop at `EDGE`, over many cycles | `isa_ff_test` | `bank` at start x run length | Model, `a_edge_flips_bank` |
-| T5 | Let the host write and read every row, with either value of `bank` | `isa_host_test` | Directed: all 1,024 rows | Model, `a_read_latency` |
+| T5 | Let the host write and read every row, with either value of `bank` | `isa_host_test` | Directed: all 2^`AW` rows (1,024 at `AW` 10) | Model, `a_read_latency` |
 | T6 | Set `error` for an unknown opcode, a source outside its memory bank, and a program with no `EDGE`, and run the next program normally | `isa_error_test` | Unknown opcode; ran off the end; error flag; `c_bad_bank` | Model, `a_bad_bank_flagged` |
-| T7 | Reach 100% of the coverage model, for the `MIN_DIST` it is built with | `isa_closure_test` | All five covergroups | The test fails below 100% |
+| `isa_top_test` | Every row written and read by the host with the first flip-flop row at `ROWS` / 2 + 2^`CMP_LO_W` + 2^(`CMP_LO_W` - 1) (560 at `AW` 10): in the upper half, in the middle of both halves, flip-flop pairs above it on both banks. Then 1 random program of `PROG_DEPTH` / 2 + 1 words (513 at `AW` 10), 8 flip-flop pairs in the top 16 rows, 3 runs | The top address bits and the compare by halves (T13, T14) |
+| T7 | Reach 100% of the coverage model, for the `MIN_DIST` it is built with | `isa_closure_test` | All eight covergroups | The test fails below 100% |
 | T8 | Run a compiled design exactly as its RTL does, in 64 lanes | `acc_smoke_test`, `acc_random_test`, `acc_mixed_test`, `acc_corner_test`, `acc_reset_test` | Accumulator events | Verilator reference, design assertions |
 | T9 | Keep the host protocol and the run length (N + 9 clocks) | Every test | | Assertions |
 | T10 | Use the right `bank` for a row access in the clock before `start` and in the first clock after `busy` falls, and return a row written in the clock before its read | `isa_port_test` | `cg_port`: write and read before start, write and read after done, read after write | Model, `a_row_port_no_clash` |
-| T11 | Swap the flip-flop rows for every legal `cfg_ff_base`: bits 9:5 any value, bits 4:0 any even value | `isa_ffbase_test` | `cg_ff_base`: 32 values of bits 9:5, 16 of bits 4:1 | Model |
+| T11 | Swap the flip-flop rows for every legal `cfg_ff_base`: its high compare half (`CMP_HI_W` bits, 9:5 at `AW` 10) any value, its low half (`CMP_LO_W` bits, 4:0) any even value | `isa_ffbase_test` | `cg_ff_base`: 2^`CMP_HI_W` values of the high half, 2^(`CMP_LO_W` - 1) of its bits above bit 0 (32 and 16 at `AW` 10) | Model |
 | T12 | Count `EDGE`s in `cycles` past 2^16 | `isa_count_test` | Code coverage: `cycles` bits 0 to 15 both ways | Model (`cycles` after every run) |
+| T13 | Reach the top address bits at every `AW`: a row in the upper half of the rows and the last row, read and written by LUTs and by the host; a first flip-flop row in the upper half; a program longer than half the program memory | `isa_top_test`, `isa_host_test` | `cg_top_row`: lower half, upper half, last row x LUT or host. `cg_top_run`: `cfg_ff_base` in the lower or upper half; a program ended by `EDGE` up to half the program memory, or longer | Model |
+| T14 | Compare a row with `cfg_ff_base` by halves: rows whose high half is below, equal to or above that of `cfg_ff_base`, each with a low half below, or at or above, its low half | `isa_top_test`, `isa_ffbase_test`, `isa_host_test` | `cg_cmp`: high half (below, equal, above) x low half (below, at or above), 6 bins, over every source and destination of a LUT and every host access | Model |
 
 ## Do the tests fail when they should?
 
@@ -50,6 +53,7 @@ A passing testbench is only worth something if it fails on a broken design.
 | No forwarding of a result 5 slots old (`BUGS` bit 2) | `make mutants` | Mismatches in `isa_bypass_test` and `isa_hazard_test`; `a_fwd_used` fires |
 | A read closer than `MIN_DIST` does not set `error` (`BUGS` bit 3) | `make mutants` | `error` differs from the model in `isa_dist_test` and `isa_bypass_test`; `a_close_read_flagged` fires |
 | The row port answers a read one clock early (`BUGS` bit 0) | `make mutants` | Mismatches in `isa_host_test` and `isa_port_test` |
+| The top bit of a row's address is dropped on the way to the state memory (`BUGS` bit 4) | `make mutants`, `make mutants AW=12` | Mismatches in `isa_host_test` and `isa_top_test`: rows of the upper half land on rows of the lower half |
 | A wrong design: reset only works when enabled | `make bug-demo` | The design's checks fire. The tile still matches the RTL |
 | One flipped bit in the program | `make fault-demo` | Scoreboard mismatches |
 
@@ -80,7 +84,7 @@ on all 8 seeds.
 | `p_close` | 0% unless a test sets it | Share of sources that read a result 1 to `MIN_DIST` - 1 slots old: reads the tile must flag |
 | `p_nop` | 0-30% | NOPs between instructions, which shift the distances |
 | `p_ff_dst` | 0-50% | LUTs that write a flip-flop's next row |
-| `ff_base` | 48, 200, 1000 | Where flip-flop pairs start, including near the top of the address space |
+| `ff_base` | 48, 200, `ROWS` - 24 (1,000 at `AW` 10) | Where flip-flop pairs start, including near the top of the address space |
 | `n_ff`, `n_in` | 1-8, 1-6 | Flip-flop pairs, input rows |
 
 Every generated program keeps the memory bank rule. With `p_close` = 0 it also keeps every read
@@ -104,10 +108,10 @@ programs and the coverage for n, in `build/isa_md<n>/`. Without it, the tile's d
 | `isa_host_test` | Every row written and read, across 2 `EDGE`s | Host port and the `bank` bit |
 | `isa_port_test` | 4 flip-flop pairs, 6 rounds: current rows written in the clock before `start` and read in the first clock after `busy` falls; reads in the clock before `start`; a write after `done` and its read in the next clock | The row port at both edges of a run |
 | `isa_dist_test` | 60 random programs with reads 1 to `MIN_DIST` - 1 slots after their write planted in random source slots (at least one per program), 2 runs, a reset before and after each | `error` for a read too soon, predicted by the model; the run still ends with `done` |
-| `isa_ffbase_test` | 33 random, 2 runs each. `ff_base` bits 9:5 walk 0 to 31 and bits 4:0 walk every even value (`ff_walk`) | Flip-flop rows at every legal `cfg_ff_base` |
+| `isa_ffbase_test` | 2^`CMP_HI_W` + 1 random (33 at `AW` 10, 65 at 11 and 12), 2 runs each. The high compare half of `ff_base` walks every value and the low half every even value (`ff_walk`); the last program has `ff_base` 48 | Flip-flop rows at every legal `cfg_ff_base` |
 | `isa_count_test` | 1 random program of 1 slot, run 65,540 times back to back (14 s), then every row read back. `+RUNS=n` | `cycles` past 2^16 |
-| `isa_error_test` | 4 LUTs, each with source k in bank 3 - k; unknown opcodes 7 to 15; 1,024 LUTs and no `EDGE`; then a normal program | `error`; stopping at the end of program memory; the next program after it |
-| `isa_closure_test` | All of the above in one simulation, but `isa_count_test` (`ff_walk` with 1 run per program) | Coverage closure |
+| `isa_error_test` | 4 LUTs, each with source k in bank 3 - k; unknown opcodes 7 to 15; `PROG_DEPTH` LUTs (1,024 at `AW` 10) and no `EDGE`; then a normal program | `error`; stopping at the end of program memory; the next program after it |
+| `isa_closure_test` | All of the above in one simulation, but `isa_count_test` (`ff_walk` with 1 run per program). `isa_top_test` comes last, after a reset, so the tests before it keep their random choices | Coverage closure |
 
 `+PROGS=n` and `+RUNS=n` scale the random tests. `SEED=n` changes every random choice.
 
@@ -117,12 +121,15 @@ programs and the coverage for n, in `build/isa_md<n>/`. Without it, the tile's d
 |---|---|---|
 | `cg_raw`, per source of every LUT | Distance back to the latest write of that row: none, 1, 2, 3, 4, 5, 6+. Below `MIN_DIST` the bins are error bins, `MIN_DIST` to 5 forwarded, 6+ stored. Source slot 0-3. Whether a second write to the same row is in flight at a legal distance and has to lose. `error` after the run | Distance x slot (28 bins). Distance x error, with (below `MIN_DIST`, no error) ignored. Priority x slot (weight 0 when `MIN_DIST` >= 5, where it cannot happen) |
 | `cg_instr` | Opcode (`NOP`, `LUT`, `EDGE`, unknown). Source kind. Destination (row, flip-flop next). Table (all 0, all 1, copy, other) | |
-| `cg_run` | `bank` at start. Length (1, 2-5, 6-40, 41+, all 1,024). Ended by `EDGE` or ran off the end. `error` | `bank` x length |
+| `cg_run` | `bank` at start. Length (1, 2-5, 6-40, 41+, all `PROG_DEPTH`). Ended by `EDGE` or ran off the end. `error` | `bank` x length |
 | `cg_port` | Row write before start, row read before start, write after done, read after done, read after write | |
-| `cg_ff_base` | `cfg_ff_base` bits 9:5 (32 bins). Bits 4:1 (16 bins): bit 0 is 0 by the specification | |
+| `cg_ff_base` | `cfg_ff_base` by compare halves: the high half (2^`CMP_HI_W` bins, 32 at `AW` 10). The low half without bit 0 (2^(`CMP_LO_W` - 1) bins, 16 at `AW` 10): bit 0 is 0 by the specification | |
+| `cg_top_row`, every source and destination of a LUT and every host access | Physical row: lower half, upper half, last row. LUT or host | Row x LUT or host (6 bins) |
+| `cg_top_run`, every run | `cfg_ff_base` in the lower or upper half. Length of a run ended by `EDGE`: up to `PROG_DEPTH` / 2, or longer | |
+| `cg_cmp`, every row field the tile compares with `cfg_ff_base` | High half of the address against the high half of `cfg_ff_base`: below, equal, above. Low half: below, at or above | High x low (6 bins) |
 
 Single tests stay below 100% by design: only `isa_error_test` can run off the end.
-`isa_closure_test` runs everything and must reach 100% on all five groups.
+`isa_closure_test` runs everything and must reach 100% on all eight groups. The coverage a test prints is the mean of the eight.
 
 ## Assertions (`sva/tile_sva.sv`)
 
@@ -268,6 +275,7 @@ reused).
 ```bash
 make isa-regress                              # every instruction-level test
 make isa-regress MIN_DIST=6                   # the same for a tile built with MIN_DIST = 6
+make isa-regress AW=12                        # the same for a tile of 4,096 rows, in build/aw12/
 make isa-sim ISA_TEST=isa_hazard_test SEED=7  # one of them
 make regress                                  # every design-level test, 64 lanes each
 make sim TEST=acc_random_test SEED=7          # one of them
@@ -277,7 +285,7 @@ make fault-demo
 make coverage                                 # line and toggle coverage of the RTL, both levels
 ```
 
-Logs go to `build/isa/logs/` and `build/<design>/logs/`. The first build takes a few minutes.
+Logs go to `build/isa/logs/` and `build/<design>/logs/`, under `build/aw<n>/` for `AW` other than 10. `AW` works with every target but `depth` and `fwd-sweep`. The first build takes a few minutes.
 
 ### When a test fails
 
