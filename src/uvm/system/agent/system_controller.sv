@@ -37,7 +37,7 @@ class system_controller extends uvm_driver #(cycle_item);
   virtual hostlink_if    v;
   virtual ref_lanes_if   r;
 
-  localparam int SCRATCH_LO = 512;                 // rows from here up are the controller's
+  localparam int SCRATCH_LO = ROWS / 2;            // rows from here up are the controller's (512 at AW = 10)
   localparam int XCHG_DEPTH = cluster_pkg::DEFAULT_XCHG_DEPTH;  // the system's default
 
   // the compiled design, read from +PROG=<folder>
@@ -86,8 +86,10 @@ class system_controller extends uvm_driver #(cycle_item);
   endfunction
 
   function void start_of_simulation_phase(uvm_phase phase);
-    logic [79:0] words [1 << LAW];      // prog.hex: 80 bits a line; a load address reaches 2^LAW
-    logic [31:0] entries [1 << LAW];    // xchg.hex: 32 bits a line
+    // prog.hex and xchg.hex hold a word in whole bytes a line (the compiler's README): an instruction
+    // in 8 * ceil(IW / 8) bits (80 at AW = 10), an entry in 8 * ceil(XW / 8) (32 at AW = 10).
+    logic [8 * ((IW + 7) / 8) - 1:0] words [1 << LAW];   // a load address reaches 2^LAW
+    logic [8 * ((XW + 7) / 8) - 1:0] entries [1 << LAW]; // the entry in the low XW bits
     for (int k = 0; k < TILES; k++) begin
       $readmemh($sformatf("%s/tile%0d/prog.hex", lcfg.prog_file, k), words, 0, N_INSTR[k] - 1);
       for (int i = 0; i < N_INSTR[k]; i++) prog[k].push_back(words[i][IW-1:0]);

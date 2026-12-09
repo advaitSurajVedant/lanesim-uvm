@@ -11,6 +11,8 @@
 //     clocks
 class system_neighbour_vseq extends system_vseq_base;
   `uvm_object_utils(system_neighbour_vseq)
+  // The first scratch row: the upper half of a tile's rows starts here (512 at AW = 10).
+  localparam int HALF = system_controller::SCRATCH_LO;
 
   function new(string name = "system_neighbour_vseq");
     super.new(name);
@@ -36,7 +38,7 @@ class system_neighbour_vseq extends system_vseq_base;
 
   // WRITE a, READ, READ, WRITE b, READ, WRITE a, READ on one scratch row: a, a, b, a.
   task same_row(int t);
-    logic [ROWF_W-1:0] f = scratch_field($urandom_range(1), 600 + t);
+    logic [ROWF_W-1:0] f = scratch_field($urandom_range(1), HALF + 88 + t);   // 600 + t at AW = 10
     logic [63:0] a = rand_row(), b = rand_row();
     cmd_t c [$];
     c.push_back(make(CMD_WRITE, t, f, DATA_W'(a)));
@@ -49,27 +51,28 @@ class system_neighbour_vseq extends system_vseq_base;
     cmds(c);
   endtask
 
-  // Rows 512 and 513 of tile t: written as plain rows (first flip-flop row 1022), then read as a
-  // flip-flop pair (first flip-flop row 512) and as plain rows again, each READ directly behind
-  // its LOAD_FF_BASE. Then the design's own first flip-flop row comes back.
+  // The first two rows of the upper half of tile t, HALF and HALF + 1 (512 and 513 at AW = 10):
+  // written as plain rows (first flip-flop row ROWS - 2), then read as a flip-flop pair (first
+  // flip-flop row HALF, in the upper half) and as plain rows again, each READ directly behind its
+  // LOAD_FF_BASE. Then the design's own first flip-flop row comes back.
   task ff_base_now(int t);
     cmd_t c [$];
     c.push_back(make_load(LOAD_FF_BASE, t, 0, DATA_W'(ROWS - 2)));
-    c.push_back(make(CMD_WRITE, t, scratch_field(0, 512), DATA_W'(rand_row())));
-    c.push_back(make(CMD_WRITE, t, scratch_field(0, 513), DATA_W'(rand_row())));
-    c.push_back(make_load(LOAD_FF_BASE, t, 0, DATA_W'(512)));
-    c.push_back(make(CMD_READ, t, scratch_field(0, 512), '0));
-    c.push_back(make(CMD_READ, t, scratch_field(1, 512), '0));
+    c.push_back(make(CMD_WRITE, t, scratch_field(0, HALF), DATA_W'(rand_row())));
+    c.push_back(make(CMD_WRITE, t, scratch_field(0, HALF + 1), DATA_W'(rand_row())));
+    c.push_back(make_load(LOAD_FF_BASE, t, 0, DATA_W'(HALF)));
+    c.push_back(make(CMD_READ, t, scratch_field(0, HALF), '0));
+    c.push_back(make(CMD_READ, t, scratch_field(1, HALF), '0));
     c.push_back(make_load(LOAD_FF_BASE, t, 0, DATA_W'(ROWS - 2)));
-    c.push_back(make(CMD_READ, t, scratch_field(0, 512), '0));
-    c.push_back(make(CMD_READ, t, scratch_field(0, 513), '0));
+    c.push_back(make(CMD_READ, t, scratch_field(0, HALF), '0));
+    c.push_back(make(CMD_READ, t, scratch_field(0, HALF + 1), '0));
     c.push_back(make_load(LOAD_FF_BASE, t, 0, DATA_W'(FF_BASE[t])));
     cmds(c);
   endtask
 
   // n READs of one scratch row while the host takes no result for 600 host clocks.
   task burst_stalled(int unsigned n);
-    logic [ROWF_W-1:0] f = scratch_field(0, 700);
+    logic [ROWF_W-1:0] f = scratch_field(0, HALF + 188);                       // 700 at AW = 10
     cmd_t c [$];
     int unsigned s_min = p_sequencer.hcfg.stall_min, s_max = p_sequencer.hcfg.stall_max;
     cmds('{make(CMD_WRITE, 0, f, DATA_W'(rand_row()))});
