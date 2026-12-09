@@ -175,13 +175,13 @@ The mismatch counts of bits 0 to 2 are the same as before the tiles left the clu
 
 Bits 3 and 4, between the cluster and the tiles: `system_cluster` with 3 tiles,
 `rows_random_test` and `rows_stall_test`; `system_cluster` on `acc2`, `acc_random_test`
-(`make mutant-sc`). The rows numbers are from 2026-12-05, after `rows_random_test` started every
-other set's runs right after the inputs.
+(`make mutant-sc`). The numbers are from 2026-12-09, seed 1. `rows_random_test`'s two counts
+replace those of 2026-12-05 (90,708 and 11,689): the test has changed since.
 
 | `BUGS` | Planted problem | Result: rows random, rows stall, `acc_random_test` |
 |---|---|---|
-| `01000` | The row read data of tiles 0 and 1 swapped on the way to the cluster | Caught by all 3. Mismatches 90,708, 20,690 and 75,246 (0 of 64 lanes pass). No assertion fires: every access is legal on the wires |
-| `10000` | Every tile gets tile 0's first flip-flop row | Caught by all 3. Mismatches 11,689, 2,214 and 59,114. `tile_sva` "a LUT writes flip-flop row ... with nb = 0" 528, 110 and 9,000 times: a tile's flip-flop rows overlap its other rows |
+| `01000` | The row read data of tiles 0 and 1 swapped on the way to the cluster | Caught by all 3. Mismatches 70,783, 20,690 and 75,246 (0 of 64 lanes pass). No assertion fires: every access is legal on the wires |
+| `10000` | Every tile gets tile 0's first flip-flop row | Caught by all 3. Mismatches 22,431, 2,214 and 59,114. `tile_sva` "a LUT writes flip-flop row ... with nb = 0" 603, 110 and 9,000 times: a tile's flip-flop rows overlap its other rows |
 | `xchg.hex` | Bit 0 of entry 0's `dst_row` flipped: a mailbox is never filled | Caught on both splits by `acc_mixed_test`: 7,250 mismatches on `acc2`, 7,472 on `acc3`, 56 of 64 lanes. The 8 lanes that pass run `acc_idle_stim`, which never enables the accumulator |
 
 Bit 9, between the tiles and the cluster: `system` on `acc2`, `sys_tile_error_test` only (`make
@@ -553,7 +553,9 @@ from Verilator's report and the build log's timestamps, 2026-12-06, not measured
 `mac4`, clean tree, 2026-12-07, `JOBS=3`, seed 1 (seeds 1 to 4: 24 of 24 passed, 0 mismatches,
 0 assertion errors, 0 `UVM_ERROR`; `make ls-one LS_DESIGN=mac4 SEED=1,2,3,4` 563 s with the
 build, `make ls-long SEED=1,2,3,4` 811 s). The first 4 rows are of version 2 of the software
-interface, 2026-12-09; the `make ls-long` rows and the build are of version 1, not run again:
+interface, 2026-12-09, seeds 1 and 2. The `make ls-long` rows are of version 2 too, 2026-12-09,
+seed 1, `JOBS=2`, with a second build running on the same machine (373 s for its 4 tests). The
+build time is of version 1, not measured again:
 
 | Test on `mac4` | Drives | Time, seeds 1 to 4 | Simulated cycles compared, seed 1 | Host clocks to `done`, seed 1 |
 |---|---|---:|---:|---:|
@@ -561,40 +563,48 @@ interface, 2026-12-09; the `make ls-long` rows and the build are of version 1, n
 | `ls_run_test`, `+STEPS=16` (`make ls-regress`, 2026-12-09, seeds 1 and 2) | 16 steps of 1 to 16 cycles, gaps | 40.8 to 42.8 s | 113 | |
 | `ls_long_test`, `+STEPS=3` (`make ls-regress`, 2026-12-09, seeds 1 and 2) | 3 steps of 1 to 256 cycles | 25.1 to 29.7 s | 464 | |
 | `ls_tile_error_test`, `+ERR_FIRST_TILE=3` (`make ls-regress`, 2026-12-09, seeds 1 and 2) | Tile 3, 2 causes, then the good image | 60.5 to 61.6 s | 16 to 20 | |
-| `ls_run_test`, 64 steps (`make ls-long`) | As J2 | 110.2 to 117.3 s | 525 | 1,847,141 |
-| `ls_long_test`, 12 steps (`make ls-long`) | As J3 | 46.9 to 71.0 s | 1,822 | 1,217,770 |
+| `ls_run_test`, 64 steps (`make ls-long`, 2026-12-09, seed 1) | As J2 | 105.0 s | 525 | 1,777,593 (1,847,141 in version 1) |
+| `ls_long_test`, 12 steps (`make ls-long`, 2026-12-09, seed 1) | As J3 | 67.8 s | 1,822 | 1,185,824 (1,217,770 in version 1) |
 | Build of the testbench, `JOBS=3` | | 146 s | | |
 
-In `ls_run_test` at 64 steps, seed 1, the checks compared K0 1,678, K1 10,342, K2 63,092, K3
+In `ls_run_test` at 64 steps, seed 1, the checks compared K0 1,679, K1 10,342, K2 63,092, K3
 1,856 values; in `ls_long_test` at 12 steps K2 218,732. All right.
 
 ### Planted problems, results
 
-Clean tree, 2026-12-06, seed 1, one build each (`make mutants`). Every listed test failed with
-`FAULT CAUGHT`; the testbench without a planted problem passes them all. Checks are those with at
-least one mismatch; numbers are wrong of compared in `ls_smoke_test`.
-On seeds 1 to 8 (`make mutants SEED=1,2,3,4,5,6,7,8`, 2026-12-06) every listed test caught its
-planted problem on all 8 seeds, 480 runs, and `ls_design_bug_test` ended on all 8 with 0
-mismatches and the design's check.
+Version 2 of the software interface, clean tree, 2026-12-09, seed 1, one build each (`make
+mutant-ls MUT_MASK=<mask>` for the 10 masks, `make ls-fault-image`, `make ls-design-bug`). Every
+listed test failed with `FAULT CAUGHT`; the testbench without a planted problem passes them all.
+Checks are those with at least one mismatch; numbers are wrong of compared in `ls_smoke_test`.
+
+Against version 1 (2026-12-06, seed 1) the same tests catch each bug with the same wrong counts.
+What moved: K4 compares 2 items per end in place of 1 (the accept rule), K0 one more per load of
+`SIZES` (58 in place of 57), and bit 6 (see below). Seeds 2 to 8 were run in version 1 only
+(`make mutants SEED=1,2,3,4,5,6,7,8`, 2026-12-06): every listed test caught its planted problem
+on all 8 seeds, 480 runs, and `ls_design_bug_test` ended on all 8 with 0 mismatches and the
+design's check.
 
 | Planted | Caught by | Checks | `ls_smoke_test` |
 |---|---|---|---|
-| Bit 0, tile numbers swapped | 7 of 7 | K2, K3, K4, K5 | K2 2 of 68, K3 1 of 1, K4 1 of 1, K5 2 of 4 |
-| Bit 1, `load_sel[1]` low | 7 of 7 | K0, K2, K3, K4 | K0 32 of 57, K2 265 of 334, K3 34 of 72, K4 1 of 1 |
-| Bit 2, `done` from `busy` | 7 of 7 | K3, K4, K5 | K3 1 of 1, K4 1 of 1, K5 2 of 4 |
-| Bit 3, row read data swapped | 7 of 7 | K2, K3, K4 | K2 143 of 334, K3 35 of 72, K4 1 of 1 |
-| Bit 4, one first flip-flop row | 7 of 7 | K0, K2, K3, K4, K5 | K0 1 of 57, K2 8 of 106, K3 4 of 18, K4 1 of 1, K5 2 of 4 |
-| Bit 5, `bus_ready` high | 7 of 7 | K4, K5 | K4 1 of 1, K5 3 of 4 |
-| Bit 6, `bus_addr[4]` low | 7 of 7, and `ls_mirror_test` (2026-12-07; seeds 1 to 8: K4 2 of 2 each). Version 2, 2026-12-09, seed 1: 8 of 8 (`make mutant-ls MUT_MASK=0001000000`) | K0, K4, K5 (version 2) | Version 2: K0 1 of 1, K4 2 of 2, K5 3 of 4: `SIZES` read as 0, code 1, detail 2 |
-| Bit 7, `in_valid` high | 2 of 2 (`ls_run_test`, `ls_again_test`) | K1, K4, K5 | Not run. `ls_run_test`: K1 15 of 20, K4 1 of 1, K5 3 of 4 |
-| Bit 8, `pass` and `fail` swapped | 7 of 7 | K4 | K4 1 of 1 |
-| Bit 9, tile 0's `error` low (2026-12-07; seeds 1 to 8: caught on all 8, K4 2 of 5 each) | 1 of 1 (`ls_tile_error_test`) | K4 | Not run. `ls_tile_error_test`: K4 2 of 5: the 2 runs with tile 0 bad end with code 4 and with `pass` in place of code 3; tile 0's own `error` (probe) is high in both |
-| `acc2`'s image, exchange entry 0 bit 0 changed, sum made right (`make ls-fault-image`) | 2 of 2 (`ls_smoke_test`, `ls_run_test`) | K2, K3, K4, K5 | K2 9 of 144, K3 2 of 27, K4 1 of 1, K5 2 of 4. K0 0 of 57: it compares with the image |
+| Bit 0, tile numbers swapped | 7 of 7 | K2, K3, K4, K5 | K2 2 of 68, K3 1 of 1, K4 1 of 2, K5 2 of 4 |
+| Bit 1, `load_sel[1]` low | 7 of 7 | K0, K2, K3, K4 | K0 32 of 58, K2 265 of 334, K3 34 of 72, K4 1 of 2 |
+| Bit 2, `done` from `busy` | 7 of 7 | K3, K4, K5 | K3 1 of 1, K4 1 of 2, K5 2 of 4 |
+| Bit 3, row read data swapped | 7 of 7 | K2, K3, K4 | K2 143 of 334, K3 35 of 72, K4 1 of 2 |
+| Bit 4, one first flip-flop row | 7 of 7 | K0, K2, K3, K4, K5 | K0 1 of 58, K2 8 of 106, K3 4 of 18, K4 1 of 2, K5 2 of 4 |
+| Bit 5, `bus_ready` high | 7 of 7 | K4, K5 | K4 1 of 2, K5 3 of 4 |
+| Bit 6, `bus_addr[4]` low | 8 of 8: the 7 and `ls_mirror_test` (version 1, 2026-12-07, seeds 1 to 8: K4 2 of 2 each) | K0, K4, K5 | K0 1 of 1, K4 2 of 2, K5 3 of 4: `SIZES` read as 0, code 1, detail 2 |
+| Bit 7, `in_valid` high | 2 of 2 (`ls_run_test`, `ls_again_test`) | K1, K4, K5 | Not run. `ls_run_test`: K1 15 of 20, K4 1 of 2, K5 3 of 4 |
+| Bit 8, `pass` and `fail` swapped | 7 of 7 | K4 | K4 1 of 2 |
+| Bit 9, tile 0's `error` low (version 1, 2026-12-07, seeds 1 to 8: caught on all 8) | 1 of 1 (`ls_tile_error_test`) | K4 | Not run. `ls_tile_error_test`: K4 2 of 10: the 2 runs with tile 0 bad end with code 4 and with `pass` in place of code 3; tile 0's own `error` (probe) is high in both |
+| `acc2`'s image, exchange entry 0 bit 0 changed, sum made right (`make ls-fault-image`) | 2 of 2 (`ls_smoke_test`, `ls_run_test`) | K2, K3, K4, K5 | K2 9 of 144, K3 2 of 27, K4 1 of 2, K5 2 of 4. K0 0 of 58: it compares with the image |
 | `accbug2`, a bug in the design (`make ls-design-bug`) | Not a mismatch: 0 of 0 wrong in every check | None | `ls_design_bug_test`: code 4, 6 check bits read as 1 |
 
 On `mac4`, clean tree, 2026-12-07, seeds 1 to 4 (`make mutant-ls LS_DESIGN=mac4 MUT_MASK=<mask>
-SEED=1,2,3,4`), one build each, 36 runs: every one `FAULT CAUGHT`. The tests are `mac4`'s: 
-`ls_smoke_test`, `ls_run_test` (16 steps), `ls_long_test` (3 steps). Mismatches per run:
+SEED=1,2,3,4`), one build each, 36 runs: every one `FAULT CAUGHT`. The tests are `mac4`'s:
+`ls_smoke_test`, `ls_run_test` (16 steps), `ls_long_test` (3 steps). Mismatches per run, version
+1. Version 2 (2026-12-09, seed 1, the same 3 masks): the seed 1 rows are the same to the number,
+and `ls_tile_error_test`, now in `mac4`'s list, catches each too (442, 1,390 and 3 mismatches
+for bits 0, 3 and 4), 12 runs:
 
 | Planted on `mac4` | Why this one | Seed | Smoke | Run | Long | Checks |
 |---|---|---:|---:|---:|---:|---|
@@ -815,6 +825,7 @@ bits plus wrong, lost or extra link results; for the machine, as K0 to K5 togeth
 | 2026-12-07 | Top-level code coverage closed (`make coverage`: 10 builds merged, strict, `coverage_exclude.txt`); S11 `sys_tile_error_test`, J11 `ls_tile_error_test`, J12 `ls_mirror_test`; `ls_fault_test` twice; planted bug 9 (tile 0's `error` low); `tools/coverage.py --component` | Each from a clean tree (`git clean -xfdq`), `JOBS=3` unless named. `make coverage`: seeds 1, 2, 3, 4 each by itself, every point hit or excluded (table in [Code coverage](#code-coverage)); seed 1 at `JOBS=2` 2,700 s. `make regress SEED=1,2,3,4`: 244 of 244 runs passed (61 tests), 0 mismatches. `make mutants`, seed 1, in its parts: 92 of 92 runs caught; bit 9 on seeds 1 to 8: `sys_tile_error_test` 8 of 8, `ls_tile_error_test` 8 of 8. `tools/run_checks.py --level default`, step by step: seed 1 14 of 14, `main-regress` 2,032 s (main before this work, same machine, same day: `make regress` 1,893 s; tests 608.0 s before, 755.7 s after, so the new and changed tests add 148 s); seed 2 14 of 14, `main-regress` 2,066 s. `--level quick` 8 of 8, 56 s. The cluster's `make coverage` still passes (seed 1, 424 s). `make lint` clean. `tools/check_repo.py` 0 problems |
 | 2026-12-08 | Review of the row above. `ls_mirror_test` stores the inverted words to `CMD0` and `CMD1` before its `READ`, so its result must come from the tile: bit 6 now makes it fail. `cg_outputs` samples a value as wide as the outputs need: about 8 s less at the start of every machine test, the same coverage | Each from a clean tree (`git clean -xfdq`), `JOBS=2`, two sets at once. `make coverage` on seeds 1, 2, 3, 4, each by itself: every point hit or excluded, the same table (3,871 hit, 211 excluded of 4,082 toggle points). `tools/run_checks.py --level default`: 14 of 14 on seed 1 and on seed 2. The four regress sets on seeds 3 and 4: 122 of 122 runs passed. `make mutants`, seed 1, in its parts: 93 of 93 runs caught (bit 6 with 8 tests). Bit 6 on seeds 1 to 8: `ls_mirror_test` 8 of 8, K4 2 of 2 each. Bit 9 on seeds 1 to 8: `sys_tile_error_test` 8 of 8, `ls_tile_error_test` 8 of 8. `make ls-long`, seed 1: 4 of 4. The cluster's `make coverage` passes (seed 1). `--level quick` 8 of 8. `tools/check_repo.py` 0 problems. The machine tests' times in [Measurements](#measurements-1) are from this state |
 | 2026-12-09 | Version 2 of the software interface at the top level (sizes proposal, step 2): `SIZES` in `lanesim`, copy entries in their load word at the design and system levels, version 2 images in the machine's testbench, the bus monitor, K0's `SIZES` check, K1's "nothing sent before a refusal", K4's accept rule, J13 `ls_sizes_test`, `cg_sizes` | `JOBS=2`, one make at a time. `make rows-regress`, `design-regress`, `sys-regress`, `ls-regress`, seeds 1 and 2: 9, 10, 20 and 24 of 24 passed each, 0 mismatches. Against `main` (version 1) at seed 1, the same machine: the same tests, simulated cycles, lanes and checked items, except: the row level's coverage per test (the cluster's 10th group, `cg_xchg_word`, from the cluster's own step); the machine's coverage per test (8 groups in place of 7: `cg_sizes`); K0 one more item per `SIZES` load, K4 one more per end (the accept rule), K1 one more per run refused by its mark or sizes word; `ls_image_test`'s other tile count now ends with code 1, detail 2 before any command (was code 3, step 1); host clocks per run 2 to 6 % fewer (`acc2` smoke 50,344 in place of 52,432). `make mutant-sys MUT_MASK=0000000010`, `mutant-sc MUT_MASK=0000001000`, `mutant-ls MUT_MASK=0001000000`, `ls-fault-image`, `ls-design-bug`, seed 1: all caught. `make coverage`, seed 1: closed, the same table. `make lint` clean, `make size-checks` 11 of 11 stop, `make synth` 4,608 LUTs. `tools/run_checks.py --level quick` 9 of 9. Compiler pytest 618 passed, 5 skipped. `tools/check_repo.py` 0 problems. Not run: `make mutants` in full, `make ls-long`, `make fmax`, `make depth`, seeds 3 and 4 |
+| 2026-12-09 | The same code, checked from a clean tree before the merge (branch `feature/sizes-step2` with `main` merged in) | `JOBS=2`. `tools/run_checks.py --level default`, seeds 1 and 2: 15 of 15 steps passed each. `make ls-long`, seed 1: 4 of 4 passed, 0 mismatches. `make coverage`, seed 1: closed, 73 data files, 3,871 points hit and 211 excluded of 4,082, the table of before. Every planted bug, seed 1, one build each: `make mutant-sys` for bits 0, 1, 2 and 9, `make mutant-sc` for bits 3 and 4, `make fault-demo` on 2 and 3 tiles, `make mutant-ls` for the 10 bits on `acc2` and for bits 0, 3 and 4 on `mac4`, `make ls-fault-image`, `make ls-design-bug`: every listed test caught its problem ([results](#planted-problems-results)). `make ls-perf` on `acc2` and `mac4`: 3,430 and 19,804 cluster clocks per simulated cycle. `make synth`: `lanesim` 4,608 LUTs, 4,438 flip-flops. The compiler's outputs against `main`: 87 of 91 files byte-identical, the 4 `image.hex` differ. Not run: `make fmax`, `make depth`, seeds 3 and 4 |
 
 The hostlink's cluster monitor cleared its `READ`s in flight only on a clock edge with `rst_n`
 low. A pulse of half a cluster clock falls between two edges. It still resets the real cluster
