@@ -71,7 +71,6 @@ module tile_state
   // The planted bug TILE_BUG_RD_EARLY takes the row one clock before it is there.
   localparam int RD_TAP = BUGS[TILE_BUG_RD_EARLY] ? BK_LAT - 2 : BK_LAT - 1;
 
-
   // ---- P: the port ---------------------------------------------------------------------------
   logic             p_we, p_re;
   row_t             p_addr;

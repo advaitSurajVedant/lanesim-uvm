@@ -7,7 +7,7 @@
 rtl/tile_read.sv  83-94  constant by construction: fwd_paths() and chk_paths() only compute the localparams FWD and CHK; Verilator runs them while it builds the design
 rtl/tile*.sv  dec_gt_hi_tab[0]*       constant by construction: entry v is v > cfg_ff_base[9:5], and 0 > x is never true
 rtl/tile*.sv  dec_ge_lo_tab[31]:1->0  constant by construction: entry v is v >= cfg_ff_base[4:0], and 31 >= x is always true once loaded
-rtl/tile_state.sv  150:if  constant by construction: the planted bug TILE_BUG_ROW_TOP; BUGS is a parameter, 0 in every build but its mutant
+rtl/tile_state.sv  149:if  constant by construction: the planted bug TILE_BUG_ROW_TOP; BUGS is a parameter, 0 in every build but its mutant
 
 # ---- forbidden by the specification ----
 rtl/tile*.sv  cfg_ff_base[0]*  forbidden by the specification: cfg_ff_base is even (README, ports), so bit 0 never rises
