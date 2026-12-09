@@ -671,9 +671,9 @@ coverage slows the simulation), and runs the tests of `make regress` on each, on
 | `rows4` | The same, 4 tiles, so tile 3 is driven too | `system_cluster`, 4 tiles | `rows-regress` and `rows_count_test` (C8, 65,540 runs) | 10 |
 | `design_acc2`, `design_acc3` | Design level | `system_cluster` | `design-regress` | 5 + 5 |
 | `sys_acc2`, `sys_acc3` | System | `system` | The 10 sys tests; on `acc2` `sys_closure_test` with one `RUN` of 32,768 (`+LONG_RUN`) | 10 + 10 |
-| `ls_acc2`, `ls_acc3`, `ls_accbug2`, `ls_mac4` | Machine | `lanesim` | The ls tests of each design, as in `ls-regress` | 11 + 5 + 2 + 4 |
+| `ls_acc2`, `ls_acc3`, `ls_accbug2`, `ls_mac4` | Machine | `lanesim` | The ls tests of each design, as in `ls-regress` | 12 + 6 + 2 + 4 |
 
-[`tools/coverage.py`](../../tools/coverage.py) merges the 71 data files into one table. A line
+[`tools/coverage.py`](../../tools/coverage.py) merges the 73 data files into one table. A line
 point is one block of statements. A toggle point is one bit in one direction, so a bit has two.
 A point of one file is the same point in every build that compiles it; a per-tile signal has a
 point per tile, so tile 3's points come from the 4-tile builds. The top-level files have no line
@@ -698,6 +698,12 @@ random end value had closed it on seed 1); `ls_mirror_test` now sets `VALUE` to 
 and seed 2 passed with it (`ls_acc2` run again in the same tree). The 2,700 s at `JOBS=2` were
 measured before that change, which adds one store to the program. 3 of the 10 builds would do
 (below): about 811 s at `JOBS=3`.
+
+Version 2 of the software interface (`SIZES` in `lanesim`, `ls_sizes_test`), 2026-12-09,
+`SEED=1`, `JOBS=2`, in a tree with the normal builds: passed in 2,290 s, `build/cov/` 8.3 GB. The
+table below is the same, point for point in the totals: no line moved. `lanesim.sv` gives
+`hostlink_regs` a constant `SIZES`, which adds no signal of its own; the wires that carry the new
+register traffic (`bus_addr`, `bus_wdata`, `bus_rdata`, `cmd`) had every bit hit before.
 
 | RTL file | Line hit | Line excluded | Line total | Toggle hit | Toggle excluded | Toggle total |
 |---|---:|---:|---:|---:|---:|---:|
