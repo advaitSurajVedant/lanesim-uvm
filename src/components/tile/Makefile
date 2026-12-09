@@ -103,7 +103,7 @@ ISA_SRCS  := $(RTL) uvm/tile_if.sv uvm/sva/tile_sva.sv uvm/isa/isa_gen_pkg.sv uv
              uvm/isa/isa_tests_pkg.sv uvm/isa/tb_isa_top.sv
 ISA_TESTS := isa_smoke_test isa_bypass_test isa_short_test isa_random_test isa_hazard_test \
              isa_ff_test isa_ffbase_test isa_host_test isa_port_test isa_dist_test isa_error_test \
-             isa_count_test isa_closure_test
+             isa_count_test isa_top_test isa_closure_test
 ISA_TEST  ?= isa_bypass_test
 
 define isa_build   # $(1) = output directory, $(2) = extra defines
@@ -141,7 +141,7 @@ MUT_TESTS_00001 := isa_host_test isa_port_test
 MUT_TESTS_10000 := isa_host_test isa_top_test
 MUTANTS ?= 00010 00100 01000 00001 10000
 
-mutants: ## each planted bug in turn (forwarding 4 and 5 back, the check, the row port); the tests must catch every one
+mutants: ## each planted bug in turn (forwarding 4 and 5 back, the check, the row port, the top address bit); the tests must catch every one
 	@for m in $(MUTANTS); do \
 	  $(MAKE) --no-print-directory mutant-one MUT_BUGS=$$m || exit 1; \
 	done
@@ -262,7 +262,7 @@ REVIEW ?= $(lastword $(sort $(wildcard docs/reviews/[0-9]*)))
 .PHONY: docs
 docs: $(BUILD)/prog.hex ## draw the design's figures into the newest review (docs/reviews/)
 	@test -n "$(REVIEW)" || (echo "no review folder in docs/reviews/; see docs/reviews/README.md"; false)
-	@$(PYTHON) ../compiler/docgen.py --build $(BUILD) --out $(REVIEW)/generated
+	@$(PYTHON) ../compiler/docgen.py --build $(BUILD) --out $(REVIEW)/generated $(AW_LSC)
 
 .PHONY: clean
 clean: ## delete build/

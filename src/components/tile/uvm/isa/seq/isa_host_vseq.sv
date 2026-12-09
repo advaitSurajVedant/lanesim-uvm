@@ -1,6 +1,8 @@
-// isa_host_test: the host port and the bank rule, without running much
+// isa_host_test: the host port and the bank rule, without running much. The top 2 n_ff rows are
+// flip-flop pairs (n_ff = 12 in isa_host_test; isa_top_vseq sets more).
 class isa_host_vseq extends isa_vseq_base;
   `uvm_object_utils(isa_host_vseq)
+  int unsigned n_ff = 12;
   function new(string name = "isa_host_vseq");
     super.new(name);
   endfunction
@@ -8,8 +10,8 @@ class isa_host_vseq extends isa_vseq_base;
     isa_prog  p = small_prog("host_all_rows");
     row_t     f[$];
     row_val_t v[$];
-    p.n_ff    = 12;
-    p.ff_base = ROWS - 2 * p.n_ff;        // the top 24 rows (1000..1023) are 12 flip-flop pairs
+    p.n_ff    = n_ff;
+    p.ff_base = ROWS - 2 * p.n_ff;        // 12 pairs: the top 24 rows (1000..1023 at AW = 10)
     p.edge_();
     p.make_map();
     load(p);
