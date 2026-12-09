@@ -1,5 +1,5 @@
-// tile_state: the state memory. 1,024 rows of LANES bits, as 4 RAMs ("memory banks") of 256 rows,
-// and the host's row port in front of them.
+// tile_state: the state memory. 2**AW rows of LANES bits, as 4 RAMs ("memory banks") of
+// 2**(AW - 2) rows (1,024 and 256 at AW = 10), and the host's row port in front of them.
 //
 // Each memory bank has one read port and one write port. During a run, bank k's read port
 // serves source k of the instruction in DEC2 (so the 4 sources of a LUT are read in the same
@@ -39,11 +39,11 @@ module tile_state
 
   input  logic             busy,
   input  logic             bank,
-  // tile_decode's compare tables (loaded from cfg_ff_base while idle): v > ff_base[9:5],
-  // v == ff_base[9:5], v >= ff_base[4:0] for every 5-bit v
-  input  logic [31:0]      dec_gt_hi_tab,
-  input  logic [31:0]      dec_eq_hi_tab,
-  input  logic [31:0]      dec_ge_lo_tab,
+  // tile_decode's compare tables (loaded from cfg_ff_base while idle): for every value v of the
+  // high half v > and v == the high half of ff_base, for every v of the low half v >= its low half
+  input  logic [(1 << CMP_HI_W)-1:0] dec_gt_hi_tab,
+  input  logic [(1 << CMP_HI_W)-1:0] dec_eq_hi_tab,
+  input  logic [(1 << CMP_LO_W)-1:0] dec_ge_lo_tab,
 
   // host port
   input  logic             row_we,
@@ -70,6 +70,7 @@ module tile_state
   localparam int BK_LAT = ROW_RD_LAT - 2;
   // The planted bug TILE_BUG_RD_EARLY takes the row one clock before it is there.
   localparam int RD_TAP = BUGS[TILE_BUG_RD_EARLY] ? BK_LAT - 2 : BK_LAT - 1;
+
 
   // ---- P: the port ---------------------------------------------------------------------------
   logic             p_we, p_re;
@@ -114,9 +115,9 @@ module tile_state
 
   always_ff @(posedge clk) begin
     t_addr  <= p_addr;
-    t_gt_hi <= dec_gt_hi_tab[p_addr.addr[AW-1:5]];
-    t_eq_hi <= dec_eq_hi_tab[p_addr.addr[AW-1:5]];
-    t_ge_lo <= dec_ge_lo_tab[p_addr.addr[4:0]];
+    t_gt_hi <= dec_gt_hi_tab[p_addr.addr[AW-1:CMP_LO_W]];
+    t_eq_hi <= dec_eq_hi_tab[p_addr.addr[AW-1:CMP_LO_W]];
+    t_ge_lo <= dec_ge_lo_tab[p_addr.addr[CMP_LO_W-1:0]];
     t_wdata <= p_wdata;
   end
 
@@ -143,6 +144,12 @@ module tile_state
         waddr = offset_of(wb_dst);
         wdata = wb_y;
         raddr = offset_of(dec2_psrc[b]);
+      end
+      // The planted bug TILE_BUG_ROW_TOP drops the top bit of the address in the memory bank,
+      // the top bit of the physical row, for every access.
+      if (BUGS[TILE_BUG_ROW_TOP]) begin
+        waddr[BANK_AW-1] = 1'b0;
+        raddr[BANK_AW-1] = 1'b0;
       end
     end
 

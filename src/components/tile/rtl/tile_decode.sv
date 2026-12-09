@@ -1,17 +1,19 @@
 // tile_decode: stages DEC1 and DEC2. Turns each row field into a physical row (the bank rule,
 // tile_pkg::phys_row) and checks that every source is in its memory bank.
 //
-//   DEC1   bank rule, part 1: compare each row with ff_base, in two 5-bit halves;
+//   DEC1   bank rule, part 1: compare each row with ff_base, in two halves of the address;
 //          memory bank check (source k must have addr[2:1] == k)
 //   DEC2   bank rule, part 2: combine the halves, flip addr[0] of flip-flop rows.
 //          dec2_psrc drives the state memory's read addresses.
 //
-// The bank rule is split over two stages because the 10-bit compare with ff_base would
+// The bank rule is split over two stages because the AW-bit compare with ff_base would
 // otherwise be the longest path in the tile. ff_base does not change during a run, so part 1 is
-// a table lookup: for each value v of a 5-bit half, the tables hold v > ff_base[9:5],
-// v == ff_base[9:5] and v >= ff_base[4:0] (a 32-to-1 mux instead of a comparator). The tables
-// are loaded from cfg_ff_base on every clock while the tile is idle. The host's row port
-// (tile_state) splits the bank rule the same way and looks up the same tables.
+// a table lookup. The address is split into a low half of CMP_LO_W bits and a high half of
+// CMP_HI_W bits (tile_pkg; 5 and 5 at AW = 10). For each value v of the high half the tables hold
+// v > and v == the high half of ff_base, for each value v of the low half v >= the low half of
+// ff_base (a 2**half-to-1 mux instead of a comparator). The tables are loaded from cfg_ff_base on
+// every clock while the tile is idle. The host's row port (tile_state) splits the bank rule the
+// same way and looks up the same tables.
 module tile_decode
   import tile_pkg::*;
 (
@@ -45,18 +47,18 @@ module tile_decode
   output phys_t         dec2_pdst,
 
   // the compare tables, to the host's row port in tile_state
-  output logic [31:0]   dec_gt_hi_tab,
-  output logic [31:0]   dec_eq_hi_tab,
-  output logic [31:0]   dec_ge_lo_tab
+  output logic [(1 << CMP_HI_W)-1:0] dec_gt_hi_tab,
+  output logic [(1 << CMP_HI_W)-1:0] dec_eq_hi_tab,
+  output logic [(1 << CMP_LO_W)-1:0] dec_ge_lo_tab
 );
 
   typedef struct packed { logic gt_hi, eq_hi, ge_lo; } ffcmp_t;
 
   function automatic ffcmp_t ff_compare(row_t r);
     ffcmp_t c;
-    c.gt_hi = dec_gt_hi_tab[r.addr[AW-1:5]];
-    c.eq_hi = dec_eq_hi_tab[r.addr[AW-1:5]];
-    c.ge_lo = dec_ge_lo_tab[r.addr[4:0]];
+    c.gt_hi = dec_gt_hi_tab[r.addr[AW-1:CMP_LO_W]];
+    c.eq_hi = dec_eq_hi_tab[r.addr[AW-1:CMP_LO_W]];
+    c.ge_lo = dec_ge_lo_tab[r.addr[CMP_LO_W-1:0]];
     return c;
   endfunction
 
@@ -91,12 +93,14 @@ module tile_decode
   end
 
   always_ff @(posedge clk) begin
-    if (!busy)
-      for (int v = 0; v < 32; v++) begin
-        dec_gt_hi_tab[v] <= 5'(v) >  cfg_ff_base[AW-1:5];
-        dec_eq_hi_tab[v] <= 5'(v) == cfg_ff_base[AW-1:5];
-        dec_ge_lo_tab[v] <= 5'(v) >= cfg_ff_base[4:0];
+    if (!busy) begin
+      for (int v = 0; v < (1 << CMP_HI_W); v++) begin
+        dec_gt_hi_tab[v] <= CMP_HI_W'(v) >  cfg_ff_base[AW-1:CMP_LO_W];
+        dec_eq_hi_tab[v] <= CMP_HI_W'(v) == cfg_ff_base[AW-1:CMP_LO_W];
       end
+      for (int v = 0; v < (1 << CMP_LO_W); v++)
+        dec_ge_lo_tab[v] <= CMP_LO_W'(v) >= cfg_ff_base[CMP_LO_W-1:0];
+    end
   end
 
   // Datapath registers (no reset: they only matter when the matching valid bit is set)
