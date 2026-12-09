@@ -287,6 +287,7 @@ with `AW` 10 and on one with `AW` 12. That is what step 2 was for.
 | From the command line | `make AW=12 <target>` in every Makefile. It passes the macro to Verilator and to Yosys |
 | Build folders | A build with another `AW` goes to `build/aw<n>/`. The default keeps today's paths, so no documented path or number moves |
 | Range | The tile's build-time check allows 10 to 12 after this step. 13 and 14 stay refused until their clock is measured and the owner decides |
+| Measuring 13 and 14 | `make synth` and `make fmax` of the tile pass a second macro, `LANESIM_AW_TRIAL`, which lets the tile build at 13 and 14. No simulation target passes it, so no testbench and no machine can be built there |
 
 ### What follows `AW` (computed in the packages since step 0)
 
@@ -343,7 +344,8 @@ blocks of the tile, the cluster and `lanesim` at 10, 11 and 12; clocks per simul
 ### Decided inside D1, and asked later
 
 Decided inside D1 (a size is a package constant set at build time), open to the owner's veto:
-the macro name `LANESIM_AW`, `make AW=<n>`, and `build/aw<n>/` for a non-default build.
+the macro name `LANESIM_AW`, `make AW=<n>`, `build/aw<n>/` for a non-default build, and the
+measurement-only macro `LANESIM_AW_TRIAL`.
 
 Asked at step 4, with numbers: the load address is `AW` bits, so the program and the copy
 table hold at most 2^`AW` words. A copy table deeper than the rows needs its own size.
