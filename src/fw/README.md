@@ -9,7 +9,7 @@ linked in, it arrives in the stream. What any program for this CPU needs (the st
 linker script, the register addresses) is the cpu's, in
 [`components/cpu/sw/`](../components/cpu/README.md#software).
 
-**State: version 2 (software interface of the [sizes proposal](../../docs/proposals/sizes.md#step-2-in-detail-software-interface-version-2), 2026-12-08) built (`make fw`), not yet run. Version 1 ran in the machine's tests of [`src/uvm/`](../uvm/README.md), which judge `lanesim` against the design's RTL in Verilator (stage 2, 2026-12-06). Those tests move to version 2 with the top level.**
+**State: version 2 (software interface of the [sizes proposal](../../docs/proposals/sizes.md#step-2-in-detail-software-interface-version-2), 2026-12-08) built (`make fw`) and run in the machine's tests of [`src/uvm/`](../uvm/README.md), which judge `lanesim` against the design's RTL in Verilator: 24 of 24 tests pass on seeds 1 and 2, 0 mismatches, and the 5 sizes words the accept rule refuses end with code 1, detail 2 before any command (`ls_sizes_test`), 2026-12-09.**
 
 ## What it does
 
@@ -137,7 +137,7 @@ before the plan.
 ## Sizes
 
 Measured with `make fw` (riscv64-unknown-elf-gcc 13.2, `-O2`), from `size build/fw/lanesim_fw.elf`,
-2026-12-08. Version 1 in brackets.
+2026-12-09. Version 1 in brackets.
 
 | Section | Bytes | What |
 |---|---:|---|
