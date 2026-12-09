@@ -260,7 +260,7 @@ routed, no timing constraints between the clocks.
 | Clock speed, `host_clk` | 87.8 to 92.5 MHz | `make fmax-lanesim`, seeds 1 and 2 |
 | Slowest path, `host_clk`, seed 1 | 11.39 ns (3.08 ns logic, 8.31 ns routing): the core's `mem_valid`, the cpu's address decode (`cpu_map`), `hostlink_regs`' ready from its result FIFO, the core's `mem_xfer`, its state, into `mem_wordsize`. It goes through the bus: 5.2 ns of it before the core's `mem_xfer` | `make fmax-lanesim` (nextpnr report) |
 | Cells, Lattice ECP5 | 8,243 LUT4, 5,411 flip-flops, 36 block RAMs (DP16KD), 88 LUT RAMs (DPR16X4) | `make fmax-lanesim` (Yosys `synth_ecp5`) |
-| Cells, AMD 7-series | 4,570 LUTs, 4,438 flip-flops, 50 LUT RAMs, 13 RAMB36, 10 RAMB18, 85 SRLs | `make synth` (Yosys `synth_xilinx`) |
+| Cells, AMD 7-series | 4,608 LUTs, 4,438 flip-flops, 50 LUT RAMs, 13 RAMB36, 10 RAMB18, 85 SRLs (2026-12-09; `main` the same day: 4,591 LUTs, the rest the same) | `make synth` (Yosys `synth_xilinx`) |
 | Longest path between registers | 38 gates, into the core's `mem_wordsize`; the cpu's RAM and the tiles' RAMs as stubs | `make depth-lanesim` |
 | Simulation, `ls_smoke_test` (239-word image of `acc2`, 8 steps of 1 cycle) | 50,344 host clocks from reset to `done` (2026-12-09) | `make ls-sim`, seed 1 |
 | Cluster clocks per simulated cycle, the cpu as the controller, `RUN` of 1 per step, host and cluster clock 10 ns | `acc2` 3,430.00, `acc3` 3,438.00, `mac4` 19,804.00 (2026-12-09) | `make perf` (`ls_perf_test`) |
