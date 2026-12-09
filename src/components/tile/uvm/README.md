@@ -235,11 +235,11 @@ What the covergroups cannot show: which RTL lines and which signal bits the test
 `make coverage` builds the testbenches again with Verilator's `--coverage-line --coverage-toggle`
 in `build/cov/` (the normal builds stay without it, since coverage slows the simulation). It merges
 four builds: the instruction level at the default `MIN_DIST` (4), running every test of `make
-isa-regress` (13); the instruction level at `MIN_DIST` 1 (every distance forwarded) and at 6
+isa-regress` (14); the instruction level at `MIN_DIST` 1 (every distance forwarded) and at 6
 (none forwarded, every distance checked), each running those tests but `isa_count_test`, which
-does not depend on `MIN_DIST` (12 each); and the design level, running every test of `make
+does not depend on `MIN_DIST` (13 each); and the design level, running every test of `make
 regress` (5). Each test runs once on `SEED`; [`tools/coverage.py`](../../../../tools/coverage.py)
-merges the 42 data files. A line point is one block of statements. A toggle point is one bit in
+merges the 45 data files. A line point is one block of statements. A toggle point is one bit in
 one direction, so a bit has two. The tool's header has the details.
 
 Every point is hit by a test or listed with its reason in
@@ -258,11 +258,22 @@ reused).
 | `tile_ctrl.sv` | 15 | 0 | 15 | 183 | 73 | 256 |
 | `tile_fetch.sv` | 10 | 0 | 10 | 370 | 0 | 370 |
 | `tile_decode.sv` | 14 | 0 | 14 | 840 | 6 | 846 |
-| `tile_state.sv` | 16 | 0 | 16 | 2,240 | 4 | 2,244 |
+| `tile_state.sv` | 17 | 1 | 18 | 2,240 | 4 | 2,244 |
 | `tile_read.sv` | 14 | 8 | 22 | 3,270 | 0 | 3,270 |
 | `tile_execute.sv` | 8 | 0 | 8 | 2,462 | 0 | 2,462 |
 | `tile.sv` | 0 | 0 | 0 | 2,741 | 65 | 2,806 |
-| Total | 84 | 8 | 92 | 12,602 | 148 | 12,750 |
+| Total | 85 | 9 | 94 | 12,602 | 148 | 12,750 |
+
+The table above is from 2026-12-09, `make coverage SEED=1 JOBS=2` from an empty `build/cov/`
+(900 s). Against 2026-12-06 two line points were added, no toggle point: `tile_state.sv` has the
+planted bug `TILE_BUG_ROW_TOP` as an `if` in each bank's address logic, whose `if` arm is excluded
+as constant by construction (`BUGS` is 0 in every build but its mutant) and whose implied `else`
+is hit (16 to 18 lines).
+
+`make coverage AW=12` builds in `build/aw12/cov/` with an exclusion file made from this one: the
+two entries of `dec_ge_lo_tab` take the indexes 2^(`AW`/2) - 1 and - 2 (63 and 62). The same three
+reasons, every point hit or excluded (2026-12-09, `SEED=1`, 1,048 s): lines 85 hit, 9 excluded, 94 in all;
+toggles 13,646 hit, 148 excluded, 13,794 in all (the wider address and table signals).
 
 | Exclusion reason | Points | What |
 |---|---:|---|
@@ -321,6 +332,7 @@ Logs go to `build/isa/logs/` and `build/<design>/logs/`, under `build/aw<n>/` fo
 | 2026-12-05 | Two register stages on the row port, `ROW_RD_LAT` = 4 | 10 of 10 instruction-level tests passed, closure at 100% on all four groups (723 runs). 5 of 5 design-level tests passed, 48 + 26 clocks per simulated cycle. 7 of 7 mutants caught |
 | 2026-12-05 | `MIN_DIST` = 4, the read-after-write check, programs compiled with latency 4 | `make isa-regress`: 11 of 11 passed, closure at 100% on all four groups (811 runs). `make isa-regress MIN_DIST=1`: 11 of 11, closure 100% (843 runs). `make isa-regress MIN_DIST=6`: 11 of 11, closure 100% (787 runs). `make regress`: 5 of 5, 48 + 26 clocks per simulated cycle, `error` low after every run. `make mutants`: 4 of 4 caught (table below) |
 | 2026-12-06 | Code coverage closed: coverage builds at `MIN_DIST` 1 and 6; `isa_ffbase_test` and `cg_ff_base`; `isa_count_test`; `isa_error_test` with every source slot outside its bank, opcodes 7 to 15 and a program after the one with no `EDGE`; `coverage_exclude.txt`, `make coverage` strict | `make coverage` from a clean tree, `JOBS=2`, seeds 1, 2, 3, 4 each by itself: passed, every point hit or excluded (table above). `make isa-regress SEED=1,2,3,4`: 52 of 52 runs passed (13 tests). `make regress SEED=1,2,3,4`: 20 of 20. `make mutants SEED=1`: 4 of 4 bugs caught, 8 of 8 runs |
+| 2026-12-09 | `AW` a build-time choice (sizes proposal, step 3): compare halves from `CMP_HI_W` and `CMP_LO_W`, `isa_top_test`, `cg_top_row`, `cg_top_run`, `cg_cmp`, planted bug `TILE_BUG_ROW_TOP` (bit 4), `make AW=<n>` | `AW` 10, `JOBS=2`: `make isa-regress`, seeds 1 and 2, 14 of 14, every column of the 13 old tests the same as before but `cov` (the mean of 8 groups now, the 5 old groups' lines identical), closure 100% over 850 runs; `make regress`, seeds 1 and 2, 5 of 5, identical; `make mutants`: 5 of 5 caught, the 4 old with the same counts; `make coverage`: every point hit or excluded (table above). `AW` 12: `make isa-regress`, seeds 1 and 2, 14 of 14, closure 100% over 882 runs; `make regress`, seeds 1 and 2, 5 of 5; `make mutants`: 5 of 5 caught; `make coverage AW=12`: every point hit or excluded. `AW` 11: `make isa-regress` 14 of 14 (closure 882 runs), `make regress` 5 of 5, seed 1 |
 
 Mutants, 2026-12-05 (`make mutants`, `SEED=1`, mismatches / SVA errors):
 
@@ -330,4 +342,8 @@ Mutants, 2026-12-05 (`make mutants`, `SEED=1`, mismatches / SVA errors):
 | No forwarding 5 back (bit 2) | 63 / 86 | 2,927 / 4,112 | | | |
 | No check (bit 3) | 48 / 48 | | 120 / 2,718 | | |
 | Row read one clock early (bit 0) | | | | 3,069 / 6 | 924 / 48 |
+
+The top bit of a row's address dropped (bit 4), 2026-12-09 (`make mutants`, `SEED=1`, mismatches /
+SVA errors): `isa_host_test` 1,536 / 0 and `isa_top_test` 3,436 / 0 at `AW` 10; 6,144 / 0 and
+13,683 / 0 at `AW` 12. The other four bugs gave the same counts at `AW` 10 as in the table above.
 
