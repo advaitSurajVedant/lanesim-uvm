@@ -273,6 +273,16 @@ routed, no timing constraints between the clocks.
 | Cluster clocks per simulated cycle, the cpu as the controller, `RUN` of 1 per step, host and cluster clock 10 ns | `acc2` 3,430.00, `acc3` 3,438.00, `mac4` 19,804.00 (2026-12-09) | `make perf` (`ls_perf_test`) |
 | Same, inside one `RUN` of 100 | `acc2` 53.99, `acc3` 61.99, `mac4` 500.99 | `make perf` (`ls_perf_test`) |
 
+**lanesim at another `AW`**, 2 tiles, default depths (2^`AW`), no planted bug. `make synth` and
+`make synth AW=<n>` (Yosys `synth_xilinx`, AMD 7-series), 2026-12-09. `AW` 10 is the row above,
+the same before and after the `AW` work.
+
+| `AW` | Rows per tile | LUTs | Flip-flops | LUT RAMs | RAMB36 | RAMB18 | SRLs |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 10 | 1,024 | 4,608 | 4,438 | 50 | 13 | 10 | 85 |
+| 11 | 2,048 | 5,160 | 4,659 | 51 | 14 | 18 | 88 |
+| 12 | 4,096 | 5,468 | 4,815 | 52 | 44 | 0 | 91 |
+
 `host_clk` is 2.2 to 2.4 times slower in `lanesim` than in `system` (197 to 221 MHz): the cpu, not the
 hostlink, sets it. The slowest path is the PicoRV32 core's own (vendored, unchanged) memory
 handshake, with the bus ready of `hostlink_regs` in it.
