@@ -80,6 +80,14 @@ the one on this page. The machine allows 10 to 12 (the tile's build-time check).
 Every register field position stays where it is: the largest, `ROW_AW` 12, needs a row field of
 13 of the 16 bits, a load address of 12 of 18 and data of 85 of 96.
 
+`make synth AW=<n>`, 2026-12-09 (LUTs, flip-flops, `RAM32M`):
+
+| `AW` | `hostlink` | `hostlink_regs` | The two together |
+|---:|---|---|---|
+| 10 | 318, 428, 38 | 106, 94, 0 | 409, 594, 38 |
+| 11 | 327, 446, 39 | 109, 100, 0 | 415, 618, 39 |
+| 12 | 333, 464, 40 | 113, 106, 0 | 419, 642, 40 |
+
 A `RUN` of N = 0 starts nothing. It answers with `error` and `cycles` as they are once the
 `READ`s before it have been answered. A `RUN` with `error` already high still runs one cycle,
 then stops.
