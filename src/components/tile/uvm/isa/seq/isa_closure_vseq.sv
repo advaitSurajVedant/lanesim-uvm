@@ -16,7 +16,7 @@ class isa_closure_vseq extends isa_vseq_base;
     isa_port_vseq   port   = isa_port_vseq::type_id::create("port");
     isa_dist_vseq   dist_  = isa_dist_vseq::type_id::create("dist");
     isa_error_vseq  err    = isa_error_vseq::type_id::create("error");
-    isa_top_vseq    top    = isa_top_vseq::type_id::create("top");
+    isa_top_vseq    top;                // created last: a new object takes a seed from this thread
     rnd.n_progs  = n_progs;
     haz.n_progs  = n_progs;
     dist_.n_progs = n_progs;
@@ -36,6 +36,7 @@ class isa_closure_vseq extends isa_vseq_base;
     dist_.start(m_sequencer, this);     // resets around each of its programs
     err.start(m_sequencer, this);       // the error flag is sticky until reset
     reset();                            // added last, so everything before runs as it did
+    top = isa_top_vseq::type_id::create("top");
     top.start(m_sequencer, this);
   endtask
 endclass
