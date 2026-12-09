@@ -377,6 +377,7 @@ One testbench build per design and tile count, because the reference is compiled
 | `acc3` | The same | 3 | `--tile-instr 16` | Questions 1 and 2 |
 | `accbug2` | `acc_checked` around the accumulator with a planted bug | 2 | `--tile-instr 20` | Question 2 only shows the bug (J8) |
 | `mac4` | `mac12`, the compiler's test design (`compiler/tests/designs/mac/`): a 12-bit multiply-accumulate, 463 LUTs, 28 flip-flops, 26 input bits, 28 output bits | 4 | `--tile-rows 570` | Question 1 only: `mac12` has no `fail*` output, so it holds no check of its own |
+| `mac12x6` | 6 copies of `mac12` side by side, sharing only `clk`, `clr` and `en` (`compiler/tests/designs/mac/mac12x6.v`, what `many_v(6)` of the compiler's `scale.py` writes): 168 flip-flops, 146 input bits, 168 output bits. Built at `AW` 12 only: it does not fit 2 tiles of fewer rows | 2 | `--tiles 2`, nothing forced | Question 1 only, as `mac4`. The design whose rows reach the top address bits on the machine |
 
 **`mac4`, the split and how it is tested** (2026-12-07). `mac12` has no check of its own, so
 `mac4` shows question 1 only.

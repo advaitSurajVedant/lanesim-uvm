@@ -80,6 +80,7 @@ programs on the tile ([`../../tile/uvm/README.md`](../../tile/uvm/README.md)).
 | `test_designs.py` | Verilog from `src/components/tile/uvm/designs/` through Yosys and the whole compiler, split and not. Skipped if Yosys is missing |
 | `test_aw.py` | The format, the model, the sizes word, compiled and split netlists and the command line at `AW` 12 and 14. A fixture sets `isa.set_aw()` and puts the default back |
 | `test_flops.py` | The flip-flop map on hand-built and random netlists; with Yosys and Verilator, `designs/ranges/` and a 4-lane testbench of `ref_lanes.sv` built in a temporary directory. Skipped without them |
+| `designs/mac/` | `mac.v`, `mac12.v` (C12); `mac12x6.v`, 6 copies of `mac12` side by side as `scale.py`'s `many_v(6)` writes them, compiled by no test here: the machine's tests run it at `AW` 12 ([`../../../uvm/README.md`](../../../uvm/README.md)) |
 
 Every compiled program in these tests gets the same two checks the command line runs:
 `bank_violations()` must be empty, and `model.check()` (program model against netlist model, on
