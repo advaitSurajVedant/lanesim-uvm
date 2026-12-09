@@ -1,8 +1,8 @@
 # Proposal: sizes as parameters
 
 **State:** approved by the owner on 2026-12-08: D1 to D6 at the end are all answered yes.
-Steps 0 and 1 are built (2026-12-08). Steps 2 to 4 are not. Step 2 is specified in
-[detail](#step-2-in-detail-software-interface-version-2). Until step 3 is merged the sizes stay as
+Steps 0 and 1 are built (2026-12-08). Steps 2 to 4 are not. Steps 2 and 3 are specified in detail
+([2](#step-2-in-detail-software-interface-version-2), [3](#step-3-in-detail-aw-as-a-build-time-choice)). Until step 3 is merged the sizes stay as
 the [README](../../README.md#how-large-a-design-fits-today) states them.
 
 ## Why
@@ -273,11 +273,86 @@ The 256 input rows and 256 output rows it keeps in RAM stay.
 | The copy-entry word | The cluster's tests and the top-level tests load every entry in the new form |
 | Everything else | Every check passes as before. Code coverage is closed again under the same three reasons. Every planted bug is caught |
 
+## Step 3 in detail: `AW` as a build-time choice
+
+The row address width becomes a choice of the build. The default stays 10 and nothing at the
+default changes. The firmware does not change at all: the same binary must run on a machine
+with `AW` 10 and on one with `AW` 12. That is what step 2 was for.
+
+### How a build chooses it
+
+| What | How |
+|---|---|
+| The choice | One macro, `LANESIM_AW`, default 10. `tile_pkg::AW` and `hostlink_pkg::ROW_AW` take it. No other file reads the macro |
+| From the command line | `make AW=12 <target>` in every Makefile. It passes the macro to Verilator and to Yosys |
+| Build folders | A build with another `AW` goes to `build/aw<n>/`. The default keeps today's paths, so no documented path or number moves |
+| Range | The tile's build-time check allows 10 to 12 after this step. 13 and 14 stay refused until their clock is measured and the owner decides |
+
+### What follows `AW` (computed in the packages since step 0)
+
+| `AW` | Rows | Row field | Instruction | Command | Copy entry | Default depths |
+|---:|---:|---:|---:|---:|---:|---:|
+| 10 | 1,024 | 11 | 75 | 93 | 30 | 1,024 |
+| 11 | 2,048 | 12 | 80 | 99 | 32 | 2,048 |
+| 12 | 4,096 | 13 | 85 | 105 | 34 | 4,096 |
+
+### The tile
+
+| Part | Today | Step 3 |
+|---|---|---|
+| Compare with the first flip-flop row | Two 5-bit halves, three 32-entry tables | Low half `AW / 2` bits (rounded down), high half the rest, tables of 2^half entries. 10: 5 + 5 as today. 11: 5 + 6. 12: 6 + 6 |
+| State memory | 4 memories of 2^(`AW` - 2) rows, already computed | No change in the code |
+| Program memory | `PROG_DEPTH`, default the rows | No change in the code |
+
+At `AW` 10 the generated logic must be the same: synthesis counts and every result identical
+before and after.
+
+### The compiler
+
+| Part | Step 3 |
+|---|---|
+| Flag | `--aw N`, 10 to 14 (the range of the image's sizes word), default 10. The machine decides what it accepts: an image for another `AW` ends with code 1, detail 2 |
+| `isa.py` | Its four sizes follow the chosen `AW`, set once before a design is compiled. No module keeps a copy |
+| Defaults that follow | `--tile-rows`, `--tile-instr` and `--xchg-depth` default to 2^`AW` |
+| `prog.hex` | Hex digits per line follow the instruction width, in whole bytes: 20 at `AW` 10 and 11, 22 at 12 |
+| At the default | Every output file byte-identical before and after |
+
+### The testbenches
+
+| Part | Step 3 |
+|---|---|
+| Sizes | From the packages (step 1). Whatever still assumes 10 (a file reader's word width, a bin's range) follows the package |
+| Top bits | Tests reach them at every `AW`: a row in the upper half and the last row, a first flip-flop row in the upper half, a program longer than half its depth. Covergroup bins say so, written from the package constants |
+| The compare's halves | A covergroup crosses the high half (below, equal, above the first flip-flop row's) with the low half (below, at or above) |
+| New planted bug in the tile | The top bit of a row's address is dropped on the way to the state memory. Caught at `AW` 10 and at 12 |
+| A design that needs the size | `mac4` needs 4 tiles at `AW` 10. At `AW` 12 it runs on 1 tile and on 2 tiles of the machine against Verilator, 0 mismatches |
+
+### What the check of step 3 runs
+
+| Configuration | What | Must hold |
+|---|---|---|
+| `AW` 10 | Everything as today | Results, the compiler's output files, coverage tables and synthesis counts identical before and after, apart from the new tests and the new planted bug |
+| `AW` 12 | Every component's regression and the top level's, seeds 1 and 2. Every planted bug, seed 1. The covergroups at 100 % in the closure tests. Code coverage of the tile closed | All pass, every planted bug caught |
+| `AW` 11 | Every regression, seed 1 (the halves are unequal: 5 and 6) | All pass |
+| `AW` 13 and 14 | Not built as machines. `make synth` and `make fmax` of the tile | Numbers reported. They decide whether 13 and 14 are allowed and how the compare is built |
+
+Measured and reported: the tile's clock (`make fmax`) at 10 to 14; LUTs, flip-flops and RAM
+blocks of the tile, the cluster and `lanesim` at 10, 11 and 12; clocks per simulated cycle of
+`mac4` on 1 tile at `AW` 12 against 4 tiles at `AW` 10.
+
+### Decided inside D1, and asked later
+
+Decided inside D1 (a size is a package constant set at build time), open to the owner's veto:
+the macro name `LANESIM_AW`, `make AW=<n>`, and `build/aw<n>/` for a non-default build.
+
+Asked at step 4, with numbers: the load address is `AW` bits, so the program and the copy
+table hold at most 2^`AW` words. A copy table deeper than the rows needs its own size.
+
 ## Decisions for the owner
 
 D1 to D6 were answered yes on 2026-12-08. D7 to D10 are details of step 2 that D2 left open.
-They are open. Step 2 is built as recommended on its branch and is not merged before they are
-answered.
+D11 to D13 are details of step 3. All seven are open, asked on 2026-12-08. Each step is built
+as recommended on its branch and is not merged before its questions are answered.
 
 | | Question | Recommendation |
 |---|---|---|
@@ -291,3 +366,6 @@ answered.
 | D8 | `SIZES` as a parameter of `hostlink_regs` that `lanesim` sets, in the layout [above](#sizes), with the depths as a log2? | Yes. The hostlink stays free of the other components' packages. A log2 keeps it one word; `lanesim` then takes only depths that are powers of two |
 | D9 | Which images does a machine accept: only one whose sizes word equals `SIZES`, or any with the same tile count and `AW` whose two depths are at most the machine's? | The second. The tile count and `AW` change what the image's words mean; a depth is only a limit. The designs of the checks are compiled with a program depth of 16 or 20 to force a split, and they run on the default machine (1,024). Cost: 3 compares in the firmware instead of 1. The recommendation was "equal exactly" until the first build on 2026-12-08 showed that those images would be refused |
 | D10 | A new planted bug in the registers, caught by the register tests: the address of every command is taken in the `LOAD` form? | Yes. The choice by op is the new logic of D7; the bug shows that a test checks it. It stays the hostlink's bug: the machine's tests plant only the top level's wiring bugs |
+| D11 | What does step 3 check at which `AW`: [the table above](#what-the-check-of-step-3-runs) (everything at 12, the regressions at 11), or everything at both? | The table above. 11 differs from 12 only in the compare's unequal halves, which the tile's regression exercises. Everything at both adds about 2 hours to every full check |
+| D12 | Code coverage at `AW` 12: closed in the tile only, in every component, or nowhere? | In the tile only. The compare and the memory addresses are the tile's. The other components carry the wider words through; their covergroups and planted bugs show that. Every component adds about 15 minutes, the top level 40 |
+| D13 | A new planted bug in the tile: the top bit of a row's address is dropped on the way to the state memory? | Yes. It is the bug this step can introduce. It must be caught at 10 and at 12 |
