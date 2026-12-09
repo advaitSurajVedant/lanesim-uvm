@@ -28,7 +28,7 @@ with a responder in place of its tiles, so the cluster wired to real tiles needs
 Driven directly, `system_cluster` spends 39 clocks per simulated cycle on host I/O for the
 accumulator split over 2 tiles. Through the hostlink it spends 22 ([Numbers](#numbers)).
 
-`system` still needs a host that sends 93-bit commands. `lanesim` puts the
+`system` still needs a host that sends the hostlink's commands (93 bits at `AW` 10). `lanesim` puts the
 [cpu](../components/cpu/README.md) there, so the whole machine runs from one stream of words and
 reports on a few pins.
 
@@ -56,8 +56,8 @@ the CPU's 16 KB do not limit the size of the design. The image's format is the
 | Parameter | Default | Meaning |
 |---|---:|---|
 | `TILES` | 2 | Tiles in the cluster, 1 to 16 (2^`TW`). Checked at build time |
-| `PROG_DEPTH` | 1,024 | Instructions per tile, 2 to 1,024 (2^`LAW`, what the load address reaches). Checked at build time in `system_cluster`; a power of two, checked at build time here (`SIZES` holds its log2) |
-| `XCHG_DEPTH` | 1,024 | Entries in the exchange table, 2 to 1,024. Checked at build time in the [cluster](../components/cluster/README.md#interface); a power of two, checked at build time here |
+| `PROG_DEPTH` | 2^`AW` | Instructions per tile, 2 to 2^`LAW` (what the load address reaches; `LAW` = `AW`, 1,024 at `AW` 10). Checked at build time in `system_cluster`; a power of two, checked at build time here (`SIZES` holds its log2) |
+| `XCHG_DEPTH` | 2^`AW` | Entries in the exchange table, 2 to 2^`AW` (1,024 at `AW` 10). Checked at build time in the [cluster](../components/cluster/README.md#interface); a power of two, checked at build time here |
 | `DEPTH` | 16 | Words in each hostlink FIFO |
 | `RAM_WORDS` | 4,096 | The CPU's RAM in 32-bit words (16 KB) |
 | `RAM_INIT` | `""` | The firmware: a `$readmemh` file for the CPU's RAM. `""` for synthesis |
@@ -67,7 +67,7 @@ the CPU's 16 KB do not limit the size of the design. The image's format is the
 |---|---|---|---|
 | `u_host_rst` | `hostlink_reset` | host | Releases `rst_n` in step with `host_clk`, for the CPU and `hostlink_regs` |
 | `u_cpu` | `cpu` | host | Runs the firmware. Its external bus goes to `u_regs`; its input stream port is `img_*` |
-| `u_regs` | `hostlink_regs` | host | Turns the CPU's 32-bit loads and stores into the hostlink's 93-bit commands and 64-bit results; returns `SIZES` |
+| `u_regs` | `hostlink_regs` | host | Turns the CPU's 32-bit loads and stores into the hostlink's commands (93 bits at `AW` 10) and 64-bit results; returns `SIZES` |
 | `u_system` | `system` | host, cluster | The hostlink, the cluster and the tiles. Gets the raw `rst_n`; it has its own `hostlink_reset` copies |
 | `lanesim` | | | Wires only, and the planted bugs |
 
@@ -81,13 +81,14 @@ tile_pkg::AW, PROG_DEPTH, XCHG_DEPTH)`: the machine's sizes in this layout, whic
 also writes as an image's [sizes word](../components/compiler/README.md#the-image). The
 [firmware](../fw/README.md#what-it-does) reads it at `0x8000_001C`.
 
-| Bits | Field | Default (2 tiles) |
-|---|---|---:|
-| 10:0 | `TILES` | 2 |
-| 15:12 | `tile_pkg::AW`, row address bits | 10 |
-| 20:16 | log2 of `PROG_DEPTH` | 10 |
-| 28:24 | log2 of `XCHG_DEPTH` | 10 |
-| Other | 0 | |
+| Bits | Field | 2 tiles, `AW` 10 | `AW` 11 | `AW` 12 |
+|---|---|---:|---:|---:|
+| 10:0 | `TILES` | 2 | 2 | 2 |
+| 15:12 | `tile_pkg::AW`, row address bits | 10 | 11 | 12 |
+| 20:16 | log2 of `PROG_DEPTH` (default 2^`AW`) | 10 | 11 | 12 |
+| 28:24 | log2 of `XCHG_DEPTH` (default 2^`AW`) | 10 | 11 | 12 |
+| Other | 0 | | | |
+| The word | | `0x0A0A_A002` | `0x0B0B_B002` | `0x0C0C_C002` |
 
 The default machine reads `0x0A0A_A002`. The field positions are constants of `system_pkg`
 (`SZ_*`). The register holds a log2, so `lanesim` stops the build when `PROG_DEPTH` or
@@ -116,7 +117,7 @@ not time paths through `img_*`.
 | `cluster_clk` | in | 1 | The cluster's clock |
 | `rst_n` | in | 1 | Reset of both, active low, asynchronous. See [Reset](#reset) |
 | `cmd_valid`, `cmd_ready` | in, out | 1, 1 | A command is taken on a `host_clk` edge where both are high |
-| `cmd` | in | 93 | The command: `WRITE`, `RUN`, `READ`, `LOAD`, as the [hostlink](../components/hostlink/README.md#commands) defines them |
+| `cmd` | in | 93 | The command: `WRITE`, `RUN`, `READ`, `LOAD`, as the [hostlink](../components/hostlink/README.md#commands) defines them. 93 bits at `AW` 10, 99 at 11, 105 at 12 |
 | `rsp_valid`, `rsp_ready` | out, in | 1, 1 | A result is taken on a `host_clk` edge where both are high |
 | `rsp` | out | 64 | The result: a row for a `READ`, `{31'b0, error, cycles}` for a `RUN` |
 
@@ -125,8 +126,8 @@ Everything else is the hostlink's and the cluster's. The top level owns only the
 | Parameter | Default | Meaning |
 |---|---:|---|
 | `TILES` | 2 | Tiles in the cluster, 1 to 16 (2^`TW`). Checked at build time |
-| `PROG_DEPTH` | 1,024 | Instructions per tile, 2 to 1,024 (2^`LAW`, what the load address reaches). Checked at build time in `system_cluster` |
-| `XCHG_DEPTH` | 1,024 | Entries in the exchange table, 2 to 1,024. Checked at build time in the [cluster](../components/cluster/README.md#interface) |
+| `PROG_DEPTH` | 2^`AW` | Instructions per tile, 2 to 2^`LAW` (what the load address reaches; 1,024 at `AW` 10). Checked at build time in `system_cluster` |
+| `XCHG_DEPTH` | 2^`AW` | Entries in the exchange table, 2 to 2^`AW` (1,024 at `AW` 10). Checked at build time in the [cluster](../components/cluster/README.md#interface) |
 | `DEPTH` | 16 | Words in each hostlink FIFO |
 | `BUGS` | 0 | One bit per planted wiring bug (`system_pkg`). Only testbenches change it |
 
@@ -136,15 +137,21 @@ cannot disagree. The cluster's `LANES` is set from `hostlink_pkg::ROW_W` (64), f
 The hostlink takes its widths from its own package. `system` stops the build when they differ
 from the others':
 
-| `hostlink_pkg` | Must equal | Default |
-|---|---|---:|
-| `TILE_W` | `cluster_pkg::TW`, tile number bits | 4 |
-| `ROWF_W` | `tile_pkg::RW`, row field bits | 11 |
-| `LADDR_W` | `cluster_pkg::LAW`, load address bits | 10 |
-| `DATA_W` | `cluster_pkg::LW`, load word bits | 75 |
-| `KIND_W` | `$bits(cluster_pkg::load_sel_e)`, load kind bits | 2 |
+| `hostlink_pkg` | Must equal | `AW` 10 | `AW` 11 | `AW` 12 |
+|---|---|---:|---:|---:|
+| `TILE_W` | `cluster_pkg::TW`, tile number bits | 4 | 4 | 4 |
+| `ROWF_W` | `tile_pkg::RW`, row field bits | 11 | 12 | 13 |
+| `LADDR_W` | `cluster_pkg::LAW`, load address bits | 10 | 11 | 12 |
+| `DATA_W` | `cluster_pkg::LW`, load word bits | 75 | 80 | 85 |
+| `KIND_W` | `$bits(cluster_pkg::load_sel_e)`, load kind bits | 2 | 2 | 2 |
+
+`hostlink_pkg::ROW_AW` and `tile_pkg::AW` both take the build's macro `LANESIM_AW`, so the
+widths that follow `AW` agree at every `AW` the tile allows (10 to 12).
 
 These checks cannot be tried without editing a package, so `make size-checks` does not try them.
+It tries the others with the numbers of the build's `AW` (a depth of 2^(`AW` + 1) where 2^`AW`
+is the largest), and the tile's own range: `LANESIM_AW` 9 and 13 must stop the build with
+"tile: AW = 9; it must be 10 to 12" and "tile: AW = 13; it must be 10 to 12".
 
 A failed check stops lint, synthesis and every testbench build (Verilator with
 `-Werror-USERFATAL`).
@@ -170,9 +177,9 @@ the [tile port](../components/tile/README.md#interface) of the same name without
 | Parameter | Default | Meaning |
 |---|---:|---|
 | `TILES` | 2 | Tiles, 1 to 16 (2^`TW`). Checked at build time |
-| `XCHG_DEPTH` | 1,024 | Entries in the exchange table, 2 to 1,024. Checked at build time in the [cluster](../components/cluster/README.md#interface) |
+| `XCHG_DEPTH` | 2^`AW` | Entries in the exchange table, 2 to 2^`AW` (1,024 at `AW` 10). Checked at build time in the [cluster](../components/cluster/README.md#interface) |
 | `LANES` | 64 | Bits per row |
-| `PROG_DEPTH` | 1,024 | Instructions per tile, 2 to 1,024 (2^`LAW`, what the load address reaches). Checked at build time in `system_cluster` |
+| `PROG_DEPTH` | 2^`AW` | Instructions per tile, 2 to 2^`LAW` (what the load address reaches; 1,024 at `AW` 10). Checked at build time in `system_cluster` |
 | `BUGS` | 0 | One bit per planted wiring bug (`system_pkg`). `system` passes its own down |
 
 | Module | Job |
@@ -332,7 +339,7 @@ From the main directory of the repository:
 ```bash
 tools/setup_tools.sh      # once: Yosys, Verilator, UVM into ~/tools
 make lint                 # Verilator lint of lanesim, system and system_cluster, 1, 2, 3 and 16 tiles, each planted bug
-make size-checks          # each build-time size check: lint with TILES, XCHG_DEPTH or PROG_DEPTH out of range, or a depth not a power of two, must stop
+make size-checks          # each build-time size check: lint with TILES, XCHG_DEPTH, PROG_DEPTH or the tile's AW out of range, or a depth not a power of two, must stop
 make regress              # UVM: tiles + cluster (row level, design level), then through the hostlink
 make mutants              # 10 planted wiring bugs, a changed exchange entry and image, accbug2: each must show
 make perf                 # clocks per simulated cycle, driven directly, through the hostlink, on lanesim
