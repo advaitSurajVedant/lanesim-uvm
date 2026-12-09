@@ -13,11 +13,11 @@ What is tested, and how, is in [uvm/README.md](uvm/README.md).
 |---|---|---:|---|
 | `clk` | in | 1 | Clock. Everything happens on the rising edge |
 | `rst_n` | in | 1 | Reset, active low, asynchronous |
-| `prog_we`, `prog_addr`, `prog_wdata` | in | 1, 10, 75 | Write one instruction into program memory |
-| `row_we`, `row_addr`, `row_wdata` | in | 1, 11, 64 | Write one row. `row_addr` is a [row field](#rows-and-lanes) |
+| `prog_we`, `prog_addr`, `prog_wdata` | in | 1, log2(`PROG_DEPTH`) = 10, `IW` = 75 | Write one instruction into program memory |
+| `row_we`, `row_addr`, `row_wdata` | in | 1, `RW` = 11, 64 | Write one row. `row_addr` is a [row field](#rows-and-lanes) |
 | `row_re` | in | 1 | Read the row at `row_addr` |
 | `row_rdata`, `row_rvalid` | out | 64, 1 | The row asked for `ROW_RD_LAT` = 4 clocks earlier |
-| `cfg_ff_base` | in | 10 | First flip-flop row. Even, and steady from one clock before `start` to `done` |
+| `cfg_ff_base` | in | `AW` = 10 | First flip-flop row. Even, and steady from one clock before `start` to `done` |
 | `start` | in | 1 | One-clock pulse: run the program from address 0 |
 | `busy` | out | 1 | A run is in progress |
 | `done` | out | 1 | One-clock pulse when the run ends |
@@ -31,29 +31,43 @@ it writes the input rows, pulses `start`, waits for `done` and reads the output 
 | Parameter | Default | Meaning |
 |---|---:|---|
 | `LANES` | 64 | Bits per row, which is tests per run |
-| `PROG_DEPTH` | 1,024 | Instructions in program memory |
+| `PROG_DEPTH` | 2^`AW` = 1,024 | Instructions in program memory |
 | `MIN_DIST` | 4 | Slots from a `LUT` that writes a row to the first `LUT` that may read it, 1 to 6. See [Read-after-write distance](#read-after-write-distance). Another value fails elaboration |
 | `TT_COPIES` | 4 | Copies of the truth-table register, to keep its fanout low |
-| `BUGS` | 0 | One bit per planted bug: the row port, the forwarding of results 4 and 5 slots old, the read-after-write check (`tile_pkg`). Only testbenches change it |
+| `BUGS` | 0 | One bit per planted bug: the row port, the forwarding of results 4 and 5 slots old, the read-after-write check, the top bit of a row's address on the way to the state memory (`tile_pkg`). Only testbenches change it |
 
-The row address width `AW` in `tile_pkg` is 10. Another value stops the build: the compare
-with the first flip-flop row is right for 10 bits only.
+The row address width `AW` in `tile_pkg` is chosen when the tile is built, not by a parameter:
+the macro `LANESIM_AW`, default 10. `make AW=<n>` sets it for every target and builds under
+`build/aw<n>/`; without it, `AW` is 10 and the paths are `build/...`. Widths and depths on this
+page are at the default. The tile builds for `AW` 10 to 12; another value stops the build.
+`make synth` and `make fmax` also define `LANESIM_AW_TRIAL`, which allows 13 and 14. No
+simulation target defines it, so no testbench is built at 13 or 14.
+
+| `AW` | Rows | Row field `RW` | Instruction `IW` | Compare halves, high + low | Compare tables, entries |
+|---:|---:|---:|---:|---|---|
+| 10 | 1,024 | 11 | 75 | 5 + 5 | 32, 32, 32 |
+| 11 | 2,048 | 12 | 80 | 6 + 5 | 64, 64, 32 |
+| 12 | 4,096 | 13 | 85 | 6 + 6 | 64, 64, 64 |
+| 13, synthesis only | 8,192 | 14 | 90 | 7 + 6 | 128, 128, 64 |
+| 14, synthesis only | 16,384 | 15 | 95 | 7 + 7 | 128, 128, 128 |
+
+`RW` = `AW` + 1, `IW` = 4 + 16 + 5 x `RW`. The compare halves are in [Pipeline](#pipeline).
 
 ## Rows and lanes
 
-The state memory has **1,024 rows of 64 bits**. A row holds one signal of the design. Bit *i* of
+The state memory has **2^`AW` rows of 64 bits**, 1,024 at the default. A row holds one signal of the design. Bit *i* of
 every row belongs to test *i*, called lane *i*. Lanes never affect each other.
 
-Instructions and the host name a row with an 11-bit **row field**: `{nb, addr[9:0]}`.
+Instructions and the host name a row with an `RW`-bit **row field**: `{nb, addr[AW-1:0]}`.
 
 | Field | Bits | Meaning |
 |---|---:|---|
-| `addr` | 10 | The row |
+| `addr` | `AW` | The row |
 | `nb` | 1 | Only for flip-flop rows: 0 = the flip-flop's current value, 1 = its next value |
 
 ## Instructions
 
-One instruction is 75 bits.
+One instruction is `IW` bits, 75 at the default. The figure is at the default; every row field is `RW` bits.
 
 ```
  74   71 70            55 54     44 43     33 32     22 21     11 10      0
@@ -88,7 +102,7 @@ Rows at or above `cfg_ff_base` are flip-flop rows. They come in pairs `{2k, 2k+1
 register `bank` says which row of every pair is current, and `EDGE` flips it:
 
 ```
-physical row = {addr[9:1], addr[0] ^ ((addr >= cfg_ff_base) & (bank ^ nb))}
+physical row = {addr[AW-1:1], addr[0] ^ ((addr >= cfg_ff_base) & (bank ^ nb))}
 ```
 
 The program is the same in every cycle. Only `bank` changes.
@@ -98,7 +112,7 @@ later LUTs in the same cycle read.
 
 ## Memory banks
 
-The state memory is 4 RAMs of 256 rows, called memory banks, so that the 4 sources of a LUT can
+The state memory is 4 RAMs of 2^(`AW` - 2) rows (256 at the default), called memory banks, so that the 4 sources of a LUT can
 be read in the same clock with one read port each.
 
 | Rule | |
@@ -165,6 +179,15 @@ youngest write wins. With the default, 4, only the two paths into RD2 exist. A d
 source) is registered, ORed behind the reader and sets `error` when the reader is in WB. Only a
 `LUT` counts as a reader. The program must keep the rule; the compiler does.
 
+**The compare with `cfg_ff_base`.** The bank rule needs `addr >= cfg_ff_base` for every row
+field. A comparator of `AW` bits would be the longest path, so the compare is split into two
+halves of the address: the low half is `AW` / 2 bits, rounded down, the high half the rest. Three
+tables hold the compare for every value v of a half: v > and v == the high half of `cfg_ff_base`
+(2^high entries each), and v >= its low half (2^low entries). They are loaded from `cfg_ff_base`
+on every clock while the tile is idle, so a lookup is a mux. Then `addr >= cfg_ff_base` is
+`gt[high] | (eq[high] & ge[low])`. DEC1 and stage T of the row port look the halves up; DEC2 and
+the clock after T combine them and flip `addr[0]`.
+
 **Row port.** Stage P registers `row_we`, `row_re`, `row_addr` and `row_wdata`, with no logic in
 front. Stage T registers the row's compare with `cfg_ff_base` (from the same tables as DEC1), the
 valid bits and the write data. The flip of `addr[0]` by `bank` is done after T. While T holds an
@@ -198,13 +221,14 @@ make synth                # LUTs, flip-flops, block RAM
 make depth                # gates on the longest path into every register
 make fmax                 # clock speed on a Lattice ECP5-85 (place and route)
 make fwd-sweep            # MIN_DIST 1 to 6: LUTs, flip-flops, clock speed, program lengths
+make AW=12 isa-regress    # any target for a tile with AW = 12, in build/aw12/
 make help                 # every target
 ```
 
 ## Limits
 
 - **Clock speed is an estimate.** The tile is placed and routed by an open tool (nextpnr), not by the vendor's, and has not run on a board.
-- **One design per tile.** 1,024 rows and 1,024 instructions. A larger design needs the [cluster](../cluster/README.md).
+- **One design per tile.** 2^`AW` rows and `PROG_DEPTH` instructions, 1,024 each at the default. A larger design needs the [cluster](../cluster/README.md).
 - **Host I/O is one row per clock**, between runs. Through the [hostlink](../hostlink/README.md) on a cluster wired to 2 tiles the host I/O costs 22 clocks per simulated cycle of the accumulator, not 39 (`make perf` at the [top level](../../rtl/README.md#numbers), 2026-12-05).
 
 ## Decisions
