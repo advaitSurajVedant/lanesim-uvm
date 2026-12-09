@@ -2,7 +2,7 @@
 """run_checks.py: run every check of the repository and print one table.
 
     tools/run_checks.py [--level quick|default|full] [--seed N] [--jobs N] [--only TEXT]
-                        [--list] [--keep-going] [--min-free-gb G]
+                        [--list] [--keep-going] [--min-free-gb G] [--aw N]
     make check-quick | make check | make check-full        (the same, through the top Makefile)
 
 Levels, each a superset of the one before:
@@ -24,6 +24,12 @@ has; a target it lacks is shown as `skipped`. A step passes on exit code 0 and n
 read from its log: the Makefile targets fail on a failed test (tools/regress.py exits 1).
 Each step runs in its folder with JOBS (and SEED, if given) and writes build/checks/<step>.log.
 The table is also written to build/checks/summary.txt. Exit code 0 only if nothing failed.
+
+--aw N (10 to 12): every make step gets AW=N (tiles with N row address bits) and the logs and the
+summary go to build/awN/checks/. A step whose folder's Makefile does not take AW (no `AW ?=`
+line: the cpu), the pytest of a software component, check_repo and main-fw (the firmware does not
+depend on AW) are shown as `skipped`: they would repeat the default run. So is `depth`, which
+takes AW 10 only (tools/depth.py takes no macro). Without --aw, or with 10, nothing changes.
 """
 import argparse
 import pathlib
@@ -43,6 +49,7 @@ LEVELS = ['quick', 'default', 'full']
 # The full level's targets after lint and regress, in run order.
 FULL_TARGETS = ['mutants', 'coverage', 'perf', 'synth', 'depth', 'fmax']
 HEAVY = {'regress', 'mutants', 'coverage', 'perf'}      # these build a Verilator testbench: wait for memory
+DEFAULT_AW = 10
 
 
 def components():
@@ -63,22 +70,38 @@ def make_targets(folder):
     return found
 
 
+def takes_aw(folder):
+    """True if the folder's Makefile has a line `AW ?= ...`."""
+    mk = folder / 'Makefile'
+    return mk.exists() and re.search(r'^AW\s*\?=', mk.read_text(), re.M) is not None
+
+
 def has_pytest(folder):
     return not (folder / 'Makefile').exists() and (folder / 'pytest.ini').exists() \
         and any((folder / 'tests').glob('test_*.py'))
 
 
-def build_steps(jobs, seed):
+def build_steps(jobs, seed, aw=DEFAULT_AW):
     """Every step of the full level, in run order: dicts with name, level, cmd, cwd, heavy, skip."""
     steps = []
+    other_aw = aw != DEFAULT_AW
 
     def add(name, level, cmd, cwd, heavy=False, skip=None):
+        if other_aw and skip is None:
+            if cmd[0] != 'make' or not takes_aw(cwd):
+                skip = f'does not take AW, the same as at AW {DEFAULT_AW}'
+            elif name == 'main-fw':
+                skip = 'the firmware does not depend on AW'
+            elif cmd[1] == 'depth':
+                skip = f'AW {DEFAULT_AW} only (tools/depth.py takes no macro)'
         steps.append(dict(name=name, level=level, cmd=cmd, cwd=cwd, heavy=heavy, skip=skip))
 
     def make_cmd(target):
         cmd = ['make', target, f'JOBS={jobs}']
         if seed is not None:
             cmd.append(f'SEED={seed}')
+        if other_aw:
+            cmd.append(f'AW={aw}')
         return cmd
 
     add('check_repo', 'quick', ['python3', 'tools/check_repo.py'], ROOT)
@@ -140,8 +163,8 @@ def wait_for_memory(need, limit=7200):
     return True
 
 
-def run_step(step, min_free):
-    log = LOGS / f'{step["name"]}.log'
+def run_step(step, min_free, logs):
+    log = logs / f'{step["name"]}.log'
     t0 = time.time()
     with open(log, 'w') as f:
         where = step['cwd'].relative_to(ROOT) if step['cwd'] != ROOT else '.'
@@ -171,9 +194,13 @@ def main():
                     help='run every step; default stops at the first failure')
     ap.add_argument('--min-free-gb', type=float, default=6,
                     help='wait before a heavy step until this much memory is available (default 6)')
+    ap.add_argument('--aw', type=int, default=DEFAULT_AW, choices=[10, 11, 12],
+                    help='row address bits of the tiles, passed as AW to every make step (default 10)')
     args = ap.parse_args()
+    logs = LOGS if args.aw == DEFAULT_AW else ROOT / 'build' / f'aw{args.aw}' / 'checks'
+    shown = logs.relative_to(ROOT)
 
-    steps = [s for s in build_steps(args.jobs, args.seed)
+    steps = [s for s in build_steps(args.jobs, args.seed, args.aw)
              if LEVELS.index(s['level']) <= LEVELS.index(args.level)
              and (not args.only or args.only in s['name'])]
     if not steps:
@@ -189,7 +216,7 @@ def main():
         print(f'{len(steps)} steps at level {args.level}')
         return 0
 
-    LOGS.mkdir(parents=True, exist_ok=True)
+    logs.mkdir(parents=True, exist_ok=True)
     results = []                                  # (name, result, seconds)
     failed = False
     t_all = time.time()
@@ -202,21 +229,21 @@ def main():
             results.append((s['name'], 'not run', 0.0))
             continue
         print(f'[{i}/{len(steps)}] {s["name"]} ...', flush=True)
-        result, dt = run_step(s, args.min_free_gb)
+        result, dt = run_step(s, args.min_free_gb, logs)
         results.append((s['name'], result, dt))
-        print(f'    {result}, {dt:.1f} s, log build/checks/{s["name"]}.log', flush=True)
+        print(f'    {result}, {dt:.1f} s, log {shown}/{s["name"]}.log', flush=True)
         failed |= result == 'FAIL'
     total = time.time() - t_all
 
     n = {k: sum(1 for r in results if r[1] == k) for k in ('pass', 'FAIL', 'skipped', 'not run')}
     lines = [f'{"step":<22} {"result":<8} {"seconds":>8}']
     lines += [f'{name:<22} {res:<8} {dt:>8.1f}' for name, res, dt in results]
-    lines.append(f'level {args.level}: {len(results)} steps, {n["pass"]} pass, {n["FAIL"]} FAIL, '
+    lines.append(f'level {args.level}' + (f', AW {args.aw}' if args.aw != DEFAULT_AW else '') + f': {len(results)} steps, {n["pass"]} pass, {n["FAIL"]} FAIL, '
                  f'{n["skipped"]} skipped' + (f', {n["not run"]} not run' if n['not run'] else '')
                  + f', {total:.1f} s total')
     table = '\n'.join(lines)
     print('\n' + table)
-    (LOGS / 'summary.txt').write_text(table + '\n')
+    (logs / 'summary.txt').write_text(table + '\n')
     return 1 if n['FAIL'] else 0
 
 
