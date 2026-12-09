@@ -49,6 +49,14 @@ class lanesim_image extends uvm_object;
     return row[IMG_FIELD +: RW];
   endfunction
 
+  // A row word with this tile and row field, the flag 0.
+  static function logic [31:0] row_word(logic [TW-1:0] tile, logic [RW-1:0] field);
+    logic [31:0] r = '0;
+    r[IMG_TILE +: TW]  = tile;
+    r[IMG_FIELD +: RW] = field;
+    return r;
+  endfunction
+
   // A row's key: {tile, field}, as the commands carry them.
   static function int unsigned key(logic [31:0] row);
     return {row_tile(row), row_field(row)};

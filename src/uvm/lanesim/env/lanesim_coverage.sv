@@ -140,7 +140,7 @@ class lanesim_coverage extends uvm_component;
     last_load = o.c.op == CMD_LOAD;
     case (o.c.op)
       CMD_WRITE: begin
-        int b = lanesim_plan::in_bit_of({o.c.tile, o.c.addr[ROWF_W-1:0]});
+        int b = lanesim_plan::in_bit_of(lanesim_image::row_word(o.c.tile, o.c.addr[ROWF_W-1:0]));
         writes++;
         if (cfg.img != null && writes > cfg.img.n_init && b >= 0 && b < 2) in01[b] = o.c.data[63:0];
       end
