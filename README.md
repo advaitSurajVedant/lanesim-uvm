@@ -131,7 +131,9 @@ make check-full          # default, plus planted bugs and measurements
 
 One table: each step, `pass`, `FAIL` or `skipped`, and seconds. Logs are in `build/checks/`.
 Exit code 0 only if nothing failed. Options: `ARGS="--only cluster --keep-going --seed 3"`.
-The script is `tools/run_checks.py`.
+The script is `tools/run_checks.py`. `ARGS="--aw 12"` runs a level for tiles of 4,096 rows
+(`AW=12` to every `make` step, logs in `build/aw12/checks/`); the steps that do not depend on
+`AW` show as `skipped`.
 
 | Level | Runs |
 |---|---|
