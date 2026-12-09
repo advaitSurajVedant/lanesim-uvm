@@ -35,7 +35,7 @@ from it (see Reports), so one binary serves every configuration of the machine.
 | Same, after `make regress AW=12 SEED=1` and `SEED=2` in the new tree | The same |
 | What the machine's testbench loads | `build/fw/lanesim_fw.hex` at every `AW` (`tb_lanesim_top.sv`; `+FW` only in the fault and mirror tests) |
 | The machine's tests at `AW` 12 | `make regress AW=12`, seeds 1 and 2: 27 of 27 machine tests passed each (`mac12x6`'s 3 included), 0 mismatches. K0 compares every load of `SIZES` with the machine's word (`0x0C0C_C002` on 2 tiles) |
-| The machine's tests at `AW` 11 | `make regress AW=11 SEED=1`: see [uvm/README.md](../uvm/README.md#status) |
+| The machine's tests at `AW` 11 | `make regress AW=11 SEED=1`: 24 of 24 machine tests passed, 0 mismatches (`SIZES` `0x0B0B_B002` on 2 tiles) |
 
 It accepts an image whose sizes word fits `SIZES`:
 
