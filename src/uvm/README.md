@@ -387,7 +387,7 @@ One testbench build per design and tile count, because the reference is compiled
 | Tiles | Instructions 378, 401, 411, 419; LUTs 377, 399, 406, 411 (1,593 for a design of 463); flip-flops 18, 4, 2, 4; mailboxes 0, 18, 22, 24; first flip-flop rows 472, 528, 552, 544 |
 | Logic on more than one tile | 402 of the 463 LUTs: 337 on all 4 tiles, 54 on 3, 11 on 2; 61 on one tile only |
 | Exchange | 64 entries, 0 stalls |
-| Image | 5,190 words; per step 104 input `WRITE`s, one `RUN`, 28 output `READ`s |
+| Image | 5,254 words; per step 104 input `WRITE`s, one `RUN`, 28 output `READ`s |
 | Tests | J1 `ls_smoke_test`, J2 `ls_run_test` with `+STEPS=16`, J3 `ls_long_test` with `+STEPS=3`, J11 `ls_tile_error_test` on tile 3 only (`+ERR_FIRST_TILE=3`), `+MAX_CLOCKS=4000000` for all four (`make ls-regress`). At full length (64 and 12 steps, J11 on all 4 tiles) in `make ls-long`, step `main-ls-long` of the full level (`make check-full`). The other tests check the firmware, the stream, resets and refused images, which do not depend on the design's size |
 | Checks | K0 to K5 unchanged. K4's branch for code 4 cannot apply: `mac12` has no `fail*` output, so every compared run must end with `pass` and the sum |
 | Coverage | No new bins. Tiles 2 and 3, the program length and the rows per step are fixed by the image: every run of `mac4` hits them, so such bins would measure nothing. The 6 groups and `cg_mailbox` are built as for any split design |
@@ -494,63 +494,73 @@ stage 1 caught them.
 | What the CPU as the controller costs per step | Same | Against the system level's 75 cluster clocks |
 | Simulation time of each test and of `make regress` | `make regress` | `tools/regress.py`'s time column, wall clock |
 
-Results, clean tree, 2026-12-06, seed 1, host and cluster clock 10 ns:
+Results, 2026-12-09, seed 1, host and cluster clock 10 ns (`make ls-perf LS_DESIGN=acc2`, `acc3`,
+`mac4`, the builds of `make ls-regress`). Version 1 of the software interface in brackets
+(2026-12-06 and 2026-12-07):
 
 | Number | `acc2` | `acc3` |
 |---|---:|---:|
-| Cluster clocks per simulated cycle, `RUN` of 1 per step (16 steps) | 3,542.00 | 3,550.00 |
-| Same, inside one `RUN` of 100 | 53.99 | 61.99 |
+| Cluster clocks per simulated cycle, `RUN` of 1 per step (16 steps) | 3,430.00 (3,542.00) | 3,438.00 (3,550.00) |
+| Same, inside one `RUN` of 100 | 53.99 (53.99) | 61.99 (61.99) |
 | The system level, host on the hostlink, `RUN` of 1 | 75.0 | 83.0 |
-| What the CPU as the controller costs per step, over the system level | 3,467 | 3,467 |
-
-`mac4`, clean tree, 2026-12-07, seed 1, the same clocks (`make ls-perf LS_DESIGN=mac4`):
+| What the CPU as the controller costs per step, over the system level | 3,355 (3,467) | 3,355 (3,467) |
 
 | Number | `mac4` |
 |---|---:|
-| Cluster clocks per simulated cycle, `RUN` of 1 per step (16 steps) | 20,588.00 |
-| Same, inside one `RUN` of 100 | 500.99 |
+| Cluster clocks per simulated cycle, `RUN` of 1 per step (16 steps) | 19,804.00 (20,588.00) |
+| Same, inside one `RUN` of 100 | 500.99 (500.99) |
 | The cluster's formula: longest program 419 + 64 rows copied + 0 stalls + 16 | 499 |
-| Host clocks from reset to `done`, `ls_smoke_test` (5,190 words, 8 steps of 1 cycle; host 10 ns, cluster 7.3 ns) | 473,999 |
+| Host clocks from reset to `done`, `ls_smoke_test` (5,254 words, 8 steps of 1 cycle; host 10 ns, cluster 7.3 ns), `make ls-regress` | 445,185 (473,999, 5,190 words) |
 
-The image takes about 310,000 of those host clocks: 473,999 less 8 steps of about 20,450. A
-step costs 5.8 times `acc2`'s 3,542: it sends 104 input `WRITE`s, one `RUN` and 28 `READ`s. How
-the 20,588 clocks divide between them is not measured.
+The image takes about 288,000 of those host clocks: 445,185 less 8 steps of about 19,666
+(310,000 in version 1). A step costs 5.8 times `acc2`'s 3,430: it sends 104 input `WRITE`s, one
+`RUN` and 28 `READ`s. How the 19,804 clocks divide between them is not measured.
 
-Host clocks equal cluster clocks here (both 10 ns). The firmware's step is about 47 times the
+A step sends the same stores as in version 1 (`WRITE` 3, `RUN` 2, `READ` 1). It costs 112 clocks
+less on `acc2` (21 commands) and 784 less on `mac4` (133 commands), about 5 to 6 clocks per
+command: the version 2 driver has fewer instructions per command (`ls_write` 12 in place of 14,
+`ls_read` 11 in place of 13, from the disassembly of both builds). Loading costs one more store
+per instruction and one less per first flip-flop row and table length, and is still faster:
+`acc2`'s image about 23,000 host clocks (24,200 in version 1), `mac4`'s about 288,000 (310,000).
+
+Host clocks equal cluster clocks here (both 10 ns). The firmware's step is about 46 times the
 system level's: the cost is the CPU's bus accesses, not the cluster. Inside a `RUN` of N the CPU
 waits, so the machine runs at the system level's speed.
 
 | Test | `acc2` | `acc3` | `accbug2` | Simulated cycles compared, `acc2`, seed 1 |
 |---|---:|---:|---:|---:|
-| `ls_smoke_test` | 3.0 to 3.1 s | 3.5 to 3.6 s | | 8 |
-| `ls_run_test` | 15.4 to 15.9 s | 17.6 to 18.4 s | | 617 |
-| `ls_long_test` | 6.6 to 7.3 s | 8.4 to 9.3 s | | 1,239 |
-| `ls_again_test` | 9.7 s | | | 52 |
-| `ls_image_test` | 9.1 to 9.3 s | 10.8 to 11.2 s | | 19 |
-| `ls_reset_test` | 16.1 to 16.4 s | | | 76 |
-| `ls_ratio_test` | 9.4 to 10.1 s | | | 98 |
-| `ls_closure_test` | 17.2 to 17.5 s | | 14.0 to 14.6 s | 707 |
+| `ls_smoke_test` | 2.8 to 2.9 s (3.0 s) | 3.5 s (3.6 s) | | 8 |
+| `ls_run_test` | 15.0 to 15.3 s (15.0 s) | 17.7 to 17.8 s (17.9 s) | | 617 |
+| `ls_long_test` | 6.6 to 7.0 s (6.6 s) | 8.2 to 8.8 s (8.0 s) | | 1,239 |
+| `ls_again_test` | 9.2 to 9.3 s (9.3 s) | | | 52 |
+| `ls_image_test` | 7.3 to 7.5 s (8.9 s) | 9.5 s (10.4 s) | | 19 |
+| `ls_sizes_test` | 5.2 to 5.3 s | 6.0 to 6.1 s | | 19 |
+| `ls_reset_test` | 15.5 to 15.8 s (16.0 s) | | | 76 |
+| `ls_ratio_test` | 9.0 to 9.5 s (9.5 s) | | | 98 |
+| `ls_closure_test` | 17.5 to 17.7 s (17.1 s) | | 14.3 to 14.6 s (13.3 s) | 707 |
 | `ls_fault_test`, run twice | under 0.1 s | | | 0 |
-| `ls_tile_error_test` | 9.1 to 9.3 s | 14.8 to 15.7 s | | 19 (the good image after; 14 to 25 over the seeds) |
-| `ls_mirror_test` | 0.3 to 0.4 s | | | 0 |
-| `ls_design_bug_test` | | | 1.8 to 2.6 s | 5 (`accbug2`) |
+| `ls_tile_error_test` | 8.8 to 9.0 s (8.8 s) | 15.0 to 15.4 s (14.9 s) | | 19 (the good image after; 14 on seed 2) |
+| `ls_mirror_test` | 0.3 to 0.4 s (0.4 s) | | | 0 |
+| `ls_design_bug_test` | | | 1.9 to 2.1 s (1.7 s) | 5 (`accbug2`) |
 | Build of the testbench, `JOBS=2` (2026-12-06) | 172 s | 190 s | 178 s | |
 
-Times are wall clock from `tools/regress.py`, seeds 1 to 4, `JOBS=3` (`make ls-regress
-SEED=1,2,3,4`, 2026-12-08, 88 of 88 runs passed); build times from Verilator's report and the
-build log's timestamps. `make check JOBS=2` took 2,440 s, of it 1,574 s for `make regress`
+Times are wall clock from `tools/regress.py`, seeds 1 and 2, `JOBS=2`, 2026-12-09 (`make
+ls-regress SEED=1`, then `SEED=2`: 48 of 48 runs passed). In brackets `main` before the sizes
+work (version 1 of the software interface), seed 1, the same machine, the same day. Build times
+from Verilator's report and the build log's timestamps, 2026-12-06, not measured again. `make check JOBS=2` took 2,440 s, of it 1,574 s for `make regress`
 (2026-12-06, before `mac4`; with `mac4`, `JOBS=3`, see [Status](#status), 2026-12-07).
 
 `mac4`, clean tree, 2026-12-07, `JOBS=3`, seed 1 (seeds 1 to 4: 24 of 24 passed, 0 mismatches,
 0 assertion errors, 0 `UVM_ERROR`; `make ls-one LS_DESIGN=mac4 SEED=1,2,3,4` 563 s with the
-build, `make ls-long SEED=1,2,3,4` 811 s):
+build, `make ls-long SEED=1,2,3,4` 811 s). The first 4 rows are of version 2 of the software
+interface, 2026-12-09; the `make ls-long` rows and the build are of version 1, not run again:
 
 | Test on `mac4` | Drives | Time, seeds 1 to 4 | Simulated cycles compared, seed 1 | Host clocks to `done`, seed 1 |
 |---|---|---:|---:|---:|
-| `ls_smoke_test` (2026-12-08) | 8 steps of 1 cycle | 27.1 to 27.8 s | 8 | 473,999 |
-| `ls_run_test`, `+STEPS=16` (`make ls-regress`, 2026-12-08) | 16 steps of 1 to 16 cycles, gaps | 42.2 to 45.0 s | 113 | |
-| `ls_long_test`, `+STEPS=3` (`make ls-regress`, 2026-12-08) | 3 steps of 1 to 256 cycles | 23.7 to 32.5 s | 464 | |
-| `ls_tile_error_test`, `+ERR_FIRST_TILE=3` (`make ls-regress`, 2026-12-08) | Tile 3, 2 causes, then the good image | 64.6 to 66.0 s | 15 to 20 | |
+| `ls_smoke_test` (2026-12-09, seeds 1 and 2) | 8 steps of 1 cycle | 26.3 to 26.4 s | 8 | 445,185 (473,999 in version 1) |
+| `ls_run_test`, `+STEPS=16` (`make ls-regress`, 2026-12-09, seeds 1 and 2) | 16 steps of 1 to 16 cycles, gaps | 40.8 to 42.8 s | 113 | |
+| `ls_long_test`, `+STEPS=3` (`make ls-regress`, 2026-12-09, seeds 1 and 2) | 3 steps of 1 to 256 cycles | 25.1 to 29.7 s | 464 | |
+| `ls_tile_error_test`, `+ERR_FIRST_TILE=3` (`make ls-regress`, 2026-12-09, seeds 1 and 2) | Tile 3, 2 causes, then the good image | 60.5 to 61.6 s | 16 to 20 | |
 | `ls_run_test`, 64 steps (`make ls-long`) | As J2 | 110.2 to 117.3 s | 525 | 1,847,141 |
 | `ls_long_test`, 12 steps (`make ls-long`) | As J3 | 46.9 to 71.0 s | 1,822 | 1,217,770 |
 | Build of the testbench, `JOBS=3` | | 146 s | | |

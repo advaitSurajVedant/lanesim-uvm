@@ -262,8 +262,8 @@ routed, no timing constraints between the clocks.
 | Cells, Lattice ECP5 | 8,243 LUT4, 5,411 flip-flops, 36 block RAMs (DP16KD), 88 LUT RAMs (DPR16X4) | `make fmax-lanesim` (Yosys `synth_ecp5`) |
 | Cells, AMD 7-series | 4,570 LUTs, 4,438 flip-flops, 50 LUT RAMs, 13 RAMB36, 10 RAMB18, 85 SRLs | `make synth` (Yosys `synth_xilinx`) |
 | Longest path between registers | 38 gates, into the core's `mem_wordsize`; the cpu's RAM and the tiles' RAMs as stubs | `make depth-lanesim` |
-| Simulation, `ls_smoke_test` (224-word image of `acc2`, 8 steps of 1 cycle) | 52,432 host clocks from reset to `done` | `make ls-sim`, seed 1 |
-| Cluster clocks per simulated cycle, the cpu as the controller, `RUN` of 1 per step, host and cluster clock 10 ns | `acc2` 3,542.00, `acc3` 3,550.00, `mac4` 20,588.00 (2026-12-07) | `make perf` (`ls_perf_test`) |
+| Simulation, `ls_smoke_test` (239-word image of `acc2`, 8 steps of 1 cycle) | 50,344 host clocks from reset to `done` (2026-12-09) | `make ls-sim`, seed 1 |
+| Cluster clocks per simulated cycle, the cpu as the controller, `RUN` of 1 per step, host and cluster clock 10 ns | `acc2` 3,430.00, `acc3` 3,438.00, `mac4` 19,804.00 (2026-12-09) | `make perf` (`ls_perf_test`) |
 | Same, inside one `RUN` of 100 | `acc2` 53.99, `acc3` 61.99, `mac4` 500.99 | `make perf` (`ls_perf_test`) |
 
 `host_clk` is 2.2 to 2.4 times slower in `lanesim` than in `system` (197 to 221 MHz): the cpu, not the
