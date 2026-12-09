@@ -93,14 +93,13 @@ module tile_decode
   end
 
   always_ff @(posedge clk) begin
-    if (!busy) begin
-      for (int v = 0; v < (1 << CMP_HI_W); v++) begin
+    if (!busy)
+      for (int v = 0; v < (1 << CMP_HI_W); v++) begin   // CMP_HI_W >= CMP_LO_W
         dec_gt_hi_tab[v] <= CMP_HI_W'(v) >  cfg_ff_base[AW-1:CMP_LO_W];
         dec_eq_hi_tab[v] <= CMP_HI_W'(v) == cfg_ff_base[AW-1:CMP_LO_W];
+        if (v < (1 << CMP_LO_W))
+          dec_ge_lo_tab[v] <= CMP_LO_W'(v) >= cfg_ff_base[CMP_LO_W-1:0];
       end
-      for (int v = 0; v < (1 << CMP_LO_W); v++)
-        dec_ge_lo_tab[v] <= CMP_LO_W'(v) >= cfg_ff_base[CMP_LO_W-1:0];
-    end
   end
 
   // Datapath registers (no reset: they only matter when the matching valid bit is set)
