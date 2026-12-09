@@ -546,14 +546,13 @@ perf: ## clocks per simulated cycle, 2 and 3 tiles: driven directly, through the
 	@for d in acc2 acc3 mac4; do $(MAKE) --no-print-directory ls-perf LS_DESIGN=$$d || exit 1; done
 
 # The machine, its cpu as the controller: ls_perf_test, host and cluster clock 10 ns. A run may take
-# up to 4,000,000 host clocks (mac4 needs more than the default 400,000), or LS_PERF_CLOCKS_<design>.
-LS_PERF_CLOCKS = $(or $(LS_PERF_CLOCKS_$(LS_DESIGN)),4000000)
+# up to 4,000,000 host clocks (mac4 needs more than the default 400,000).
 .PHONY: ls-perf
 ls-perf: $(LS_BIN) $(FW_HEX) $(LS_IMAGES)
 	@mkdir -p $(LS_DIR)/perf
 	@log=$(LS_DIR)/perf/ls_perf.log; \
 	  $(LS_BIN) +UVM_TESTNAME=ls_perf_test +SEED=$(SEED) +verilator+seed+$(SEED) +HOST_NS=10 +CLUSTER_NS=10 \
-	    +PHASE_NS=0 +MAX_CLOCKS=$(LS_PERF_CLOCKS) $(LS_IMG_ARG) > $$log 2>&1; \
+	    +PHASE_NS=0 +MAX_CLOCKS=4000000 $(LS_IMG_ARG) > $$log 2>&1; \
 	  echo "$(LS_DESIGN), lanesim, the cpu as the controller (ls_perf_test), host and cluster clock 10 ns:"; \
 	  grep -h 'UVM_INFO.*\[PERF\] ' $$log | sed -e 's/^UVM_INFO.*\[PERF\] /  /'; \
 	  grep -q 'UVM_ERROR :    0' $$log || { echo "  errors, see $$log"; exit 1; }
