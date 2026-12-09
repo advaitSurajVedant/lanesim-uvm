@@ -1,7 +1,7 @@
 // hostlink_pkg: the command format of the hostlink, shared by its modules and its testbench.
 // src/components/hostlink/README.md is the specification.
 //
-// One command = CMD_W = 93 bits:
+// One command = CMD_W bits, 93 at ROW_AW = 10 (the fields below are at ROW_AW = 10):
 //
 //   [92:91] op      what the cluster does (see cmd_op_e)
 //   [90:87] tile    TILE_W bits: the tile a WRITE, READ or LOAD names
@@ -25,17 +25,23 @@ package hostlink_pkg;
   // The two sizes of the machine this hostlink serves. The hostlink imports no other component's
   // package: src/rtl/system.sv stops the build if they differ from the tile's and the cluster's.
   localparam int TILE_W  = 4;                     // a tile number, on every port
-  localparam int ROW_AW  = 10;                    // a row address: 1,024 rows per tile
+  // A row address: 1,024 rows per tile at the default 10. The build chooses it with the macro
+  // LANESIM_AW, the one that sets tile_pkg::AW (make AW=<n>).
+`ifdef LANESIM_AW
+  localparam int ROW_AW  = `LANESIM_AW;
+`else
+  localparam int ROW_AW  = 10;
+`endif
 
   // Every other width follows from the two.
-  localparam int ROWF_W  = ROW_AW + 1;            // 11: a row field, {nb, addr}
+  localparam int ROWF_W  = ROW_AW + 1;            // 11 at ROW_AW = 10: a row field, {nb, addr}
   localparam int KIND_W  = 2;                     // the load kind
-  localparam int LADDR_W = ROW_AW;                // 10: a load address
-  localparam int ADDR_W  = KIND_W + LADDR_W;      // 12: a kind and a load address, or a row field
-  localparam int DATA_W  = 4 + 16 + 5 * ROWF_W;   // 75: one word of the compiled design, an instruction
+  localparam int LADDR_W = ROW_AW;                // 10 at ROW_AW = 10: a load address
+  localparam int ADDR_W  = KIND_W + LADDR_W;      // 12 at ROW_AW = 10: a kind and a load address, or a row field
+  localparam int DATA_W  = 4 + 16 + 5 * ROWF_W;   // 75 at ROW_AW = 10: one word of the compiled design, an instruction
   localparam int ROW_W   = 64;                    // one row
   localparam int RSP_W   = 64;
-  localparam int CMD_W   = 2 + TILE_W + ADDR_W + DATA_W;   // 93
+  localparam int CMD_W   = 2 + TILE_W + ADDR_W + DATA_W;   // 93 at ROW_AW = 10
 
   // The return buffer: results of READ and RUN between the cluster and the result FIFO. A READ
   // holds its slot for 7 cluster clocks (1 issue register, 5 in the cluster, 1 in the buffer);

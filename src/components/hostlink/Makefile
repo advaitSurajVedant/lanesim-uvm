@@ -1,6 +1,19 @@
 # The hostlink's build. Run `make help` for the targets.
 
 SEED      ?= 1
+# AW=<n> builds every target for a machine with that row address width (hostlink_pkg::ROW_AW and
+# tile_pkg::AW, set by the macro LANESIM_AW), 10 to 12, under build/aw<n>/. Without it, or with
+# 10, AW is the default, 10, and every path and command is build/... as it is without AW.
+AW        ?= 10
+ifeq ($(AW),10)
+  B       := build
+  AW_VLT  :=
+  AW_SYN  :=
+else
+  B       := build/aw$(AW)
+  AW_VLT  := +define+LANESIM_AW=$(AW)
+  AW_SYN  := -- -D LANESIM_AW=$(AW)
+endif
 # Parallel C++ jobs for Verilator builds. The UVM build has a few files that each need about
 # 2 GB of RAM to compile, so this stays at 4 or fewer.
 JOBS      ?= $(shell n=$$(nproc 2>/dev/null || echo 4); [ $$n -gt 4 ] && n=4; echo $$n)
@@ -29,9 +42,9 @@ help: ## list the targets
 VLT_QUIET := -Wno-fatal -Wno-lint -Wno-style
 # -Werror-USERFATAL: a build-time check that fails ($fatal in a generate) stops the build.
 UVM_FLAGS := --binary -j $(JOBS) --assert --timing --timescale 1ns/1ps $(VLT_QUIET) -Wno-SYMRSVDWORD \
-  -Wno-ZERODLY -Wno-CONSTRAINTIGN -Werror-USERFATAL +define+UVM_NO_DPI +define+LANESIM_UVM +incdir+$(UVM_HOME)
+  -Wno-ZERODLY -Wno-CONSTRAINTIGN -Werror-USERFATAL +define+UVM_NO_DPI +define+LANESIM_UVM +incdir+$(UVM_HOME) $(AW_VLT)
 
-UVM_BIN := build/uvm/Vtb_hostlink_top
+UVM_BIN := $(B)/uvm/Vtb_hostlink_top
 # The cluster model takes its row read latency from the cluster's package.
 TB_SRCS := ../tile/rtl/tile_pkg.sv ../cluster/rtl/cluster_pkg.sv uvm/hostlink_if.sv uvm/sva/hostlink_sva.sv uvm/hostlink/hostlink_uvm_pkg.sv uvm/hostlink/hostlink_tests_pkg.sv \
   uvm/hostlink/tb_hostlink_top.sv
@@ -41,7 +54,7 @@ TESTS   := hostlink_smoke_test hostlink_traffic_test hostlink_ratio_test hostlin
 TEST    ?= hostlink_smoke_test
 
 # The register front-end level: hostlink_regs in front of hostlink, a bus agent for the CPU.
-REGS_BIN   := build/uvm_regs/Vtb_hostlink_regs_top
+REGS_BIN   := $(B)/uvm_regs/Vtb_hostlink_regs_top
 REGS_SRCS  := ../tile/rtl/tile_pkg.sv ../cluster/rtl/cluster_pkg.sv uvm/hostlink_if.sv uvm/hostlink_regs_if.sv \
   uvm/sva/hostlink_sva.sv uvm/sva/hostlink_regs_sva.sv uvm/hostlink/hostlink_uvm_pkg.sv uvm/hostlink/hostlink_tests_pkg.sv \
   uvm/regs/hostlink_regs_uvm_pkg.sv uvm/regs/hostlink_regs_tests_pkg.sv uvm/regs/tb_hostlink_regs_top.sv
@@ -62,28 +75,28 @@ endef
 uvm-build: $(UVM_BIN) ## build the UVM testbench
 
 $(UVM_BIN): $(RTL) $(TB_SRCS) $(shell find uvm -name "*.sv")
-	$(call uvm_build,build/uvm,)
+	$(call uvm_build,$(B)/uvm,)
 
 sim: $(UVM_BIN) ## run one UVM test: make sim TEST=hostlink_ratio_test SEED=7
-	@$(PYTHON) ../../../tools/regress.py --bin $(UVM_BIN) --logs build/logs --seed $(SEED) $(TEST)
+	@$(PYTHON) ../../../tools/regress.py --bin $(UVM_BIN) --logs $(B)/logs --seed $(SEED) $(TEST)
 
 regress: $(UVM_BIN) $(REGS_BIN) ## run every UVM test: the link level, then the register front-end level
 	@echo "link level (tb_hostlink_top):"
-	@$(PYTHON) ../../../tools/regress.py --bin $(UVM_BIN) --logs build/logs --seed $(SEED) $(TESTS)
+	@$(PYTHON) ../../../tools/regress.py --bin $(UVM_BIN) --logs $(B)/logs --seed $(SEED) $(TESTS)
 	@echo "register front-end level (tb_hostlink_regs_top):"
-	@$(PYTHON) ../../../tools/regress.py --bin $(REGS_BIN) --logs build/logs_regs --seed $(SEED) $(REGS_TESTS)
+	@$(PYTHON) ../../../tools/regress.py --bin $(REGS_BIN) --logs $(B)/logs_regs --seed $(SEED) $(REGS_TESTS)
 
 .PHONY: uvm-build-regs sim-regs regress-regs
 uvm-build-regs: $(REGS_BIN) ## build the testbench of the register front-end level
 
 $(REGS_BIN): $(RTL) $(REGS_SRCS) $(shell find uvm -name "*.sv")
-	$(call uvm_build,build/uvm_regs,,tb_hostlink_regs_top,$(REGS_SRCS))
+	$(call uvm_build,$(B)/uvm_regs,,tb_hostlink_regs_top,$(REGS_SRCS))
 
 sim-regs: $(REGS_BIN) ## run one test of the register front-end level: make sim-regs TEST=hostlink_regs_wait_test
-	@$(PYTHON) ../../../tools/regress.py --bin $(REGS_BIN) --logs build/logs_regs --seed $(SEED) $(TEST)
+	@$(PYTHON) ../../../tools/regress.py --bin $(REGS_BIN) --logs $(B)/logs_regs --seed $(SEED) $(TEST)
 
 regress-regs: $(REGS_BIN) ## run the tests of the register front-end level only
-	@$(PYTHON) ../../../tools/regress.py --bin $(REGS_BIN) --logs build/logs_regs --seed $(SEED) $(REGS_TESTS)
+	@$(PYTHON) ../../../tools/regress.py --bin $(REGS_BIN) --logs $(B)/logs_regs --seed $(SEED) $(REGS_TESTS)
 
 # ---- Code coverage of the RTL: lines and toggles, both levels ----------------------------------
 # Separate builds of both testbenches with Verilator's line and toggle coverage in build/cov/
@@ -93,7 +106,7 @@ regress-regs: $(REGS_BIN) ## run the tests of the register front-end level only
 # listed with its reason in uvm/coverage_exclude.txt: a point that is neither (build/cov/holes.txt),
 # a stale exclusion or a failed build or test fails the target.
 COV_FLAGS := --coverage-line --coverage-toggle
-COV_DIR   := build/cov
+COV_DIR   := $(B)/cov
 COV_BIN   := $(COV_DIR)/uvm/Vtb_hostlink_top
 COV_REGS  := $(COV_DIR)/uvm_regs/Vtb_hostlink_regs_top
 # $(1) = tests: one data file per test and seed, build/cov/data/<test>_s<seed>.dat
@@ -123,9 +136,9 @@ PERF_CLOCKS ?= 10:10 40:10 10:40 10:13.7
 
 .PHONY: perf
 perf: $(UVM_BIN) ## READ latency, clocks per simulated cycle and per READ at 4 clock ratios (hostlink_perf_test)
-	@mkdir -p build/perf
+	@mkdir -p $(B)/perf
 	@for c in $(PERF_CLOCKS); do \
-	  h=$${c%%:*}; k=$${c##*:}; log=build/perf/perf_$$h-$$k.log; \
+	  h=$${c%%:*}; k=$${c##*:}; log=$(B)/perf/perf_$$h-$$k.log; \
 	  $(UVM_BIN) +UVM_TESTNAME=hostlink_perf_test +SEED=$(SEED) +verilator+seed+$(SEED) \
 	    +HOST_NS=$$h +CLUSTER_NS=$$k > $$log 2>&1; \
 	  echo "host clock $$h ns, cluster clock $$k ns:"; \
@@ -138,9 +151,9 @@ perf: $(UVM_BIN) ## READ latency, clocks per simulated cycle and per READ at 4 c
 # back to back and at the CPU's pace of 5 clocks per access.
 .PHONY: perf-regs
 perf-regs: $(REGS_BIN) ## host clocks per WRITE, READ, RUN and per simulated cycle through hostlink_regs, 4 clock ratios
-	@mkdir -p build/perf
+	@mkdir -p $(B)/perf
 	@for c in $(PERF_CLOCKS); do \
-	  h=$${c%%:*}; k=$${c##*:}; log=build/perf/perf_regs_$$h-$$k.log; \
+	  h=$${c%%:*}; k=$${c##*:}; log=$(B)/perf/perf_regs_$$h-$$k.log; \
 	  $(REGS_BIN) +UVM_TESTNAME=hostlink_regs_perf_test +SEED=$(SEED) +verilator+seed+$(SEED) \
 	    +HOST_NS=$$h +CLUSTER_NS=$$k > $$log 2>&1; \
 	  grep -h -E '\[PERF\] [^ ]|^  (host clocks|example)' $$log | sed -e 's/^UVM_INFO.*\[PERF\] //'; \
@@ -173,7 +186,7 @@ mutants: ## hostlink and hostlink_regs with each planted bug in turn; its two te
 	  $(MAKE) --no-print-directory mutant-regs-one MUT_MASK=$$m || exit 1; \
 	done
 
-MUT_DIR := build/mut_$(MUT_MASK)
+MUT_DIR := $(B)/mut_$(MUT_MASK)
 
 mutant-one:
 	@echo "planted bug mask $(MUT_MASK):"
@@ -195,24 +208,26 @@ mutant-regs-one:
 # hostlink_regs and hostlink together (the pair) use every constant of hostlink_pkg. Each alone
 # leaves the other's planted-bug constants unused, so those two runs allow unused parameters.
 lint: ## Verilator lint of the RTL: hostlink_regs + hostlink, then each alone
-	@$(VERILATOR) --lint-only -Wall --top-module hostlink_regs_pair $(RTL) syn/hostlink_regs_pair.sv && \
-	 $(VERILATOR) --lint-only -Wall -Wno-UNUSEDPARAM --top-module hostlink $(RTL) && \
-	 $(VERILATOR) --lint-only -Wall -Wno-UNUSEDPARAM --top-module hostlink_regs $(RTL) && \
+	@$(VERILATOR) --lint-only -Wall $(AW_VLT) --top-module hostlink_regs_pair $(RTL) syn/hostlink_regs_pair.sv && \
+	 $(VERILATOR) --lint-only -Wall $(AW_VLT) -Wno-UNUSEDPARAM --top-module hostlink $(RTL) && \
+	 $(VERILATOR) --lint-only -Wall $(AW_VLT) -Wno-UNUSEDPARAM --top-module hostlink_regs $(RTL) && \
 	 echo "lint: clean"
 
 # ---- Synthesis: resource counts for an AMD 7-series FPGA ---------------------------------------
 .PHONY: synth depth fmax
 synth: ## synthesize hostlink, hostlink_regs and the two together (synth_xilinx); print what each uses
-	@../../../tools/synth.sh hostlink rtl/hostlink.f build/synth
-	@../../../tools/synth.sh hostlink_regs rtl/hostlink.f build/synth_regs | tail -n 1
-	@../../../tools/synth.sh hostlink_regs_pair $(PAIR_F) build/synth_pair | tail -n 1
+	@../../../tools/synth.sh hostlink rtl/hostlink.f $(B)/synth $(AW_SYN)
+	@../../../tools/synth.sh hostlink_regs rtl/hostlink.f $(B)/synth_regs $(AW_SYN) | tail -n 1
+	@../../../tools/synth.sh hostlink_regs_pair $(PAIR_F) $(B)/synth_pair $(AW_SYN) | tail -n 1
 
+# tools/depth.py takes no macro: depth is at AW = 10 only.
 depth: ## gates on the longest path into every register: hostlink, then hostlink_regs + hostlink (unit delay, not timing)
+	@$(if $(AW_VLT),echo "make depth: AW = 10 only (tools/depth.py takes no macro)"; false)
 	@$(PYTHON) ../../../tools/depth.py --top hostlink --flist rtl/hostlink.f --out build/depth
 	@$(PYTHON) ../../../tools/depth.py --top hostlink_regs_pair --flist $(PAIR_F) --out build/depth_pair
 fmax: ## place and route for a Lattice ECP5-85 (nextpnr) and print the clock speeds: hostlink, then hostlink_regs + hostlink
-	@../../../tools/fmax.sh hostlink rtl/hostlink.f build/fmax
-	@../../../tools/fmax.sh hostlink_regs_pair $(PAIR_F) build/fmax_pair
+	@../../../tools/fmax.sh hostlink rtl/hostlink.f $(B)/fmax $(AW_SYN)
+	@../../../tools/fmax.sh hostlink_regs_pair $(PAIR_F) $(B)/fmax_pair $(AW_SYN)
 
 .PHONY: clean
 clean: ## delete build/
