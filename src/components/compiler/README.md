@@ -177,12 +177,12 @@ the firmware draws no value for it. A single-tile build (`--tiles 1`) writes an 
 | 3. Memory banks | `lanesim/compile.py` | Gives every row a memory bank so that no LUT reads two rows of the same one |
 | 4. Order | `lanesim/compile.py` | Sorts the LUTs into levels so every LUT runs after the LUTs it reads, then schedules them so every read is at least `--latency` slots after its write, filling gaps with ready LUTs (longest remaining path first) and NOPs only when none is ready |
 | 5. Emit | `lanesim/emit.py`, `lanesim/isa.py` | Writes one instruction per LUT, then `EDGE`, and the output files |
+| 6. Self-check | `lanesim/model.py` | Runs a model of the program and a model of the netlist on the same random inputs and compares every output |
 
 `lanesim/isa.py` holds the format for one `AW`: its four sizes (`AW`, rows, row field,
 instruction width) and the digits of a `prog.hex` line. `lsc.py` sets them from `--aw` before it
 reads the design (`isa.set_aw`). Every other module reads them from `isa` when it runs and keeps
 no copy, and so does every default that follows `AW`.
-| 6. Self-check | `lanesim/model.py` | Runs a model of the program and a model of the netlist on the same random inputs and compares every output |
 
 ### 1. Yosys
 
