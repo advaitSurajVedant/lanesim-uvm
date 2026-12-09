@@ -97,7 +97,9 @@ there is no speed comparison with a software simulator.
 | Limit | Today | From |
 |---|---|---|
 | Tiles | 16: a tile number is 4 bits in every command | [hostlink](src/components/hostlink/README.md#commands) |
-| One tile | 1,024 instructions and 1,024 rows | [tile](src/components/tile/README.md) |
+| One tile | 1,024 instructions and 1,024 rows by default. The rows are a build choice: `make AW=<n>` gives 2^n rows and 2^n instructions, n = 10 to 12 (default 10). Every number on this page is of the default unless it names `AW` | [tile](src/components/tile/README.md), [sizes proposal, step 3](docs/proposals/sizes.md#step-3-in-detail-aw-as-a-build-time-choice) |
+| What a tile of 4,096 rows holds (`AW` 12) | `mac12x6` (6 copies of `mac12`: 2,803 LUTs, 168 flip-flops) on 2 tiles, nothing forced. Tile 0: 2,616 LUTs, 2,629 instructions, 4,086 of 4,096 rows. Tile 1: 431 LUTs, 432 instructions, 628 rows. 14 rows copied per cycle. At `AW` 10 the same design needs 7 tiles (`scale.py`) | `lsc.py --aw 12 --tiles 2`; `scale.py --aw 10 --tiles 16 --copies 6`, 2026-12-09 |
+| The machine on `mac12x6`, `AW` 12 | 9,928-word image; 1,011,420 host clocks from reset to `done` for 8 steps of 1 cycle; 59,648 clocks per simulated cycle with a `RUN` of 1 per step, 2,661 inside one `RUN` of 100 (`scale.py` predicts 880 for the 7 tiles of `AW` 10); 0 mismatches on seeds 1 and 2 | UVM simulation (`make regress AW=12`, `make ls-perf AW=12 LS_DESIGN=mac12x6`), 2026-12-09 |
 | Largest design measured | 3,723 LUTs and 224 flip-flops fit, on 12 tiles. 5,575 LUTs do not: they need 17 | `scale.py` in the [compiler](src/components/compiler/README.md#measured-size), 2026-12-06 |
 | Why that is below 16 x 1,024 | Rows fill a tile at 640 to 740 LUTs, and logic two tiles need runs on both: 1.9 times the design's LUTs at that size | Same |
 | Logic of one flip-flop | Must fit one tile | [compiler](src/components/compiler/README.md#limits) |
@@ -108,7 +110,9 @@ there is no speed comparison with a software simulator.
 A larger design needs changes that are not built: wider tile and address fields, deeper tile
 memories, a split that computes less logic twice, a copy of more than one row per clock, and
 RAMs kept as RAMs. The first two are planned in [docs/proposals/sizes.md](docs/proposals/sizes.md)
-(approved 2026-12-08; its step 0 is built: the sizes are unchanged, the build stops on one that does not fit).
+(approved 2026-12-08). Steps 0 to 3 are built: the build stops on a size that does not fit, and
+the rows are a build choice of 10 to 12 address bits (`make AW=<n>`, default 10). The firmware
+is one binary for every `AW`.
 
 ## Try it
 
