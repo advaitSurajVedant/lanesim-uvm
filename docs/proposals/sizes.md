@@ -71,7 +71,8 @@ machine, one firmware binary runs on every configuration.
 | Sizes of the machine | The firmware cannot read them | A read-only register `SIZES`: tiles, `AW`, log2 of the two depths |
 
 The hardware uses only the low bits it needs of each field. The firmware compares the image's
-header with `SIZES` and ends with code 1 when they differ. That also answers the open question
+header with `SIZES` and ends with code 1 when the image is for another machine (another tile
+count or `AW`, or a depth above the machine's). That also answers the open question
 of the tile count: today an image for another tile count ends with code 3 at step 1, or runs
 with a leftover program in an unused tile.
 
