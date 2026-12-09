@@ -18,7 +18,8 @@ them.
 
 ![The cluster: control and exchange, the host side and the tile side](docs/img/blocks.svg)
 
-All ports are on one clock. The cluster has two sides: the host side, which a host or the
+All ports are on one clock. Bits are given at the default `AW` = 10, the tile's row address
+width; [Sizes](#sizes) gives them at `AW` 11 and 12. The cluster has two sides: the host side, which a host or the
 [hostlink](../hostlink/README.md) drives, and the tile side, which goes to `TILES` tiles.
 
 **Host side**
@@ -70,12 +71,12 @@ tile.
 | Parameter | Default | Meaning |
 |---|---:|---|
 | `TILES` | 2 | Number of tiles, 1 to 16 (2^`TW`). Checked at build time: another value stops the build |
-| `XCHG_DEPTH` | 1,024 | Entries in the exchange table, 2 to 1,024 (2^`LAW`, what the load address reaches). Checked at build time |
+| `XCHG_DEPTH` | 2^`AW`: 1,024 | Entries in the exchange table, 2 to 2^`LAW` (1,024 at `AW` 10, what the load address reaches). Checked at build time |
 | `LANES` | 64 | Bits per row, on both sides |
 | `BUGS` | `5'b00000` | One bit per planted bug. Only testbenches change it. See [uvm/README.md](uvm/README.md) |
 
 A tile number is 4 bits on every port, whatever `TILES` is. The tiles' `PROG_DEPTH` is set where
-they are instantiated; the cluster sends the full 10-bit program address.
+they are instantiated; the cluster sends the full `AW`-bit program address (10 bits at `AW` 10).
 
 ## Loading
 
@@ -116,7 +117,7 @@ Only flip-flop values cross between tiles, and only between runs. A tile that re
 of another tile reads it from a **mailbox row**: a plain row of its own that the exchange
 fills. Logic that two tiles both need is computed on both.
 
-One exchange entry copies one row:
+One exchange entry copies one row. At `AW` = 10:
 
 ```
  29     26 25          15 14     11 10           0
@@ -200,6 +201,27 @@ select and the next table address come from registers only: the holding register
 entries left and the write slot. After the last entry an end marker takes one read slot and
 passes the same 5 stages; when it leaves, every write is done and `done` pulses.
 
+## Sizes
+
+The tile's row address width `AW` is a choice of the build: the macro `LANESIM_AW` sets
+`tile_pkg::AW`, and every width of the cluster follows from the packages (`cluster_pkg`: `LAW`
+= `AW`, `LW` = `IW`, `XLW` = `LAW` + 1, the entry of 2 x (`TW` + `RW`) bits). The cluster reads no
+macro itself. `make AW=<n> <target>` passes the macro to Verilator and to Yosys and builds
+under `build/aw<n>/`. Without `AW`, or with `AW=10`, every path and command is the one above.
+The tile's build-time check allows 10 to 12.
+
+| Width | Name | `AW` 10 | `AW` 11 | `AW` 12 |
+|---|---|---:|---:|---:|
+| `load_addr`, `tile_prog_addr`, `tile_cfg_ff_base`, a `LOAD_FF_BASE` word | `AW` | 10 | 11 | 12 |
+| `load_wdata`, `tile_prog_wdata`, a `LOAD_PROG` word | `IW` | 75 | 80 | 85 |
+| `row_addr`, `tile_row_addr`, `src_row`, `dst_row` | `RW` = `AW` + 1 | 11 | 12 | 13 |
+| An exchange entry | `XW` = 2 x (`TW` + `RW`) | 30 | 32 | 34 |
+| A `LOAD_XCHG_LEN` word | `XLW` = `AW` + 1 | 11 | 12 | 13 |
+| Default `XCHG_DEPTH`, entries | 2^`AW` | 1,024 | 2,048 | 4,096 |
+
+The copy entry's load word keeps its positions at every `AW`: a row field fits the 16 bits of
+its position up to `AW` 15.
+
 ## Numbers
 
 The cluster alone, without tiles, `TILES` = 2. Measured on 2026-12-05 in this folder, the `make fmax` rows on 2026-12-06.
@@ -226,7 +248,10 @@ make synth                # LUTs, flip-flops, block RAM
 make depth                # gates on the longest path into every register
 make fmax                 # clock speed on a Lattice ECP5-85 (place and route)
 make help                 # every target
+make AW=12 regress        # the same targets for a tile of 4,096 rows, in build/aw12/
 ```
+
+`make depth` stays at `AW` 10: `tools/depth.py` takes no macros.
 
 Tests with real tiles, and the split designs, run in the main directory ([uvm/README.md](../../uvm/README.md)).
 
