@@ -238,7 +238,8 @@ def main():
     n = {k: sum(1 for r in results if r[1] == k) for k in ('pass', 'FAIL', 'skipped', 'not run')}
     lines = [f'{"step":<22} {"result":<8} {"seconds":>8}']
     lines += [f'{name:<22} {res:<8} {dt:>8.1f}' for name, res, dt in results]
-    lines.append(f'level {args.level}' + (f', AW {args.aw}' if args.aw != DEFAULT_AW else '') + f': {len(results)} steps, {n["pass"]} pass, {n["FAIL"]} FAIL, '
+    at_aw = f', AW {args.aw}' if args.aw != DEFAULT_AW else ''
+    lines.append(f'level {args.level}{at_aw}: {len(results)} steps, {n["pass"]} pass, {n["FAIL"]} FAIL, '
                  f'{n["skipped"]} skipped' + (f', {n["not run"]} not run' if n['not run'] else '')
                  + f', {total:.1f} s total')
     table = '\n'.join(lines)
