@@ -102,7 +102,9 @@ def bank_row(b, j):
 DEFAULT_LATENCY = 4        # the tile's MIN_DIST (src/components/tile/rtl/tile_pkg.sv)
 
 
-def compile_netlist(nl, prog_depth=1024, latency=DEFAULT_LATENCY, banks=4):
+def compile_netlist(nl, prog_depth=None, latency=DEFAULT_LATENCY, banks=4):
+    if prog_depth is None:
+        prog_depth = isa.ROWS                     # the tile's default PROG_DEPTH: 2^AW
     if banks not in (1, 4):
         raise CompileError('banks must be 4 (the tile) or 1 (no bank rule)')
     flop_of_q = {f.q: k for k, f in enumerate(nl.flops)}

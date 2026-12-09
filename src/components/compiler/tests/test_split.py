@@ -10,6 +10,7 @@ import re
 
 import pytest
 
+import lsc
 from lanesim import compile as comp, image, isa, split
 from lanesim.netlist import CompileError
 from netgen import TT_AND2, TT_XOR2, make, random_netlist
@@ -20,7 +21,6 @@ RTL = pathlib.Path(__file__).resolve().parents[2]
 TILE_PKG = RTL / 'tile' / 'rtl' / 'tile_pkg.sv'
 CLUSTER_PKG = RTL / 'cluster' / 'rtl' / 'cluster_pkg.sv'
 CLUSTER_SV = RTL / 'cluster' / 'rtl' / 'cluster.sv'
-LSC = pathlib.Path(__file__).resolve().parents[1] / 'lsc.py'
 
 
 def assert_legal_and_equal(nl, cp, rows=isa.ROWS, instr=1024, cycles=30):
@@ -137,12 +137,19 @@ def evaluate(expr, **names):
     return eval(expr)
 
 
+def default_aw(tile_pkg):
+    """AW in tile_pkg.sv when the build does not set the macro LANESIM_AW."""
+    m = re.search(r'`ifdef LANESIM_AW\b.*?`else\s*localparam int AW\s*=\s*(\d+);', tile_pkg, re.S)
+    return int(m.group(1))
+
+
 def test_the_tile_bits_and_the_table_depth_are_the_cluster_s():
     """TILE_BITS against TW in cluster_pkg.sv (the image's row word has a tile field of its own,
     10 bits, C27). The copy entry's load word against XL_* in cluster_pkg.sv. XCHG_DEPTH against
     the default of the cluster's parameter in cluster.sv: DEFAULT_XCHG_DEPTH = 1 << LAW in
-    cluster_pkg.sv, LAW = AW from tile_pkg.sv. --tile-instr's default in lsc.py against
-    DEFAULT_PROG_DEPTH = ROWS = 1 << AW in tile_pkg.sv. Any one file changing alone makes this fail."""
+    cluster_pkg.sv, LAW = AW from tile_pkg.sv at the macro's default. The defaults of --tile-instr
+    and --xchg-depth in lsc.py against DEFAULT_PROG_DEPTH = ROWS = 1 << AW in tile_pkg.sv and that
+    table depth. Any one file changing alone makes this fail."""
     tile_pkg, cluster_pkg = TILE_PKG.read_text(), CLUSTER_PKG.read_text()
     tw = int(re.search(r'localparam int TW\s*=\s*(\d+);', cluster_pkg).group(1))
     assert split.TILE_BITS == tw
@@ -150,15 +157,17 @@ def test_the_tile_bits_and_the_table_depth_are_the_cluster_s():
           for n in ('XL_TILE', 'XL_TILE_W', 'XL_ROW_W', 'XL_ROW', 'XL_HALF')}
     assert (split.XL_TILE, split.XL_TILE_W, split.XL_ROW_W) == (xl['XL_TILE'], xl['XL_TILE_W'], xl['XL_ROW_W'])
     assert xl['XL_ROW'] == 0 and xl['XL_HALF'] == 32           # load_words(): the field at bit 0, two 32-bit words
-    aw = evaluate(localparam(tile_pkg, 'AW'))
+    aw = default_aw(tile_pkg)
+    assert aw == isa.DEFAULT_AW == isa.AW
     law = evaluate(localparam(cluster_pkg, 'LAW'), AW=aw)
     xchg_depth = evaluate(localparam(cluster_pkg, 'DEFAULT_XCHG_DEPTH'), LAW=law)
     default = re.search(r'parameter int\s+XCHG_DEPTH\s*=\s*([^,)/]+)', CLUSTER_SV.read_text()).group(1)
     assert split.XCHG_DEPTH == evaluate(default, DEFAULT_XCHG_DEPTH=xchg_depth)
     rows = evaluate(localparam(tile_pkg, 'ROWS'), AW=aw)
     prog_depth = evaluate(localparam(tile_pkg, 'DEFAULT_PROG_DEPTH'), ROWS=rows)
-    tile_instr = re.search(r"'--tile-instr', type=int, default=(\d+)", LSC.read_text()).group(1)
-    assert int(tile_instr) == prog_depth
+    defaults = lsc.size_defaults()
+    assert defaults['tile_instr'] == prog_depth
+    assert defaults['xchg_depth'] == split.XCHG_DEPTH
 
 
 def entry(src, dst):

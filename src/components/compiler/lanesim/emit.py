@@ -1,6 +1,7 @@
 """Step 3 of the compiler: write the program and its map in the forms each consumer needs.
 
-  prog.hex             one instruction per line, 20 hex digits (80 bits, top 5 unused), $readmemh
+  prog.hex             one instruction per line in hex digits of whole bytes, $readmemh: 20 digits
+                       (80 bits, top 5 unused) at AW = 10, isa.WORD_HEX_DIGITS
   prog.lst             the same program, readable, with signal names
   map.json             rows of every input and output bit, ff_base, rows to initialise
   program.json         the program as data (every instruction, every used row), for tools such as
@@ -124,8 +125,13 @@ def flop_lines(flops, mailboxes):
     return L
 
 
+def sv_field(f):
+    """A row field (an int, isa.field()) as a SystemVerilog literal of RW bits: 11'h7ff at AW = 10."""
+    return f"{isa.RW}'h{f:0{(isa.RW + 3) // 4}x}"
+
+
 def _sv_fields(fields):
-    return "'{" + ', '.join(f"11'h{isa.field(a, nb):03x}" for a, nb in fields) + '}'
+    return "'{" + ', '.join(sv_field(isa.field(a, nb)) for a, nb in fields) + '}'
 
 
 def _write_map_pkg(prog, path, srcs):
@@ -148,11 +154,11 @@ def _write_map_pkg(prog, path, srcs):
     L.append(f'  localparam int    N_INIT     = {len(init_fields)};')
     L.append('')
     L.append('  // Row field of each input bit, in the order of the per-lane input vector')
-    L.append(f'  localparam logic [10:0] IN_FIELD   [N_IN]   = {_sv_fields([f for _, f, _, _ in ins])};')
+    L.append(f'  localparam logic [{isa.RW - 1}:0] IN_FIELD   [N_IN]   = {_sv_fields([f for _, f, _, _ in ins])};')
     L.append('  // Row field to read for each output bit after EDGE (gives the pre-edge value)')
-    L.append(f'  localparam logic [10:0] OUT_FIELD  [N_OUT]  = {_sv_fields([f for _, f, _, _ in outs])};')
+    L.append(f'  localparam logic [{isa.RW - 1}:0] OUT_FIELD  [N_OUT]  = {_sv_fields([f for _, f, _, _ in outs])};')
     L.append('  // Rows to write before the first cycle: constants and both banks of every flip-flop')
-    L.append(f'  localparam logic [10:0] INIT_FIELD [N_INIT] = {_sv_fields(init_fields)};')
+    L.append(f'  localparam logic [{isa.RW - 1}:0] INIT_FIELD [N_INIT] = {_sv_fields(init_fields)};')
     L.append("  localparam bit          INIT_VALUE [N_INIT] = '{" +
              ', '.join(f"1'b{v}" for v in init_vals) + '};')
     L.append('')

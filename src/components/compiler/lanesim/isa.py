@@ -1,17 +1,35 @@
 """The tile's instruction format, as the compiler writes it. src/components/tile/README.md defines it and
 src/components/tile/rtl/tile_pkg.sv implements it; tests/test_isa.py checks this file against that package.
 
+At the default AW of 10 (every row field is RW = AW + 1 bits):
+
     [74:71] op | [70:55] tt | [54:44] src3 | [43:33] src2 | [32:22] src1 | [21:11] src0 | [10:0] dst
 
-A row field is 11 bits, {nb, addr}: addr picks one of 1,024 rows; nb = 1 means "a flip-flop's
-next value" and only matters at or above ff_base.
+A row field is {nb, addr}: addr picks one of 2**AW rows; nb = 1 means "a flip-flop's next value"
+and only matters at or above ff_base.
+
+The four sizes (AW, ROWS, RW, IW) and the digits of a prog.hex line follow one AW, the machine's
+row address bits. set_aw() chooses it once, before a design is compiled (lsc.py --aw); until then
+it is DEFAULT_AW, the tile's default. Every other module reads the sizes from here when it runs.
 """
 
-AW = 10                  # row address bits
-ROWS = 1 << AW
-RW = AW + 1              # row field bits: {nb, addr}
-IW = 4 + 16 + 5 * RW     # 75-bit instruction
-WORD_HEX_DIGITS = 20     # stored as 80 bits (20 hex digits) per line in prog.hex
+DEFAULT_AW = 10          # tile_pkg's AW when the build does not set LANESIM_AW
+
+AW = ROWS = RW = IW = WORD_HEX_DIGITS = None     # set by set_aw()
+
+
+def set_aw(aw):
+    """Choose the row address bits for everything compiled from now on."""
+    global AW, ROWS, RW, IW, WORD_HEX_DIGITS
+    assert aw >= 3, 'a row address holds the memory bank in bits 2:1'
+    AW = aw
+    ROWS = 1 << AW               # rows in one tile: 1,024 at AW = 10
+    RW = AW + 1                  # row field bits: {nb, addr}
+    IW = 4 + 16 + 5 * RW         # instruction bits: 75 at AW = 10
+    WORD_HEX_DIGITS = 2 * ((IW + 7) // 8)   # prog.hex: whole bytes, 20 hex digits at AW = 10
+
+
+set_aw(DEFAULT_AW)
 
 OP_NOP, OP_LUT, OP_EDGE = 0x0, 0x1, 0x2
 OP_NAMES = {OP_NOP: 'NOP', OP_LUT: 'LUT', OP_EDGE: 'EDGE'}

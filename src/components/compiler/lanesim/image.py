@@ -70,11 +70,14 @@ def log2_up(n):
     return (n - 1).bit_length()
 
 
-def sizes_word(tiles, aw=isa.AW, prog_depth=isa.ROWS, xchg_depth=isa.ROWS):
+def sizes_word(tiles, aw=None, prog_depth=None, xchg_depth=None):
     """The sizes word: tiles in 10:0, aw in 15:12, the log2 of the two depths, rounded up, in 20:16
-    and 28:24. The defaults are the default machine's: AW, a program and a table as deep as the
-    rows (DEFAULT_PROG_DEPTH in tile_pkg, DEFAULT_XCHG_DEPTH in cluster_pkg). Raises CompileError
+    and 28:24. The defaults follow isa's AW: AW, a program and a table as deep as the rows
+    (DEFAULT_PROG_DEPTH in tile_pkg, DEFAULT_XCHG_DEPTH in cluster_pkg). Raises CompileError
     for a value outside its range."""
+    aw = isa.AW if aw is None else aw
+    prog_depth = isa.ROWS if prog_depth is None else prog_depth
+    xchg_depth = isa.ROWS if xchg_depth is None else xchg_depth
     if not 1 <= tiles <= MAX_TILES:
         raise CompileError(f'{tiles} tiles: the sizes word holds 1 to {MAX_TILES}')
     if not AW_MIN <= aw <= AW_MAX:

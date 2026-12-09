@@ -26,16 +26,27 @@ def main():
                          f'the tile that runs it (default {comp.DEFAULT_LATENCY}); pads with NOPs')
     ap.add_argument('--check-cycles', type=int, default=200,
                     help='random cycles to compare program vs netlist (0 = skip)')
+    ap.add_argument('--aw', type=int, default=isa.DEFAULT_AW,
+                    help=f'row address bits of the machine, {image.AW_MIN} to {image.AW_MAX} '
+                         f'(default {isa.DEFAULT_AW}); the format and the defaults below follow it')
     ap.add_argument('--tiles', type=int, default=1,
                     help='tiles in the cluster; above 1 the design is split over them')
-    ap.add_argument('--tile-rows', type=int, default=netlist_rows(),
-                    help='rows one tile may use (smaller values force a split, for tests)')
-    ap.add_argument('--tile-instr', type=int, default=1024,
-                    help='instructions one tile may use (smaller values force a split, for tests)')
-    ap.add_argument('--xchg-depth', type=int, default=split.XCHG_DEPTH,
-                    help=f'entries the exchange table holds (default {split.XCHG_DEPTH}, the '
-                         'cluster\'s XCHG_DEPTH); a design that needs more is refused')
+    ap.add_argument('--tile-rows', type=int, default=None,
+                    help='rows one tile may use (default 2^AW; smaller values force a split, for tests)')
+    ap.add_argument('--tile-instr', type=int, default=None,
+                    help='instructions one tile may use (default 2^AW; smaller values force a split, for tests)')
+    ap.add_argument('--xchg-depth', type=int, default=None,
+                    help='entries the exchange table holds (default 2^AW, the cluster\'s XCHG_DEPTH); '
+                         'a design that needs more is refused')
     args = ap.parse_args()
+    if not image.AW_MIN <= args.aw <= image.AW_MAX:
+        print(f'lsc: error: --aw {args.aw}: the sizes word holds {image.AW_MIN} to {image.AW_MAX}',
+              file=sys.stderr)
+        return 1
+    isa.set_aw(args.aw)            # once, before anything is compiled
+    for name, value in size_defaults().items():
+        if getattr(args, name) is None:
+            setattr(args, name, value)
     try:
         # the image's sizes word, checked before anything runs
         args.sizes = image.sizes_word(args.tiles, isa.AW, args.tile_instr, args.xchg_depth)
@@ -86,6 +97,12 @@ def main():
     return 0
 
 
+def size_defaults():
+    """The defaults of --tile-rows, --tile-instr and --xchg-depth for isa's AW: 2^AW each, the
+    tile's DEFAULT_PROG_DEPTH and the cluster's DEFAULT_XCHG_DEPTH."""
+    return {'tile_rows': isa.ROWS, 'tile_instr': isa.ROWS, 'xchg_depth': split.xchg_depth()}
+
+
 def print_flops(flops):
     """How many flip-flops ref_lanes.sv has by name, and the names of those it has not."""
     left = emit.not_compared(flops)
@@ -93,11 +110,6 @@ def print_flops(flops):
     if left:
         line += f'; {len(left)} not compared: ' + ', '.join(left[:8]) + (' ...' if len(left) > 8 else '')
     print(line)
-
-
-def netlist_rows():
-    from lanesim import isa
-    return isa.ROWS
 
 
 def main_split(args):
