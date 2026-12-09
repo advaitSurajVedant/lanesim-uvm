@@ -222,6 +222,15 @@ The tile's build-time check allows 10 to 12.
 The copy entry's load word keeps its positions at every `AW`: a row field fits the 16 bits of
 its position up to `AW` 15.
 
+The cluster alone, `TILES` = 2, `make synth AW=<n>`, 2026-12-09. The exchange table is
+2^`AW` entries deep (the default `XCHG_DEPTH`).
+
+| `AW` | LUTs | Flip-flops | Block RAM | SRL |
+|---:|---:|---:|---|---:|
+| 10 | 292 | 269 | 1 RAMB36 | 23 |
+| 11 | 300 | 276 | 2 RAMB36 | 24 |
+| 12 | 300 | 282 | 4 RAMB36 | 25 |
+
 ## Numbers
 
 The cluster alone, without tiles, `TILES` = 2. Measured on 2026-12-05 in this folder, the `make fmax` rows on 2026-12-06.
