@@ -15,6 +15,12 @@
 #                   K0 to K5)
 # One build per set and split or design, under build/rows<TILES>/, build/acc<SPLIT>/ and
 # build/ls_<LS_DESIGN>/.
+#
+# AW=<n> builds every target for tiles with that row address width (tile_pkg::AW and
+# hostlink_pkg::ROW_AW, set by the macro LANESIM_AW), 10 to 12, under build/aw<n>/: the macro goes
+# to Verilator and to Yosys, --aw <n> to every lsc.py call, +IMG_DIR=build/aw<n> to the machine's
+# tests. The firmware does not depend on AW: it stays in build/fw/, one file for every AW. Without
+# AW, or with 10, every path and command is build/... as it is without AW.
 
 SEED      ?= 1
 TILES     ?= 3
@@ -25,6 +31,19 @@ TOOLS     ?= $(HOME)/tools
 UVM_HOME  ?= $(TOOLS)/uvm-2017-1.0/src
 VERILATOR ?= verilator
 PYTHON    ?= python3
+AW        ?= 10
+
+ifeq ($(AW),10)
+  B       := build
+  AW_VLT  :=
+  AW_SYN  :=
+  AW_LSC  :=
+else
+  B       := build/aw$(AW)
+  AW_VLT  := +define+LANESIM_AW=$(AW)
+  AW_SYN  := -D LANESIM_AW=$(AW)
+  AW_LSC  := --aw $(AW)
+endif
 
 # Use tools installed by tools/setup_tools.sh if they are there.
 ifneq ($(wildcard $(TOOLS)/oss-cad-suite/bin/verilator),)
@@ -43,6 +62,7 @@ CPU_VLT := src/components/cpu/rtl/cpu_vendor.vlt
 .PHONY: help
 help: ## list the targets
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-20s %s\n", $$1, $$2}'
+	@echo "  AW=<n> on any target but depth: tiles with n row address bits, 10 to 12 (default 10), under build/aw<n>/"
 
 # ---- The design: acc_checked split over SPLIT tiles by the compiler ---------------------------
 SPLIT         ?= 2
@@ -52,14 +72,14 @@ SPLIT_INSTR_3 := 16
 ACC_DIR       := src/components/tile/uvm/designs/acc
 ACC_SRCS      := $(ACC_DIR)/acc.v $(ACC_DIR)/acc_checked.v
 COMPILER      := $(wildcard src/components/compiler/*.py src/components/compiler/lanesim/*.py)
-DBUILD        := build/acc$(SPLIT)
+DBUILD        := $(B)/acc$(SPLIT)
 
 .PHONY: split
-split: $(DBUILD)/xchg.hex ## split the accumulator over SPLIT tiles (2 or 3) into build/accSPLIT/
+split: $(DBUILD)/xchg.hex ## split the accumulator over SPLIT tiles (2 or 3) into build/accSPLIT/ (build/awN/accSPLIT/ with AW=N)
 
 $(DBUILD)/xchg.hex: $(ACC_SRCS) $(COMPILER)
 	$(PYTHON) src/components/compiler/lsc.py --top acc_checked --out $(DBUILD) --tiles $(SPLIT) \
-	  --tile-instr $(SPLIT_INSTR_$(SPLIT)) $(ACC_SRCS)
+	  --tile-instr $(SPLIT_INSTR_$(SPLIT)) $(AW_LSC) $(ACC_SRCS)
 
 # ---- The firmware: src/fw/, for the cpu in lanesim ----------------------------------------------------
 # One firmware for every design: the design arrives in the input stream. Built with the cpu's sw/
@@ -94,7 +114,7 @@ VLT_QUIET := -Wno-fatal -Wno-lint -Wno-style
 # folders for the includes of their own packages.
 # -Werror-USERFATAL: a build-time check that fails ($fatal in a generate) stops the build.
 UVM_FLAGS := --binary -j $(JOBS) --assert --timing --timescale 1ns/1ps $(VLT_QUIET) -Wno-SYMRSVDWORD \
-  -Wno-ZERODLY -Wno-CONSTRAINTIGN -Werror-USERFATAL +define+UVM_NO_DPI +define+LANESIM_UVM +incdir+$(UVM_HOME) \
+  -Wno-ZERODLY -Wno-CONSTRAINTIGN -Werror-USERFATAL +define+UVM_NO_DPI +define+LANESIM_UVM $(AW_VLT) +incdir+$(UVM_HOME) \
   +incdir+src +incdir+src/components +incdir+src/components/hostlink +incdir+src/components/cluster
 
 # The components' own assertions stay bound in: tile_sva and cluster_sva in every set, hostlink_sva
@@ -107,7 +127,7 @@ define need_uvm
 endef
 
 # ---- Tiles + cluster, row level: src/components/cluster/uvm/rows/ on system_cluster with TILES real tiles ------
-ROWS_DIR   := build/rows$(TILES)
+ROWS_DIR   := $(B)/rows$(TILES)
 ROWS_BIN   := $(ROWS_DIR)/uvm/Vtb_system_cluster_rows_top
 ROWS_SRCS  := $(SC_RTL) $(SC_SVA) src/components/cluster/uvm/cluster_if.sv src/components/cluster/uvm/cluster_tile_if.sv \
   src/components/tile/uvm/isa/isa_gen_pkg.sv \
@@ -236,26 +256,36 @@ regress: ## all four sets in order: rows-regress, design-regress, sys-regress, l
 # ---- The machine: src/uvm/lanesim/ on lanesim with the firmware, judged against the RTL -------
 # One build per design, because the reference (the design's RTL, ref_lanes.sv) is compiled in:
 # acc2 (acc_checked over 2 tiles), acc3 (over 3), accbug2 (acc_checked around acc_bug, over 2) and
-# mac4 (the compiler's mac12, a 12-bit multiply-accumulate, over 4 tiles). Each under
-# build/ls_<LS_DESIGN>/. The images are the compiler's image.hex of each.
+# mac4 (the compiler's mac12, a 12-bit multiply-accumulate, over 4 tiles); at AW 12 also mac12x6
+# (6 copies of mac12 side by side, over 2 tiles). Each under build/ls_<LS_DESIGN>/. The images
+# are the compiler's image.hex of each.
 LS_DESIGN  ?= acc2
 LS_DESIGNS := acc2 acc3 accbug2 mac4
+# mac12x6 needs tiles of 4,096 rows: on 2 tiles of 1,024 or 2,048 it does not fit.
+ifeq ($(AW),12)
+  LS_DESIGNS += mac12x6
+endif
 LS_TILES_acc2    := 2
 LS_TILES_acc3    := 3
 LS_TILES_accbug2 := 2
 LS_TILES_mac4    := 4
+LS_TILES_mac12x6 := 2
 ACCBUG_DIR := src/components/tile/uvm/designs/acc_bug
 MAC_DIR    := src/components/compiler/tests/designs/mac
 LS_DSRC_acc2     := $(ACC_SRCS)
 LS_DSRC_acc3     := $(ACC_SRCS)
 LS_DSRC_accbug2  := $(ACCBUG_DIR)/acc.v $(ACC_DIR)/acc_checked.v
 LS_DSRC_mac4     := $(MAC_DIR)/mac.v $(MAC_DIR)/mac12.v
+LS_DSRC_mac12x6  := $(MAC_DIR)/mac.v $(MAC_DIR)/mac12x6.v
 # mac12 over 4 tiles: no --tile-instr spreads it over 4 (the logic of acc[27] alone needs 419
 # instructions, and from 419 up the split takes at most 3 tiles); --tile-rows 566 to 581 does.
 # 570: 378, 401, 411 and 419 instructions, 64 exchange entries (src/uvm/README.md, Requirements).
 MAC4_SPLIT := --tiles 4 --tile-rows 570
+# mac12x6 over 2 tiles with nothing forced: the compiler fills tile 0's rows, past 2,048, and puts
+# the rest on tile 1.
+MAC12X6_SPLIT := --tiles 2
 LS_TILES   := $(LS_TILES_$(LS_DESIGN))
-LS_DIR     := build/ls_$(LS_DESIGN)
+LS_DIR     := $(B)/ls_$(LS_DESIGN)
 LS_BIN     := $(LS_DIR)/uvm/Vtb_lanesim_top
 LS_SVA     := src/uvm/sva/lanesim_sva.sv src/components/cpu/uvm/sva/cpu_sva.sv src/components/hostlink/uvm/sva/hostlink_regs_sva.sv \
   src/components/hostlink/uvm/sva/hostlink_sva.sv src/uvm/sva/system_sva.sv $(SC_SVA)
@@ -265,12 +295,15 @@ LS_SRCS    := $(CPU_VLT) $(LS_RTL) $(LS_SVA) src/components/cpu/uvm/cpu_if.sv sr
   src/components/hostlink/uvm/hostlink/hostlink_uvm_pkg.sv src/uvm/lanesim/lanesim_uvm_pkg.sv \
   src/uvm/lanesim/lanesim_tests_pkg.sv src/uvm/lanesim/tb_lanesim_top.sv
 LS_DEPS    := $(LS_SRCS) $(shell find src/uvm/lanesim src/components/cpu/uvm/cpu src/components/hostlink/uvm/hostlink -name "*.sv")
-LS_IMAGES  := build/acc2/image.hex build/acc3/image.hex build/accbug2/image.hex build/mac4/image.hex
+# The images every machine test may stream (ls_image_test takes the other tile count's); a
+# design's own image is a prerequisite of its build.
+LS_IMAGES  := $(foreach d,acc2 acc3 accbug2 mac4,$(B)/$(d)/image.hex)
 LS_TESTS_acc2    := ls_smoke_test ls_run_test ls_long_test ls_again_test ls_image_test ls_sizes_test ls_reset_test \
   ls_ratio_test ls_closure_test ls_fault_test ls_tile_error_test ls_mirror_test
 LS_TESTS_acc3    := ls_smoke_test ls_run_test ls_long_test ls_image_test ls_sizes_test ls_tile_error_test
 LS_TESTS_accbug2 := ls_design_bug_test ls_closure_test
 LS_TESTS_mac4    := ls_smoke_test ls_run_test ls_long_test ls_tile_error_test
+LS_TESTS_mac12x6 := ls_smoke_test ls_run_test ls_long_test
 # ls_fault_test runs a program of one illegal instruction in place of the firmware, ls_mirror_test
 # one that uses hostlink_regs' registers at mirrored addresses (src/uvm/lanesim/ls_mirror.S).
 LS_FAULT_HEX  := build/fw/ls_fault.hex
@@ -285,7 +318,11 @@ LS_ARGS       := --test-args ls_fault_test=+FW=$(LS_FAULT_HEX) --test-args ls_mi
 LS_CLOCKS_mac4 := $(foreach t,$(LS_TESTS_mac4),--test-args $(t)=+MAX_CLOCKS=4000000)
 LS_ARGS_mac4   := $(LS_CLOCKS_mac4) --test-args ls_run_test=+STEPS=16 --test-args ls_long_test=+STEPS=3 \
                   --test-args ls_tile_error_test=+ERR_FIRST_TILE=3
-LS_ARGS_D  = $(LS_ARGS) $(LS_ARGS_$(LS_DESIGN))
+# At another AW the images are under build/aw<n>/: every machine test gets +IMG_DIR.
+LS_ALL_TESTS := $(sort $(LS_TESTS_acc2) $(LS_TESTS_acc3) $(LS_TESTS_accbug2) $(LS_TESTS_mac4))
+LS_IMG_ARG   := $(if $(AW_VLT),+IMG_DIR=$(B))
+LS_AW_ARGS   := $(foreach t,$(if $(AW_VLT),$(LS_ALL_TESTS)),--test-args $(t)=$(LS_IMG_ARG))
+LS_ARGS_D  = $(LS_ARGS) $(LS_ARGS_$(LS_DESIGN)) $(LS_AW_ARGS)
 LS_TESTS   = $(LS_TESTS_$(LS_DESIGN))
 LS_TEST    ?= ls_smoke_test
 
@@ -298,14 +335,14 @@ define ls_build
 	@echo "verilator: building the UVM testbench of lanesim for $(LS_DESIGN) ($(LS_TILES) tiles), log in $(1)/build.log"
 	@$(VERILATOR) $(UVM_FLAGS) -Werror-USERFATAL +incdir+src/components/cpu +define+LANESIM_TILES=$(LS_TILES) \
 	  +define+LANESIM_DESIGN=\"$(LS_DESIGN)\" $(2) --top-module tb_lanesim_top -Mdir $(1) $(UVM_HOME)/uvm_pkg.sv \
-	  build/$(LS_DESIGN)/cluster_map_pkg.sv $(LS_SRCS) $(LS_DSRC_$(LS_DESIGN)) build/$(LS_DESIGN)/ref_lanes.sv \
+	  $(B)/$(LS_DESIGN)/cluster_map_pkg.sv $(LS_SRCS) $(LS_DSRC_$(LS_DESIGN)) $(B)/$(LS_DESIGN)/ref_lanes.sv \
 	  > $(1)/build.log 2>&1 || (grep -m 20 -A3 '%Error' $(1)/build.log; false)
 endef
 
 .PHONY: ls-images ls-build ls-sim ls-regress ls-one ls-long ls-mutants mutant-ls
-ls-images: $(LS_IMAGES) ## the images the machine's tests stream: acc2, acc3, accbug2 (acc_bug over 2 tiles), mac4
+ls-images: $(foreach d,$(LS_DESIGNS),$(B)/$(d)/image.hex) ## the images the machine's tests stream: acc2, acc3, accbug2 (acc_bug over 2 tiles), mac4; mac12x6 at AW 12
 
-build/acc2/image.hex build/acc3/image.hex: build/acc%/image.hex: $(ACC_SRCS) $(COMPILER)
+$(B)/acc2/image.hex $(B)/acc3/image.hex: $(B)/acc%/image.hex: $(ACC_SRCS) $(COMPILER)
 	@$(MAKE) --no-print-directory split SPLIT=$*
 
 $(LS_FW_TESTS): build/fw/%.hex: src/uvm/lanesim/%.S $(CPU_SW)/cpu_start.S $(CPU_SW)/cpu_link.ld
@@ -314,22 +351,26 @@ $(LS_FW_TESTS): build/fw/%.hex: src/uvm/lanesim/%.S $(CPU_SW)/cpu_start.S $(CPU_
 	$(RV_PREFIX)objcopy -O binary --pad-to=0x4000 --gap-fill=0 build/fw/$*.elf build/fw/$*.bin
 	od -An -tx4 -v -w4 build/fw/$*.bin > $@
 
-build/accbug2/image.hex: $(ACCBUG_DIR)/acc.v $(ACC_DIR)/acc_checked.v $(COMPILER)
-	$(PYTHON) src/components/compiler/lsc.py --top acc_checked --out build/accbug2 --tiles 2 \
-	  --tile-instr $(SPLIT_INSTR_2) $(ACCBUG_DIR)/acc.v $(ACC_DIR)/acc_checked.v
+$(B)/accbug2/image.hex: $(ACCBUG_DIR)/acc.v $(ACC_DIR)/acc_checked.v $(COMPILER)
+	$(PYTHON) src/components/compiler/lsc.py --top acc_checked --out $(B)/accbug2 --tiles 2 \
+	  --tile-instr $(SPLIT_INSTR_2) $(AW_LSC) $(ACCBUG_DIR)/acc.v $(ACC_DIR)/acc_checked.v
 
-build/mac4/image.hex: $(LS_DSRC_mac4) $(COMPILER)
-	$(PYTHON) src/components/compiler/lsc.py --top mac12 --out build/mac4 $(MAC4_SPLIT) $(LS_DSRC_mac4)
+$(B)/mac4/image.hex: $(LS_DSRC_mac4) $(COMPILER)
+	$(PYTHON) src/components/compiler/lsc.py --top mac12 --out $(B)/mac4 $(MAC4_SPLIT) $(AW_LSC) $(LS_DSRC_mac4)
 
-ls-build: $(LS_BIN) ## build the machine's testbench for LS_DESIGN (acc2, acc3, accbug2 or mac4; default acc2)
+$(B)/mac12x6/image.hex: $(LS_DSRC_mac12x6) $(COMPILER)
+	$(PYTHON) src/components/compiler/lsc.py --top mac12x6 --out $(B)/mac12x6 $(MAC12X6_SPLIT) $(AW_LSC) \
+	  $(LS_DSRC_mac12x6)
 
-$(LS_BIN): $(LS_DEPS) $(LS_RTL) build/$(LS_DESIGN)/image.hex
+ls-build: $(LS_BIN) ## build the machine's testbench for LS_DESIGN (acc2, acc3, accbug2, mac4, mac12x6 at AW 12; default acc2)
+
+$(LS_BIN): $(LS_DEPS) $(LS_RTL) $(B)/$(LS_DESIGN)/image.hex
 	$(call ls_build,$(LS_DIR)/uvm,)
 
 ls-sim: $(LS_BIN) $(FW_HEX) $(LS_FW_TESTS) $(LS_IMAGES) ## run one test of the machine: make ls-sim LS_DESIGN=acc3 LS_TEST=ls_run_test SEED=3
 	@$(PYTHON) tools/regress.py --bin $(LS_BIN) --logs $(LS_DIR)/logs --seed $(SEED) $(LS_ARGS_D) $(LS_TEST)
 
-ls-regress: ## the machine: its tests on acc2, acc3, accbug2 and mac4, one build each
+ls-regress: ## the machine: its tests on acc2, acc3, accbug2 and mac4 (and mac12x6 at AW 12), one build each
 	@for d in $(LS_DESIGNS); do \
 	  $(MAKE) --no-print-directory ls-one LS_DESIGN=$$d || exit 1; \
 	done
@@ -341,8 +382,8 @@ ls-one: $(LS_BIN) $(FW_HEX) $(LS_FW_TESTS) $(LS_IMAGES)
 ls-long: ## mac4's tests at full length (ls_run_test 64 steps, ls_long_test 12); a step of make check-full
 	@$(MAKE) --no-print-directory ls-build LS_DESIGN=mac4
 	@echo "the machine, mac4 on lanesim with 4 tiles, full length:"
-	@$(PYTHON) tools/regress.py --bin build/ls_mac4/uvm/Vtb_lanesim_top --logs build/ls_mac4/logs-long --seed $(SEED) \
-	  $(LS_CLOCKS_mac4) $(LS_TESTS_mac4)
+	@$(PYTHON) tools/regress.py --bin $(B)/ls_mac4/uvm/Vtb_lanesim_top --logs $(B)/ls_mac4/logs-long --seed $(SEED) \
+	  $(LS_CLOCKS_mac4) $(LS_AW_ARGS) $(LS_TESTS_mac4)
 
 # The planted problems of the machine (src/uvm/README.md, Machine, Planted problems).
 # ls-mutants: each of the 10 wiring bugs of system_pkg, one build each on acc2; each listed test must
@@ -356,7 +397,7 @@ ls-long: ## mac4's tests at full length (ls_run_test 64 steps, ls_long_test 12);
 LS_MUTANTS ?= 0000000001 0000000010 0000000100 0000001000 0000010000 0000100000 0001000000 0010000000 0100000000 \
   1000000000
 LS_MUTANTS_mac4 ?= 0000000001 0000001000 0000010000
-LS_MUT_DIR := build/ls_$(LS_DESIGN)_mut_$(MUT_MASK)
+LS_MUT_DIR := $(B)/ls_$(LS_DESIGN)_mut_$(MUT_MASK)
 LS_MUT_ALL := ls_smoke_test ls_run_test ls_long_test ls_again_test ls_image_test ls_reset_test ls_ratio_test
 LS_MUT_TESTS_0001000000 := $(LS_MUT_ALL) ls_mirror_test
 LS_MUT_TESTS_0010000000 := ls_run_test ls_again_test
@@ -384,19 +425,19 @@ mutant-ls: $(FW_HEX) $(LS_FW_TESTS) $(LS_IMAGES)
 # too, with its sum made right again. The machine runs it; the reference does not care.
 ls-fault-image: $(FW_HEX) $(LS_IMAGES) ## acc2's image with one exchange entry changed; K0 to K5 must show it
 	@$(MAKE) --no-print-directory ls-build LS_DESIGN=acc2
-	@$(PYTHON) src/uvm/system_cluster/flip_entry.py build/acc2 build/ls_fault_image/acc2 --image
+	@$(PYTHON) src/uvm/system_cluster/flip_entry.py $(B)/acc2 $(B)/ls_fault_image/acc2 --image
 	@echo "acc2's image with one exchange entry changed, lanesim:"
-	@$(PYTHON) tools/regress.py --expect-mismatch --bin build/ls_acc2/uvm/Vtb_lanesim_top \
-	  --logs build/ls_fault_image/logs --seed $(SEED) \
-	  --test-args ls_smoke_test=+IMG_DIR=build/ls_fault_image --test-args ls_run_test=+IMG_DIR=build/ls_fault_image \
+	@$(PYTHON) tools/regress.py --expect-mismatch --bin $(B)/ls_acc2/uvm/Vtb_lanesim_top \
+	  --logs $(B)/ls_fault_image/logs --seed $(SEED) \
+	  --test-args ls_smoke_test=+IMG_DIR=$(B)/ls_fault_image --test-args ls_run_test=+IMG_DIR=$(B)/ls_fault_image \
 	  ls_smoke_test ls_run_test
 
 # The input design wrong (question 2): no mismatch with the reference, and its checks fire.
 ls-design-bug: $(FW_HEX) $(LS_IMAGES) ## accbug2: 0 mismatches against the reference, the design's checks fire
 	@$(MAKE) --no-print-directory ls-build LS_DESIGN=accbug2
 	@echo "accbug2, a bug in the input design, lanesim:"
-	@$(PYTHON) tools/regress.py --expect-bug --bin build/ls_accbug2/uvm/Vtb_lanesim_top \
-	  --logs build/ls_accbug2/bug-logs --seed $(SEED) ls_design_bug_test
+	@$(PYTHON) tools/regress.py --expect-bug --bin $(B)/ls_accbug2/uvm/Vtb_lanesim_top \
+	  --logs $(B)/ls_accbug2/bug-logs --seed $(SEED) $(LS_AW_ARGS) ls_design_bug_test
 
 # ---- Code coverage of the top-level RTL: lines and toggles ------------------------------------
 # The top level closes its own files only, src/rtl/*.sv (src/uvm/README.md, Code coverage). Every
@@ -415,7 +456,7 @@ ls-design-bug: $(FW_HEX) $(LS_IMAGES) ## accbug2: 0 mismatches against the refer
 # is neither (build/cov/holes.txt), a stale exclusion, or a failed build or test fails the target.
 # The builds stay for the next seed (about 1 GB each).
 COV_FLAGS := --coverage-line --coverage-toggle
-COV_DIR   := build/cov
+COV_DIR   := $(B)/cov
 COV_ROWS  := $(COV_DIR)/rows$(TILES)
 COV_DES   := $(COV_DIR)/design_acc$(SPLIT)
 COV_SYS   := $(COV_DIR)/sys_acc$(SPLIT)
@@ -486,7 +527,7 @@ cov-ls: $(COV_LS)/uvm/Vtb_lanesim_top $(FW_HEX) $(LS_FW_TESTS) $(LS_IMAGES)
 	@$(PYTHON) tools/regress.py --bin $(COV_LS)/uvm/Vtb_lanesim_top --logs $(COV_LS)/logs --seed $(SEED) \
 	  $(LS_ARGS_D) $(call cov_args,$(COV_LS),$(LS_TESTS)) $(LS_TESTS)
 
-$(COV_LS)/uvm/Vtb_lanesim_top: $(LS_DEPS) $(LS_RTL) build/$(LS_DESIGN)/image.hex
+$(COV_LS)/uvm/Vtb_lanesim_top: $(LS_DEPS) $(LS_RTL) $(B)/$(LS_DESIGN)/image.hex
 	@$(call cov_vlt,$(COV_LS))
 	$(call ls_build,$(COV_LS)/uvm,$(COV_FLAGS) $(COV_LS)/tb_off.vlt)
 
@@ -501,13 +542,14 @@ perf: ## clocks per simulated cycle, 2 and 3 tiles: driven directly, through the
 	@for d in acc2 acc3 mac4; do $(MAKE) --no-print-directory ls-perf LS_DESIGN=$$d || exit 1; done
 
 # The machine, its cpu as the controller: ls_perf_test, host and cluster clock 10 ns. A run may take
-# up to 4,000,000 host clocks (mac4 needs more than the default 400,000).
+# up to 4,000,000 host clocks (mac4 needs more than the default 400,000), or LS_PERF_CLOCKS_<design>.
+LS_PERF_CLOCKS = $(or $(LS_PERF_CLOCKS_$(LS_DESIGN)),4000000)
 .PHONY: ls-perf
 ls-perf: $(LS_BIN) $(FW_HEX) $(LS_IMAGES)
 	@mkdir -p $(LS_DIR)/perf
 	@log=$(LS_DIR)/perf/ls_perf.log; \
 	  $(LS_BIN) +UVM_TESTNAME=ls_perf_test +SEED=$(SEED) +verilator+seed+$(SEED) +HOST_NS=10 +CLUSTER_NS=10 \
-	    +PHASE_NS=0 +MAX_CLOCKS=4000000 > $$log 2>&1; \
+	    +PHASE_NS=0 +MAX_CLOCKS=$(LS_PERF_CLOCKS) $(LS_IMG_ARG) > $$log 2>&1; \
 	  echo "$(LS_DESIGN), lanesim, the cpu as the controller (ls_perf_test), host and cluster clock 10 ns:"; \
 	  grep -h 'UVM_INFO.*\[PERF\] ' $$log | sed -e 's/^UVM_INFO.*\[PERF\] /  /'; \
 	  grep -q 'UVM_ERROR :    0' $$log || { echo "  errors, see $$log"; exit 1; }
@@ -597,7 +639,8 @@ check-full: ## default, plus every planted-bug target and perf, synth, depth, fm
 
 # ---- Static checks, logic depth, place and route ---------------------------------------------------
 .PHONY: lint depth fmax fmax-system fmax-system-cluster
-LINT := $(VERILATOR) --lint-only -Wall -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM
+LINT_AW := $(VERILATOR) --lint-only -Wall -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM
+LINT    := $(LINT_AW) $(AW_VLT)
 
 lint: ## Verilator lint of lanesim, system and system_cluster with 1, 2, 3 and 16 tiles, and with each planted bug
 	@for t in 1 2 3 16; do \
@@ -617,11 +660,15 @@ lint: ## Verilator lint of lanesim, system and system_cluster with 1, 2, 3 and 1
 
 # The build-time size checks (src/rtl/README.md): one bad value at a time, Verilator lint only.
 # Each build must fail and print the check's message; a build that passes fails the target.
-# The package-equality checks in system cannot be tried without editing a package, and tile's
-# AW = 10 neither: they are not here.
-# $(1) = top module, $(2) = files, $(3) = parameter, $(4) = the start of the message it must print
+# The package-equality checks in system cannot be tried without editing a package: they are not
+# here. The depths follow AW: 2^AW is the largest (DEPTH_MAX), twice that is refused. The tile's
+# range of AW is tried with LANESIM_AW = 9 and 13 in place of the build's AW.
+# $(1) = top module, $(2) = files, $(3) = parameter, $(4) = the start of the message it must print,
+# $(5) = the lint command (default $(LINT)), $(6) = the option that sets the bad value (default -G)
+DEPTH_MAX  := $(shell echo $$((1 << $(AW))))
+DEPTH_OVER := $(shell echo $$((2 << $(AW))))
 define size_check
-	@out=$$($(LINT) -G$(3) --top-module $(1) $(2) 2>&1); \
+	@out=$$($(or $(5),$(LINT)) $(or $(6),-G)$(3) --top-module $(1) $(2) 2>&1); \
 	  if [ $$? -eq 0 ]; then echo "size-checks: $(1) with $(3) passed; it must fail"; exit 1; fi; \
 	  echo "$$out" | grep -qF '$(4)' || \
 	    { echo "size-checks: $(1) with $(3) failed without the message '$(4)':"; \
@@ -630,26 +677,33 @@ define size_check
 endef
 
 .PHONY: size-checks
-size-checks: ## each build-time size check fires: lint with TILES, XCHG_DEPTH, PROG_DEPTH out of range or a depth not a power of two, one at a time
+size-checks: ## each build-time size check fires: lint with TILES, XCHG_DEPTH, PROG_DEPTH, the tile's AW out of range or a depth not a power of two, one at a time
 	$(call size_check,cluster,$(SC_RTL),TILES=17,cluster: TILES = 17; it must be 1 to 16)
 	$(call size_check,cluster,$(SC_RTL),TILES=0,cluster: TILES = 0; it must be 1 to 16)
-	$(call size_check,cluster,$(SC_RTL),XCHG_DEPTH=2048,cluster: XCHG_DEPTH = 2048; it must be 2 to 1024)
+	$(call size_check,cluster,$(SC_RTL),XCHG_DEPTH=$(DEPTH_OVER),cluster: XCHG_DEPTH = $(DEPTH_OVER); it must be 2 to $(DEPTH_MAX))
 	$(call size_check,cluster,$(SC_RTL),XCHG_DEPTH=1,cluster: XCHG_DEPTH = 1; it must be 2 to 1024)
 	$(call size_check,system_cluster,$(SC_RTL),TILES=17,system_cluster: TILES = 17; it must be 1 to 16)
-	$(call size_check,system_cluster,$(SC_RTL),PROG_DEPTH=2048,system_cluster: PROG_DEPTH = 2048; it must be 2 to 1024)
+	$(call size_check,system_cluster,$(SC_RTL),PROG_DEPTH=$(DEPTH_OVER),system_cluster: PROG_DEPTH = $(DEPTH_OVER); it must be 2 to $(DEPTH_MAX))
 	$(call size_check,system_cluster,$(SC_RTL),PROG_DEPTH=1,system_cluster: PROG_DEPTH = 1; it must be 2 to 1024)
 	$(call size_check,system,$(RTL),TILES=17,system: TILES = 17; it must be 1 to 16)
 	$(call size_check,lanesim,$(CPU_VLT) $(LS_RTL),TILES=17,lanesim: TILES = 17; it must be 1 to 16)
 	$(call size_check,lanesim,$(CPU_VLT) $(LS_RTL),PROG_DEPTH=1000,lanesim: PROG_DEPTH = 1000; SIZES holds its log2)
 	$(call size_check,lanesim,$(CPU_VLT) $(LS_RTL),XCHG_DEPTH=768,lanesim: XCHG_DEPTH = 768; SIZES holds its log2)
+	$(call size_check,tile,$(SC_RTL),LANESIM_AW=13,tile: AW = 13; it must be 10 to 12,$(LINT_AW),+define+)
+	$(call size_check,tile,$(SC_RTL),LANESIM_AW=9,tile: AW = 9; it must be 10 to 12,$(LINT_AW),+define+)
 	@echo "size-checks: every check fires"
 
+# tools/depth.py takes no macro: depth and depth-lanesim are at AW = 10 only.
+DEPTH_AW10 = $(if $(AW_VLT),@echo "make $@: AW = 10 only (tools/depth.py takes no macro)"; false)
+
 depth: ## gates on the longest path into every register of system_cluster with 2 tiles, then of lanesim
+	$(DEPTH_AW10)
 	@$(PYTHON) tools/depth.py --top system_cluster --flist src/rtl/system_cluster.f \
 	  --swap ../components/tile/rtl/tile_sdp_ram.sv=src/components/tile/syn/tile_sdp_ram_stub.sv --out build/depth
 	@$(MAKE) --no-print-directory depth-lanesim
 
 depth-lanesim: ## gates on the longest path into every register of lanesim with 2 tiles (RAMs as stubs)
+	$(DEPTH_AW10)
 	@$(PYTHON) tools/depth.py --top lanesim --flist src/rtl/lanesim.f \
 	  --swap ../components/tile/rtl/tile_sdp_ram.sv=src/components/tile/syn/tile_sdp_ram_stub.sv \
 	  --swap ../components/cpu/rtl/cpu_ram.sv=src/components/cpu/syn/cpu_ram_stub.sv --out build/depth_lanesim
@@ -657,17 +711,17 @@ depth-lanesim: ## gates on the longest path into every register of lanesim with 
 fmax: fmax-system fmax-system-cluster fmax-lanesim ## clock speed of system, system_cluster and lanesim, the next three targets
 
 fmax-system: ## place and route system with 2 tiles for a Lattice ECP5-85 (nextpnr): both clocks
-	@tools/fmax.sh system src/rtl/system.f build/fmax -- -G TILES=2
+	@tools/fmax.sh system src/rtl/system.f $(B)/fmax -- -G TILES=2 $(AW_SYN)
 
 fmax-system-cluster: ## place and route system_cluster with 2 tiles for a Lattice ECP5-85 (nextpnr)
-	@tools/fmax.sh system_cluster src/rtl/system_cluster.f build/fmax_cluster -- -G TILES=2
+	@tools/fmax.sh system_cluster src/rtl/system_cluster.f $(B)/fmax_cluster -- -G TILES=2 $(AW_SYN)
 
 fmax-lanesim: ## place and route lanesim with 2 tiles for a Lattice ECP5-85 (nextpnr): both clocks
-	@tools/fmax.sh lanesim src/rtl/lanesim.f build/fmax_lanesim -- -G TILES=2
+	@tools/fmax.sh lanesim src/rtl/lanesim.f $(B)/fmax_lanesim -- -G TILES=2 $(AW_SYN)
 
 .PHONY: synth depth-lanesim fmax-lanesim
 synth: ## synthesize lanesim with 2 tiles for an AMD 7-series FPGA (Yosys synth_xilinx): LUTs, flip-flops, RAMs
-	@tools/synth.sh lanesim src/rtl/lanesim.f build/synth -- -G TILES=2
+	@tools/synth.sh lanesim src/rtl/lanesim.f $(B)/synth -- -G TILES=2 $(AW_SYN)
 
 .PHONY: clean
 clean: ## delete build/
