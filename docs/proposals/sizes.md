@@ -352,7 +352,7 @@ before and after.
 | Top bits | Tests reach them at every `AW`: a row in the upper half and the last row, a first flip-flop row in the upper half, a program longer than half its depth. Covergroup bins say so, written from the package constants |
 | The compare's halves | A covergroup crosses the high half (below, equal, above the first flip-flop row's) with the low half (below, at or above) |
 | New planted bug in the tile | The top bit of a row's address is dropped on the way to the state memory. Caught at `AW` 10 and at 12 |
-| A design that needs the size | `mac4` needs 4 tiles at `AW` 10. At `AW` 12 it runs on 1 tile and on 2 tiles of the machine against Verilator, 0 mismatches |
+| A design that needs the size | New: `mac12x6`, 6 copies of `mac12` side by side (2,803 LUTs, 168 flip-flops; the kind of design `scale.py` builds). At `AW` 12 it runs on a machine of 2 tiles with nothing forced: the compiler fills tile 0 to 4,086 of its 4,096 rows and puts the rest on tile 1 (`scale.py --aw 12 --tiles 2 --copies 6`, 2026-12-09). Against Verilator, 0 mismatches. Corrected on 2026-12-09: this row named `mac4` on 1 and 2 tiles first. `mac12` is 463 LUTs and fits one tile at any `AW` (`mac4` splits it with `--tile-rows 570`), so its rows never reach the top address bits; and the machine's testbench is built for 2 tiles or more |
 
 ### What the check of step 3 runs
 
@@ -365,7 +365,7 @@ before and after.
 
 Measured and reported: the tile's clock (`make fmax`) at 10 to 14; LUTs, flip-flops and RAM
 blocks of the tile, the cluster and `lanesim` at 10, 11 and 12; clocks per simulated cycle of
-`mac4` on 1 tile at `AW` 12 against 4 tiles at `AW` 10.
+`mac12x6` on 2 tiles at `AW` 12, and the tiles the compiler needs for it at `AW` 10.
 
 ### Decided inside D1, and asked later
 
