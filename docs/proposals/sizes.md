@@ -316,6 +316,7 @@ before and after.
 | `isa.py` | Its four sizes follow the chosen `AW`, set once before a design is compiled. No module keeps a copy |
 | Defaults that follow | `--tile-rows`, `--tile-instr` and `--xchg-depth` default to 2^`AW` |
 | `prog.hex` | Hex digits per line follow the instruction width, in whole bytes: 20 at `AW` 10 and 11, 22 at 12 |
+| `xchg.hex` | Hex digits per line follow the copy entry's width, in whole bytes: 8 at `AW` 10 and 11 (30 and 32 bits), 10 at 12 (34 bits, which 8 digits do not hold) |
 | At the default | Every output file byte-identical before and after |
 
 ### The testbenches
