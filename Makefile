@@ -322,6 +322,10 @@ LS_ARGS_mac4   := $(LS_CLOCKS_mac4) --test-args ls_run_test=+STEPS=16 --test-arg
 LS_ALL_TESTS := $(sort $(LS_TESTS_acc2) $(LS_TESTS_acc3) $(LS_TESTS_accbug2) $(LS_TESTS_mac4))
 LS_IMG_ARG   := $(if $(AW_VLT),+IMG_DIR=$(B))
 LS_AW_ARGS   := $(foreach t,$(if $(AW_VLT),$(LS_ALL_TESTS)),--test-args $(t)=$(LS_IMG_ARG))
+# mac12x6 as mac4: a 9,928-word image and 341 commands per step need more than 400,000 host
+# clocks; ls_run_test and ls_long_test run 16 and 3 steps.
+LS_ARGS_mac12x6 := $(foreach t,$(LS_TESTS_mac12x6),--test-args $(t)=+MAX_CLOCKS=4000000) \
+                   --test-args ls_run_test=+STEPS=16 --test-args ls_long_test=+STEPS=3
 LS_ARGS_D  = $(LS_ARGS) $(LS_ARGS_$(LS_DESIGN)) $(LS_AW_ARGS)
 LS_TESTS   = $(LS_TESTS_$(LS_DESIGN))
 LS_TEST    ?= ls_smoke_test
