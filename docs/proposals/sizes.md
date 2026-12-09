@@ -1,8 +1,9 @@
 # Proposal: sizes as parameters
 
 **State:** approved by the owner on 2026-12-08: D1 to D6 at the end are all answered yes.
-Steps 0 and 1 are built (2026-12-08). Steps 2 to 4 are not. Step 2 is specified in
-[detail](#step-2-in-detail-software-interface-version-2). Until step 3 is merged the sizes stay as
+Steps 0 and 1 are built and merged (2026-12-08). Step 2 is built on its branch (2026-12-09,
+[detail](#step-2-in-detail-software-interface-version-2)) and is merged when D7 to D10 are
+answered. Steps 3 and 4 are not built. Until step 3 is merged the sizes stay as
 the [README](../../README.md#how-large-a-design-fits-today) states them.
 
 ## Why
@@ -149,7 +150,7 @@ Each step is its own branch with its own check before the merge.
 |---|---|---|---|
 | 0 | Fixes the inventory found, sizes unchanged: the widths that follow a size computed in the packages (the hostlink's in its own, checked against the others in `system`), the build-time checks, the compiler's two missing checks | No | Built, 2026-12-08: results, coverage tables and synthesis counts identical before and after |
 | 1 | Testbench literals become package constants | No | Built, 2026-12-08: the two default depths are `DEFAULT_PROG_DEPTH` (`tile_pkg`) and `DEFAULT_XCHG_DEPTH` (`cluster_pkg`); results, the compiler's 91 output files, coverage tables and synthesis counts identical before and after |
-| 2 | Software interface version 2 at the default sizes: registers, load words, image, firmware, compiler, `SIZES` | Yes: the register offsets and the image | Not built |
+| 2 | Software interface version 2 at the default sizes: registers, load words, image, firmware, compiler, `SIZES` | Yes: the register offsets and the image | Built on its branch, 2026-12-09, [measured](#what-step-2-measured). Not merged before D7 to D10 are answered |
 | 3 | `AW` as a build-time choice. 10 to 12 first. 13 and 14 after the clock is measured | Only in a non-default build | Not built |
 | 4 | `TW` up to 10. The second configuration in the full check. The 5,575-LUT design on the machine | Only in a non-default build | Not built |
 
@@ -272,6 +273,30 @@ The 256 input rows and 256 output rows it keeps in RAM stay.
 | `SIZES` | A register test reads a non-zero parameter value. Machine tests load an image whose sizes word has another tile count, another `AW`, a deeper program or a deeper table: each ends with code 1, detail 2, with nothing loaded. The other machine tests load images compiled for a smaller program depth than the machine's, and they run |
 | The copy-entry word | The cluster's tests and the top-level tests load every entry in the new form |
 | Everything else | Every check passes as before. Code coverage is closed again under the same three reasons. Every planted bug is caught |
+
+### What step 2 measured
+
+Branch `feature/sizes-step2`, 2026-12-09, against `main` before it (version 1), the same machine.
+
+| What | Version 1 | Version 2 | Command |
+|---|---:|---:|---|
+| `hostlink_regs`, LUTs | 107 | 106 | `make synth` in the hostlink |
+| `lanesim`, 2 tiles, LUTs | 4,591 | 4,608 | `make synth` |
+| Firmware, text | 1,976 bytes | 2,156 bytes | `make fw` |
+| Image of `acc2` | 224 words | 239 words | `make ls-images` |
+| Image of `mac4` | 5,190 words | 5,254 words | `make ls-images` |
+| Host clocks to `done`, `acc2`, `ls_smoke_test` | 52,432 | 50,344 | `make ls-regress`, seed 1 |
+| Host clocks to `done`, `mac4`, `ls_smoke_test` | 473,999 | 445,185 | `make ls-regress`, seed 1 |
+| Host clocks to `done`, `mac4`, `ls_run_test` at 64 steps | 1,847,141 | 1,777,593 | `make ls-long`, seed 1 |
+| Cluster clocks per simulated cycle, `RUN` of 1 per step, `acc2` | 3,542 | 3,430 | `make ls-perf LS_DESIGN=acc2` |
+| Same, `mac4` | 20,588 | 19,804 | `make ls-perf LS_DESIGN=mac4` |
+| The compiler's other 87 output files | | Byte-identical | `sha256sum` of `build/acc2`, `acc3`, `accbug2`, `mac4` |
+
+The check of the branch, 2026-12-09: the default level on seeds 1 and 2 passed 15 of 15 steps
+each. `make ls-long` passed 4 of 4. Code coverage is closed in every component and at the top
+level, where the table is the one of before (3,871 points hit and 211 excluded of 4,082). Every
+planted bug is caught: 5 in the cluster, 14 in the hostlink (the new one by all 7 register
+tests), 4 in the tile, 10 at the top level.
 
 ## Decisions for the owner
 
