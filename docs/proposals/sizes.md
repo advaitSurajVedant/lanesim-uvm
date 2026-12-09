@@ -3,9 +3,10 @@
 **State:** approved by the owner on 2026-12-08: D1 to D6 at the end are all answered yes.
 Steps 0 and 1 are built and merged (2026-12-08). Step 2 is built on its branch (2026-12-09,
 [detail](#step-2-in-detail-software-interface-version-2)) and is merged when D7 to D10 are
-answered. Step 3 is [specified in detail](#step-3-in-detail-aw-as-a-build-time-choice) and is being
-built on its branch. Step 4 is not built. Until step 3 is merged the sizes stay as
-the [README](../../README.md#how-large-a-design-fits-today) states them.
+answered. Step 3 is built on its branch (2026-12-09,
+[detail](#step-3-in-detail-aw-as-a-build-time-choice), [measured](#what-step-3-measured)) and is
+merged after step 2, when D11 to D13 are answered. Step 4 is not built. Until step 3 is merged
+the sizes stay as the [README](../../README.md#how-large-a-design-fits-today) states them.
 
 ## Why
 
@@ -152,7 +153,7 @@ Each step is its own branch with its own check before the merge.
 | 0 | Fixes the inventory found, sizes unchanged: the widths that follow a size computed in the packages (the hostlink's in its own, checked against the others in `system`), the build-time checks, the compiler's two missing checks | No | Built, 2026-12-08: results, coverage tables and synthesis counts identical before and after |
 | 1 | Testbench literals become package constants | No | Built, 2026-12-08: the two default depths are `DEFAULT_PROG_DEPTH` (`tile_pkg`) and `DEFAULT_XCHG_DEPTH` (`cluster_pkg`); results, the compiler's 91 output files, coverage tables and synthesis counts identical before and after |
 | 2 | Software interface version 2 at the default sizes: registers, load words, image, firmware, compiler, `SIZES` | Yes: the register offsets and the image | Built on its branch, 2026-12-09, [measured](#what-step-2-measured). Not merged before D7 to D10 are answered |
-| 3 | `AW` as a build-time choice. 10 to 12 first. 13 and 14 after the clock is measured | Only in a non-default build | Not built |
+| 3 | `AW` as a build-time choice. 10 to 12 first. 13 and 14 after the clock is measured | Only in a non-default build | Built on its branch, 2026-12-09, for 10 to 12, [measured](#what-step-3-measured). Not merged before step 2 is merged and D11 to D13 are answered |
 | 4 | `TW` up to 10. The second configuration in the full check. The 5,575-LUT design on the machine | Only in a non-default build | Not built |
 
 Found by the same inventory and fixed apart from this proposal on 2026-12-08: the compiler
@@ -298,6 +299,7 @@ each. `make ls-long` passed 4 of 4. Code coverage is closed in every component a
 level, where the table is the one of before (3,871 points hit and 211 excluded of 4,082). Every
 planted bug is caught: 5 in the cluster, 14 in the hostlink (the new one by all 7 register
 tests), 4 in the tile, 10 at the top level.
+
 ## Step 3 in detail: `AW` as a build-time choice
 
 The row address width becomes a choice of the build. The default stays 10 and nothing at the
@@ -376,11 +378,61 @@ measurement-only macro `LANESIM_AW_TRIAL`.
 Asked at step 4, with numbers: the load address is `AW` bits, so the program and the copy
 table hold at most 2^`AW` words. A copy table deeper than the rows needs its own size.
 
+### What step 3 measured
+
+Branch `feature/sizes-step3`, 2026-12-09. `AW` 10 is the default build. Its numbers are the ones
+of before step 3. LUTs, flip-flops and RAM blocks: Yosys `synth_xilinx` (`make synth AW=<n>`).
+Clocks: place and route for a Lattice ECP5-85, an estimate, seeds 1 and 2 (`make fmax AW=<n>`,
+`make fmax-lanesim AW=<n>`).
+
+| `AW` | Rows per tile | Tile LUTs | Tile flip-flops | Tile RAMB36 + RAMB18 | Tile clock, MHz | Slowest path of the tile, seed 1 |
+|---:|---:|---:|---:|---:|---:|---|
+| 10 | 1,024 | 1,378 | 1,715 | 4 + 5 | 164.2 and 165.3 | 6.09 ns, the program memory's read into `IF2` |
+| 11 | 2,048 | 1,643 | 1,810 | 4 + 9 | 166.5 and 165.5 | 6.01 ns, a state bank's read into the read stage |
+| 12 | 4,096 | 1,812 | 1,873 | 18 + 0 | 140.9 and 147.1 | 7.10 ns, the program memory's read into `IF2` |
+| 13, measured only | 8,192 | 2,568 | 2,033 | 36 + 0 | 117.9 and 116.1 | 8.48 ns, the same |
+| 14, measured only | 16,384 | 2,933 | 2,129 | 76 + 0 | 90.5 and 95.4 | 11.06 ns, the same |
+
+| `AW` | Cluster, 2 tiles: LUTs | Hostlink: LUTs | `hostlink_regs`: LUTs | `lanesim`, 2 tiles: LUTs | Flip-flops | RAMB36 + RAMB18 | `cluster_clk`, MHz | `host_clk`, MHz |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 10 | 292 | 318 | 106 | 4,608 | 4,438 | 13 + 10 | 158.2 and 158.8 | 90.0 and 92.8 |
+| 11 | 300 | 327 | 109 | 5,160 | 4,659 | 14 + 18 | 147.3 and 150.3 | 94.9 and 88.6 |
+| 12 | 300 | 333 | 113 | 5,468 | 4,815 | 44 + 0 | 119.6 and 112.0 | 84.1 and 88.4 |
+
+`mac12x6`, 6 copies of `mac12`, 2,803 LUTs and 168 flip-flops:
+
+| | `AW` 12 | `AW` 10 |
+|---|---|---|
+| Tiles the compiler needs, nothing forced | 2 | 7 (`scale.py`, not run on the machine) |
+| Rows used on the fullest tile | 4,086 of 4,096 | 1,022 of 1,024 |
+| LUTs run on all tiles together | 3,047 | 4,530 |
+| Rows copied per simulated cycle | 14 | 108 |
+| Cluster clocks per simulated cycle, the compiler's count | 2,659 | 880 |
+| Same, measured on the machine inside one `RUN` of 100 | 2,660.99 | |
+| Same, on the machine with a `RUN` of 1 per step | 59,648 | |
+
+A larger tile needs fewer tiles and runs less logic twice. A tile runs one instruction per
+clock, so the simulated cycle then takes more clocks, and the clock is slower.
+
+The check of the branch, 2026-12-09, from clean trees. The components were checked at commit
+3d27e25 and are unchanged after it. The top level was checked at b044a00.
+
+| Configuration | Ran | Result |
+|---|---|---|
+| `AW` 10 | The default level on seeds 1 and 2. `make ls-long`. Code coverage of every component and of the top level. Every planted bug on seed 1. `make synth`, the compiler's 91 output files | 15 of 15 steps on each seed, 4 of 4. Coverage closed: the tables of before, except the tile's 2 new lines of the new planted bug (85 of 94 lines hit, 9 excluded). The top level: 3,871 points hit and 211 excluded of 4,082. Caught: 5 in the tile, 5 in the cluster, 14 in the hostlink, the top level's 23 targets, their logs line for line those of step 2's check. Synthesis and the 91 files identical |
+| `AW` 12 | Every regression on seeds 1 and 2. Every planted bug on seed 1. `make ls-long`. Code coverage of the tile | Tile 14 and 5 tests, cluster 10 with 2 and with 3 tiles, hostlink 19, top level 66 of 66 (`mac12x6`'s 3 included): all pass, 0 mismatches, every closure test at 100 %. Caught: 5, 5, 14 and the top level's 23 targets. The tile's coverage closed: 85 of 94 lines, 13,646 of 13,794 toggle points |
+| `AW` 11 | Every regression on seed 1 | Tile 14 and 5, cluster 10 and 10, hostlink 19, top level 63 of 63: all pass, closure tests at 100 % |
+
+At `AW` 12 three planted bugs of the top level are caught with other counts than at `AW` 10
+([testbench README](../../src/uvm/README.md#at-another-aw)). Every other line of the 23 targets
+is the same.
+
 ## Decisions for the owner
 
 D1 to D6 were answered yes on 2026-12-08. D7 to D10 are details of step 2 that D2 left open.
-D11 to D13 are details of step 3. All seven are open, asked on 2026-12-08. Each step is built
-as recommended on its branch and is not merged before its questions are answered.
+D11 to D13 are details of step 3, asked on 2026-12-08. D14 follows from the clock measured in
+step 3 and decides what step 4 builds, asked on 2026-12-09. All eight are open. Each step is built as recommended on its branch
+and is not merged before its questions are answered.
 
 | | Question | Recommendation |
 |---|---|---|
@@ -397,3 +449,4 @@ as recommended on its branch and is not merged before its questions are answered
 | D11 | What does step 3 check at which `AW`: [the table above](#what-the-check-of-step-3-runs) (everything at 12, the regressions at 11), or everything at both? | The table above. 11 differs from 12 only in the compare's unequal halves, which the tile's regression exercises. Everything at both adds about 2 hours to every full check |
 | D12 | Code coverage at `AW` 12: closed in the tile only, in every component, or nowhere? | In the tile only. The compare and the memory addresses are the tile's. The other components carry the wider words through; their covergroups and planted bugs show that. Every component adds about 15 minutes, the top level 40 |
 | D13 | A new planted bug in the tile: the top bit of a row's address is dropped on the way to the state memory? | Yes. It is the bug this step can introduce. It must be caught at 10 and at 12 |
+| D14 | `AW` 13 and 14 (8,192 and 16,384 rows): D3 allows them, step 3 builds 10 to 12. The tile's clock estimate is 116 to 118 MHz at 13 and 90 to 95 MHz at 14, against 164 at 10 ([measured](#what-step-3-measured)). Allow them as the tile is, allow them only with one more register after the program memory, or stop at 12? | Allow them as the tile is, built and checked in step 4. The slower clock is paid only by a build that chooses those sizes. The register would be a new stage in the tile's fetch at every size, the default included, so the default tile would no longer be the verified one. That is its own proposal, if the clock at those sizes matters later |
