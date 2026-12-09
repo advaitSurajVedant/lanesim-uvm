@@ -58,9 +58,27 @@ defines it. The kinds of `LOAD` are the cluster's [load kinds](../cluster/README
 `addr[11]` of a `WRITE` or `READ`, `data[74:64]` of a `WRITE`, and every field but `op` and
 `data[31:0]` of a `RUN` are not used. Results come back in the order of their commands.
 
-The widths follow two constants of `hostlink_pkg`: `TILE_W` (4 tile bits) and `ROW_AW` (10 row
-address bits). They must be the cluster's and the tile's. The hostlink imports neither package, so
-`system` at the [top level](../../rtl/README.md#system-interface) checks them at build time.
+The widths follow two constants of `hostlink_pkg`: `TILE_W` (4 tile bits) and `ROW_AW` (row
+address bits, 10 by default). They must be the cluster's and the tile's. The hostlink imports
+neither package, so `system` at the [top level](../../rtl/README.md#system-interface) checks them
+at build time. Every width on this page is at the default `ROW_AW` = 10.
+
+`ROW_AW` is a choice of the build: it takes the macro `LANESIM_AW`, the same macro that sets the
+tile's `AW`, and is 10 without it. `make AW=<n> <target>` passes the macro to Verilator and to
+Yosys and builds under `build/aw<n>/`; without `AW`, or with `AW=10`, every path and command is
+the one on this page. The machine allows 10 to 12 (the tile's build-time check).
+
+| Width | Name | `AW` 10 | `AW` 11 | `AW` 12 |
+|---|---|---:|---:|---:|
+| A row field, `addr` of a `WRITE` or `READ` | `ROWF_W` = `ROW_AW` + 1 | 11 | 12 | 13 |
+| A load address | `LADDR_W` = `ROW_AW` | 10 | 11 | 12 |
+| `addr` | `ADDR_W` = 2 + `LADDR_W` | 12 | 13 | 14 |
+| `data` | `DATA_W` = 20 + 5 x `ROWF_W` | 75 | 80 | 85 |
+| `cmd` | `CMD_W` = 2 + `TILE_W` + `ADDR_W` + `DATA_W` | 93 | 99 | 105 |
+| Bits of `CMD2` held | `DATA_W` - 64 | 11 | 16 | 21 |
+
+Every register field position stays where it is: the largest, `ROW_AW` 12, needs a row field of
+13 of the 16 bits, a load address of 12 of 18 and data of 85 of 96.
 
 A `RUN` of N = 0 starts nothing. It answers with `error` and `cycles` as they are once the
 `READ`s before it have been answered. A `RUN` with `error` already high still runs one cycle,
@@ -378,7 +396,10 @@ make synth                # LUTs, flip-flops, LUTRAM
 make fmax                 # clock speed on a Lattice ECP5-85 (place and route), also with hostlink_regs
 make depth                # gates on the longest path into every register
 make help                 # every target
+make AW=12 regress        # the same targets for tiles of 4,096 rows, in build/aw12/
 ```
+
+`make depth` stays at `AW` 10: `tools/depth.py` takes no macros.
 
 ## Limits
 
