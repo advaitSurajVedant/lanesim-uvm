@@ -339,8 +339,15 @@ make perf                 # clocks per simulated cycle, driven directly, through
 make fmax                 # clock speed of system, system_cluster and lanesim, 2 tiles, Lattice ECP5-85
 make synth                # LUTs, flip-flops and RAMs of lanesim, 2 tiles, AMD 7 series
 make depth                # gates on the longest path into every register of system_cluster, then of lanesim, 2 tiles
+make synth AW=12          # the same with tiles of 2^12 rows: AW=<n>, 10 to 12, on any target but depth
 make help                 # every target
 ```
+
+`AW=<n>` sets the row address bits of every tile (the macro `LANESIM_AW`, which `tile_pkg::AW`
+and `hostlink_pkg::ROW_AW` take), 10 to 12, default 10. Verilator and Yosys get the macro, the
+compiler `--aw <n>`, and every output goes under `build/aw<n>/` (`build/aw12/synth/`). With 10
+every path is the one without `AW`. The firmware is the same at every `AW` and stays in `build/fw/`.
+`make depth` takes `AW` 10 only: `tools/depth.py` takes no macro.
 
 ## Limits
 

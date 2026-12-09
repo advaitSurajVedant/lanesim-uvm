@@ -786,8 +786,25 @@ Logs go to `build/rows3/logs/`, `build/acc<SPLIT>/design-logs/`, `build/acc<SPLI
 `build/ls_<LS_DESIGN>/logs/`. One build takes about 3 minutes (estimate); a `lanesim` build
 172 to 190 s with `JOBS=2` (measured).
 
+**Another `AW`.** `make <target> AW=<n>` runs any target above on tiles with `n` row address
+bits, 10 to 12 (the [tile](../components/tile/README.md) takes the macro `LANESIM_AW`; default
+10). Verilator and Yosys get `LANESIM_AW=<n>`, every `lsc.py` call gets `--aw <n>`, and every
+output goes under `build/aw<n>/` in place of `build/` (`build/aw12/acc2/`, `build/aw12/ls_acc2/`,
+`build/aw12/cov/`). The machine's tests get `+IMG_DIR=build/aw<n>`. The firmware does not depend
+on `AW`: it is built once, in `build/fw/`, and the machine of every `AW` loads that file. With
+`AW=10`, or without `AW`, every path and command is the one above. At `AW` 12 `make ls-regress`
+also runs [`mac12x6`](#requirements-1). `make depth` takes `AW` 10 only (`tools/depth.py` takes no
+macro).
+
+```bash
+make regress AW=12 SEED=2                      # the four sets on tiles of 4,096 rows
+make ls-sim AW=12 LS_DESIGN=mac12x6            # mac12x6's ls_smoke_test, AW 12 only
+make size-checks AW=12                         # each size check with the numbers of AW 12
+```
+
 | Knob | Default | Effect |
 |---|---:|---|
+| `AW=n` (`make`) | 10 | Row address bits of every tile: 10, 11 or 12. Builds under `build/aw<n>/` |
 | `+CYCLES=n` | per test | Simulated cycles |
 | `+HOST_NS`, `+CLUSTER_NS`, `+PHASE_NS` | 10, 10, 0 | Clock periods and the cluster clock's start, ns |
 | `+STALL=p`, `+STALL_MAX=n` | 0, 8 | % chance per host clock that the host stops taking results, and the longest stop |
