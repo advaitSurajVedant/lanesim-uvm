@@ -585,7 +585,7 @@ mismatches and the design's check.
 | Bit 3, row read data swapped | 7 of 7 | K2, K3, K4 | K2 143 of 334, K3 35 of 72, K4 1 of 1 |
 | Bit 4, one first flip-flop row | 7 of 7 | K0, K2, K3, K4, K5 | K0 1 of 57, K2 8 of 106, K3 4 of 18, K4 1 of 1, K5 2 of 4 |
 | Bit 5, `bus_ready` high | 7 of 7 | K4, K5 | K4 1 of 1, K5 3 of 4 |
-| Bit 6, `bus_addr[4]` low | 7 of 7, and `ls_mirror_test` (2026-12-07; seeds 1 to 8: K4 2 of 2 each) | K4, K5 | K4 1 of 1, K5 3 of 4 |
+| Bit 6, `bus_addr[4]` low | 7 of 7, and `ls_mirror_test` (2026-12-07; seeds 1 to 8: K4 2 of 2 each). Version 2, 2026-12-09, seed 1: 8 of 8 (`make mutant-ls MUT_MASK=0001000000`) | K0, K4, K5 (version 2) | Version 2: K0 1 of 1, K4 2 of 2, K5 3 of 4: `SIZES` read as 0, code 1, detail 2 |
 | Bit 7, `in_valid` high | 2 of 2 (`ls_run_test`, `ls_again_test`) | K1, K4, K5 | Not run. `ls_run_test`: K1 15 of 20, K4 1 of 1, K5 3 of 4 |
 | Bit 8, `pass` and `fail` swapped | 7 of 7 | K4 | K4 1 of 1 |
 | Bit 9, tile 0's `error` low (2026-12-07; seeds 1 to 8: caught on all 8, K4 2 of 5 each) | 1 of 1 (`ls_tile_error_test`) | K4 | Not run. `ls_tile_error_test`: K4 2 of 5: the 2 runs with tile 0 bad end with code 4 and with `pass` in place of code 3; tile 0's own `error` (probe) is high in both |
@@ -625,7 +625,17 @@ The 7 tests are `ls_smoke_test`, `ls_run_test`, `ls_long_test`, `ls_again_test`,
 which uses the same registers at other addresses. Bit 7 runs only the 2 tests with long
 gaps (see below). K1 shows only bit 7: the other bugs change no command the firmware sends
 before the end. Bits 5, 6 and 8 end the run before any result is compared, so only K4 and K5
-show them.
+show them; bit 6 also K0 since version 2.
+
+**Bit 6 with version 2 of the registers.** With `bus_addr[4]` tied low, `STATUS`, `RSP0`, `RSP1`
+and `SIZES` (`0x10` to `0x1C`) land on `CMD0` to `CMD3`. The firmware's first access is its load
+of `SIZES`, which reads `CMD3`: 0 after a reset. So every run of the firmware ends with code 1,
+detail 2, before any command: K0 sees `SIZES` read as 0, K4 the end and the accept rule, K5 the
+missing commands. In `ls_reset_test` no run reaches its cut point, so each cut waits its 400,000
+host clocks (93 s in all). `ls_mirror_test` does not read `SIZES`: its `RSP0` and `RSP1` loads
+read `CMD1` and `CMD2`, so no result is taken, and it fails on its sum (K4 2 of 2). Measured
+2026-12-09, seed 1. The sentence of [rtl/README.md](../rtl/README.md#planted-wiring-bugs) on bit 6
+stays true.
 
 ### Planted wiring bugs, stage 1 (pin level)
 

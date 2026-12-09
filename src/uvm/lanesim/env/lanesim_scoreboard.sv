@@ -383,7 +383,8 @@ class lanesim_scoreboard extends uvm_component;
     must    = lanesim_plan::bad_sizes(sizes_seen, msizes) != 0;
     if (refused == must) cmp[4]++;
     else bad(4, $sformatf("sizes word %h on a machine of %h: the rule %s it, the firmware %s it (%s)", sizes_seen,
-                          msizes, must ? "refuses" : "takes", refused ? "refused" : "took", got.convert2string()));
+                          msizes, must ? string'("refuses") : string'("takes"), refused ? string'("refused") : string'("took"),
+                          got.convert2string()));
   endfunction
 
   function void counts();
