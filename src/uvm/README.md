@@ -54,8 +54,8 @@ are compiled in unchanged from `src/components/tile/uvm/design/`: `lane_stim`, `
 
 | Class | File | Job |
 |---|---|---|
-| `design_driver` | `design/agent/design_driver.sv` | Loads every `tile<k>/prog.hex`, the first flip-flop rows, `xchg.hex` and the starting rows on the cluster's host side. Each cycle: writes the input rows of every tile that reads them, runs, reads the outputs. Counts clocks |
-| `design_xchg_word` | `design/agent/design_xchg_word.sv` | A function: an entry of `xchg.hex` (30 bits, as the table holds it) as the [load word of a copy entry](../components/cluster/README.md#loading), each field at `cluster_pkg`'s `XL_*`. The driver here and the system level's controller load every entry with it |
+| `design_driver` | `design/agent/design_driver.sv` | Loads every `tile<k>/prog.hex`, the first flip-flop rows, `xchg.hex` and the starting rows on the cluster's host side. It reads a line of each file in whole bytes of the word's width, as the [compiler](../components/compiler/README.md) writes it: `IW` and `XW` from the packages. Each cycle: writes the input rows of every tile that reads them, runs, reads the outputs. Counts clocks |
+| `design_xchg_word` | `design/agent/design_xchg_word.sv` | A function: an entry of `xchg.hex` (`XW` bits as the table holds it: 30, 32 and 34 at `AW` 10, 11 and 12) as the [load word of a copy entry](../components/cluster/README.md#loading), each field at `cluster_pkg`'s `XL_*`. The driver here and the system level's controller load every entry with it |
 | `design_monitor` | `design/agent/design_monitor.sv` | Passive. Collects the output rows, `HOST_RD_LAT` clocks after each read |
 | `design_env` | `design/env/design_env.sv` | Driver, monitor, the tile's `ref_monitor` and `lanes_scoreboard`. Named `lanes_env` by a typedef, so the tile's base test builds it |
 
@@ -120,9 +120,12 @@ Results come back in command order, so the controller does not wait for them. It
 expectation per command and sends the next cycle's commands while the last answers are still
 coming.
 
-**Scratch rows.** Rows 512 to 1,023 of every tile are the controller's. The design never uses
-them (the controller stops the test if it would). Directed tests write and read them between the
-design's cycles.
+**Scratch rows.** The upper half of every tile's rows is the controller's: from `ROWS` / 2 up,
+rows 512 to 1,023 at `AW` 10, 2,048 to 4,095 at `AW` 12. The design never uses them (the
+controller stops the test if it would). Directed tests write and read them between the design's
+cycles, so they reach the top address bit at every `AW`: `sys_neighbour_test` takes the first
+row of the upper half as a first flip-flop row and reads it back as a pair, and the closure
+test's toggle sweep writes and reads the last row.
 
 **Resets.** A reset loses every queued word. The controller empties its queue of expectations
 as `rst_n` falls; a result after that is an extra one. It then loads the design again and sends
