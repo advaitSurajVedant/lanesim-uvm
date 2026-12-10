@@ -5,7 +5,9 @@ Steps 0 and 1 are built and merged (2026-12-08). Step 2 is built on its branch (
 [detail](#step-2-in-detail-software-interface-version-2)) and is merged when D7 to D10 are
 answered. Step 3 is built on its branch (2026-12-09,
 [detail](#step-3-in-detail-aw-as-a-build-time-choice), [measured](#what-step-3-measured)) and is
-merged after step 2, when D11 to D13 are answered. Step 4 is not built. Until step 3 is merged
+merged after step 2, when D11 to D13 are answered. Step 4 is specified (2026-12-09,
+[detail](#step-4-in-detail-tw-as-a-build-time-choice)) and not built: on 2026-12-09 the owner
+asked for research on scaling across many devices first. Until step 3 is merged
 the sizes stay as the [README](../../README.md#how-large-a-design-fits-today) states them.
 
 ## Why
@@ -126,7 +128,9 @@ memory is the tiles' row and program memories, with a program as deep as the row
 | 96 | 14 | 500,000 | 250 Mbit | 11,800 |
 
 A simulated cycle takes the longest tile program, plus the rows copied between tiles, plus 16
-clocks (957 today, of them 203 rows copied).
+clocks (957 today, of them 203 rows copied). Measured again on 2026-12-09 with the compiler of
+step 3, for the 5,575 LUTs on 17 tiles: 1,032, of them 268 rows copied
+([step 4](#what-more-tiles-cost-trial)).
 
 So the formats stop being the limit. Block RAM and the repeat of logic across tiles become
 the limit, and the simulated speed falls with the depth of a tile. The proposals that follow
@@ -154,7 +158,7 @@ Each step is its own branch with its own check before the merge.
 | 1 | Testbench literals become package constants | No | Built, 2026-12-08: the two default depths are `DEFAULT_PROG_DEPTH` (`tile_pkg`) and `DEFAULT_XCHG_DEPTH` (`cluster_pkg`); results, the compiler's 91 output files, coverage tables and synthesis counts identical before and after |
 | 2 | Software interface version 2 at the default sizes: registers, load words, image, firmware, compiler, `SIZES` | Yes: the register offsets and the image | Built on its branch, 2026-12-09, [measured](#what-step-2-measured). Not merged before D7 to D10 are answered |
 | 3 | `AW` as a build-time choice. 10 to 12 first. 13 and 14 after the clock is measured | Only in a non-default build | Built on its branch, 2026-12-09, for 10 to 12, [measured](#what-step-3-measured). Not merged before step 2 is merged and D11 to D13 are answered |
-| 4 | `TW` up to 10. The second configuration in the full check. The 5,575-LUT design on the machine | Only in a non-default build | Not built |
+| 4 | `TW` up to 10. The second configuration in the full check. The 5,575-LUT design on the machine | Only in a non-default build, and the firmware's two limits of D15 | Specified, 2026-12-09, [detail](#step-4-in-detail-tw-as-a-build-time-choice). Not built |
 
 Found by the same inventory and fixed apart from this proposal on 2026-12-08: the compiler
 modelled the copy between tiles with a delay of 3 clocks, the cluster's is 5 since 2026-12-05.
@@ -427,12 +431,187 @@ At `AW` 12 three planted bugs of the top level are caught with other counts than
 ([testbench README](../../src/uvm/README.md#at-another-aw)). Every other line of the 23 targets
 is the same.
 
+## Step 4 in detail: `TW` as a build-time choice
+
+The tile number width becomes a choice of the build, as `AW` did in step 3. The default stays 4
+(16 tiles at most). The logic of the default build does not change; its firmware gets two
+higher limits (D15). Written on 2026-12-09. The build has not started.
+
+Numbers marked "trial" were measured on 2026-12-09 in a copy of the step 3 tree outside the
+repository, in which the one constant was changed. The build measures them again.
+
+### How a build chooses it
+
+| What | How |
+|---|---|
+| The choice | One macro, `LANESIM_TW`, default 4. `cluster_pkg::TW` and `hostlink_pkg::TILE_W` take it. No other file reads the macro. `system.sv` stops the build if the two differ (step 0) |
+| From the command line | `make TW=6 <target>`, alone or with `AW`: `make AW=12 TW=6 <target>` |
+| Build folders | The folder names every choice that is not the default: `build/tw5/`, `build/aw12tw6/`. `build/` and `build/aw12/` stay as they are |
+| Range | 4 to 10. The cluster's build-time check refuses any other value. `TILES` above 2^`TW` is refused since step 0 |
+| The whole check | `tools/run_checks.py --aw 12 --tw 6`, as `--aw` in step 3 |
+
+### What follows `TW`
+
+Bits, computed in the packages since step 0.
+
+| `TW` | Tiles at most | Copy entry, `AW` 10 | Copy entry, `AW` 12 | Command, `AW` 10 | Command, `AW` 12 |
+|---:|---:|---:|---:|---:|---:|
+| 4 | 16 | 30 | 34 | 93 | 105 |
+| 5 | 32 | 32 | 36 | 94 | 106 |
+| 6 | 64 | 34 | 38 | 95 | 107 |
+| 10 | 1,024 | 42 | 46 | 99 | 111 |
+
+The registers, the image and the firmware hold a tile number in 10 bits since step 2. They do
+not change with `TW`.
+
+### What changes, by component
+
+| Component | Change |
+|---|---|
+| Tile | None for `TW`: a tile does not know its number. For `AW` 13 and 14 see [below](#aw-13-and-14-d14) |
+| Cluster | `TW` from the macro, and its range check. The logic per tile (the load decode, the row port of every tile, the choice of the row a copy reads, the wait for every tile) is written over `TILES` already. Lint is clean at 17, 64 and 1,024 tiles (trial) |
+| Hostlink | `TILE_W` from the macro |
+| `system_cluster`, `system`, `lanesim` | None in the logic. Comments and messages that say 16 say 2^`TW` |
+| Compiler | New flag `--tw N`, 4 to 10, default 4. It sets the limit of `--tiles` (2^N) and the layout of `xchg.hex`, the copy entry as the table holds it (2 x (`TW` + `RW`) bits, in whole bytes). The image does not change with it. At the default every output file is byte-identical |
+| Firmware | Only the two limits of D15 |
+| Testbenches | Sizes from the packages (step 1). What still assumes 16 tiles follows the package |
+
+### What more tiles cost (trial)
+
+The cluster alone, Yosys `synth_xilinx`:
+
+| `TW` | Tiles | LUTs | Flip-flops |
+|---:|---:|---:|---:|
+| 4 | 2 | 292 | 269 |
+| 4 | 16 | 1,633 | 423 |
+| 6 | 2 | 300 | 273 |
+| 6 | 16 | 1,797 | 427 |
+| 6 | 32 | 3,306 | 603 |
+| 6 | 64 | 6,438 | 955 |
+| 10 | 2 | 307 | 281 |
+| 10 | 64 | 8,407 | 963 |
+
+A tile more costs the cluster about 100 LUTs at `TW` 6 (the tile itself is 1,378). Most of it
+is the choice of one tile's row, 64 bits wide, out of `TILES`.
+
+The cluster's clock, with a register on every port so that only its own logic is timed
+(ECP5-85 estimate, seeds 1 and 2):
+
+| Tiles | Clock, MHz | Slowest path, seed 1 |
+|---:|---|---|
+| 2 | 163.9 and 164.1 | 6.10 ns, the copy table's read |
+| 16 | 160.2 and 163.1 | 6.24 ns, the same |
+| 32 | 136.4 and 138.7 | 7.33 ns, the choice of the row a copy reads |
+| 64 | 121.7 and 115.7 | 8.22 ns, the choice of the row the host reads |
+
+Without the port registers the same two paths give 157 to 166 MHz at 32 tiles and 128 to 136 at
+64: the tiles' row outputs are then not placed. With real tiles the wires are longer than in
+either estimate. 16 real tiles do not fit the FPGA the estimate uses: a tile takes 13 of its 208
+block RAMs, and the cluster 2.
+
+How the compiler splits more copies of `mac12` (`scale.py`, nothing forced):
+
+| Copies | LUTs | `AW` | Tiles needed | LUTs run on all tiles | Rows copied | Longest tile program | Cluster clocks per simulated cycle |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 12 | 5,575 | 10 | 17 | 10,039 | 268 | 748 | 1,032 |
+| 24 | 11,168 | 10 | 40 | 24,108 | 764 | 783 | 1,563 |
+| 12 | 5,575 | 12 | 3 | 5,876 | 19 | 2,763 | 2,798 |
+| 24 | 11,168 | 12 | 5 | 12,248 | 64 | 2,774 | 2,855 |
+| 44 | 20,437 | 10 | 60 | 37,621 | 1,032 | 766 | 1,814 |
+
+The last row is refused today: the copy table holds 1,024 entries. It was measured with the
+table's limit raised in the trial. Twice the design needs 2.4 times the tiles at `AW` 10: more
+of the logic runs on more than one tile. That is the split's cost, which this proposal does
+not change. More small tiles still give the shorter simulated cycle: 1,563 clocks on 40 tiles
+of 1,024 rows against 2,855 on 5 tiles of 4,096 rows.
+
+### The top bits of a tile number, by level
+
+| Level | A real tile above 15 | A tile that is not there, with a top bit set |
+|---|---|---|
+| Hostlink alone | Commands carry every tile number, 0 to 2^`TW` - 1, as today | |
+| Cluster alone (tile responders) | The build with 2^`TW` responders: 64 at `TW` 6, 16 today. It runs the 7 tests that need no missing tile | The build with 3 responders, every test: tiles 3 to 2^`TW` - 1 are not there |
+| Tiles + cluster, 17 real tiles | The row-level tests reach tile 16: loads, row accesses, copies from and to it | |
+| System | | New: a load and a row access name tile 2^(`TW` - 1) + k for a real tile k. Both must end in the error, and tile k must not change |
+| Machine | `mac12x12` on 17 tiles: tile 16 holds part of the design | |
+
+Covergroup bins follow the package: one bin per tile number at the hostlink, one per real tile
+and one for the others at the cluster.
+
+### New planted bugs
+
+| Where | Bug | Must be caught by |
+|---|---|---|
+| Cluster, bit 5 | A copy's destination tile loses its top bit on the way to the tiles' write enables | The cluster's tests on the build with 2^`TW` responders, at `TW` 4 (16) and at `TW` 6 (64) |
+| Top level, bit 10 | The top bit of the load port's tile number is tied low between the hostlink and the cluster | The system tests at every configuration (the new stimulus above). The machine with 17 tiles: tile 16's program lands in tile 0 |
+
+### The design that does not fit today
+
+`mac12x12`: 12 copies of `mac12` side by side, as `mac12x6` has 6. 5,575 LUTs, 336 flip-flops,
+290 input rows, 336 output rows.
+
+| What | Value |
+|---|---|
+| Machine | `AW` 10, `TW` 5, `lanesim` with 17 tiles: `make TW=5 ls-one LS_DESIGN=mac12x12` |
+| Split (trial) | 17 tiles of 344 to 747 LUTs. Tile 16 holds 431 LUTs and 13 flip-flops. 268 rows copied. The image is 32,976 words |
+| Test | `ls_long_test` with 3 steps, against Verilator on 64 lanes, 0 mismatches |
+| In which check | The full check only, seed 1 |
+| Trial, with both limits of D15 raised and no testbench change | The testbench builds in 392 s. `ls_long_test`: 644 simulated cycles, 0 mismatches, 22 minutes. `ls_smoke_test`: 8 cycles, 26 minutes. `ls_run_test` with 16 steps: 94 cycles, 41 minutes. All three pass |
+| Why one test | A step costs 162,000 host clocks whatever its length: the firmware writes 290 input rows and reads 336 output rows around it. The test with the fewest steps compares the most cycles a minute |
+
+### What the check of step 4 runs
+
+| Configuration | What | Must hold |
+|---|---|---|
+| `AW` 10, `TW` 4, the default | Everything as today | Results, the compiler's output files, coverage tables and synthesis counts identical before and after, apart from the new tests, the two new planted bugs and the firmware's two limits |
+| `AW` 12, `TW` 6, the second configuration (D5) | Every component's regression and the top level's, seeds 1 and 2. The cluster with 3 and with 64 responders. Every planted bug, seed 1. Code coverage closed in the tile (D12) and in the cluster, where the tile number's logic is | All pass, every planted bug caught |
+| `AW` 10, `TW` 5, 17 tiles | The row-level tests on `system_cluster` with 17 real tiles. `mac12x12` on the machine. The top level's new planted bug on it, with the same test | All pass, 0 mismatches, the bug caught |
+| `AW` 14, `TW` 10, the largest machine the formats hold | Every component's regression (the cluster with 3 responders) and the top level's with today's designs, seed 1. Lint with 1,024 tiles | All pass |
+| `AW` 11, `TW` 4 | Every regression, seed 1, as in step 3 | All pass |
+| `AW` 13, `TW` 4 | The tile's regression, seed 1 (the compare's halves are 6 and 7 bits) | All pass |
+
+`AW` 12 with `TW` 4, step 3's second configuration, is no longer run: the tile is the same and
+every other component is checked with the wider tile number. The rows for `AW` 13 and 14 follow
+D14. If the owner stops at 12, the largest machine is `AW` 12 with `TW` 10 and the last row
+goes.
+
+Measured and reported: LUTs and flip-flops of the cluster at 2, 16, 32 and 64 tiles and of
+`lanesim` at 2 and 17 tiles; the cluster's clock at 2, 16, 32 and 64 tiles; the clock of
+`lanesim` with 15 tiles, the most real tiles that fit the FPGA of the estimate (13 block RAMs
+a tile, 10 for the rest, 208 in all); the image, the load time and the clocks per simulated
+cycle of `mac12x12`; LUTs, flip-flops, RAM blocks and clocks of `lanesim` at `AW` 14.
+
+### `AW` 13 and 14 (D14)
+
+Specified as D14 recommends: allowed as the tile is.
+
+| Part | Step 4 |
+|---|---|
+| Range | The tile's build-time check allows 10 to 14. The measurement-only macro `LANESIM_AW_TRIAL` goes |
+| Compare with the first flip-flop row | As step 3 computes it: halves of 6 and 7 bits at 13, 7 and 7 at 14, tables of up to 128 entries. These are the builds step 3 measured |
+| Checked | At 14 with `TW` 10 and at 13, as the table above says |
+| Clock | The tile's is measured ([step 3](#what-step-3-measured)): 116 to 118 MHz at 13, 90 to 95 at 14 |
+
+### Two limits that stay in this step
+
+| Limit | Numbers | Where it goes |
+|---|---|---|
+| The load address is `AW` bits, so the copy table and the program hold at most 2^`AW` words, whatever the tile count. D3 allows depths up to 2^18 | At 1,024 rows: 268 entries at 17 tiles, 764 at 40, and 1,032 at 60, which the compiler refuses (trial, above) | Not in this step. D19 asks for a step 5 that makes the load address its own build choice |
+| The cluster's choice of one tile's row grows with `TILES` and becomes its slowest path from 32 tiles | The clock table above | A register in that choice would add a clock to every copy at every size, the default included. Its own proposal, if the clock at those sizes matters |
+
+### Decided inside D1 and D5, open to the owner's veto
+
+The macro name `LANESIM_TW`, `make TW=<n>`, the build folder names, the compiler's flag `--tw`.
+The second configuration's machine design stays `mac12x6` on 2 tiles, as in step 3.
+
 ## Decisions for the owner
 
 D1 to D6 were answered yes on 2026-12-08. D7 to D10 are details of step 2 that D2 left open.
 D11 to D13 are details of step 3, asked on 2026-12-08. D14 follows from the clock measured in
-step 3 and decides what step 4 builds, asked on 2026-12-09. All eight are open. Each step is built as recommended on its branch
-and is not merged before its questions are answered.
+step 3 and decides what step 4 builds, asked on 2026-12-09. D15 to D20 are details of step 4,
+asked on 2026-12-09 with its specification. All fourteen, D7 to D20, are open. Steps 2 and 3
+are built as recommended on their branches. No step is merged before its questions are
+answered.
 
 | | Question | Recommendation |
 |---|---|---|
@@ -450,3 +629,9 @@ and is not merged before its questions are answered.
 | D12 | Code coverage at `AW` 12: closed in the tile only, in every component, or nowhere? | In the tile only. The compare and the memory addresses are the tile's. The other components carry the wider words through; their covergroups and planted bugs show that. Every component adds about 15 minutes, the top level 40 |
 | D13 | A new planted bug in the tile: the top bit of a row's address is dropped on the way to the state memory? | Yes. It is the bug this step can introduce. It must be caught at 10 and at 12 |
 | D14 | `AW` 13 and 14 (8,192 and 16,384 rows): D3 allows them, step 3 builds 10 to 12. The tile's clock estimate is 116 to 118 MHz at 13 and 90 to 95 MHz at 14, against 164 at 10 ([measured](#what-step-3-measured)). Allow them as the tile is, allow them only with one more register after the program memory, or stop at 12? | Allow them as the tile is, built and checked in step 4. The slower clock is paid only by a build that chooses those sizes. The register would be a new stage in the tile's fetch at every size, the default included, so the default tile would no longer be the verified one. That is its own proposal, if the clock at those sizes matters later |
+| D15 | The firmware keeps a design's input rows and output rows in the CPU's RAM, at most 256 of each, and the compiler checks the same. `mac12x12` has 290 and 336. Raise both limits to 1,024, or take a design with fewer rows for the 17 tiles? | Raise both to 1,024. 9 copies are the most that stay inside 256 output rows, and they need 11 tiles (trial). The two lists then take 8 kB of the CPU's 16 kB RAM, 2 kB today. Cost: one new firmware binary for every configuration, and the compiler's two limits follow. The default machine's results must stay identical |
+| D16 | Where does the design that does not fit today run: on a machine of `AW` 10, `TW` 5 and 17 tiles, with one test, in the full check only? | Yes. It is the default tile with one tile bit more, and tile 16 has the new top bit set. At 4,096 rows the same design needs 3 tiles (trial), so the second configuration would not reach a tile above 15. The one test is `ls_long_test`: 644 simulated cycles compared in 22 minutes (trial). Cost: about 1 hour in every full check (two builds of 6.5 minutes, the test with and without the planted bug, and the row-level tests on 17 real tiles, which are not measured) |
+| D17 | What does step 4 check at which sizes: [the table above](#what-the-check-of-step-4-runs)? It replaces step 3's run at `AW` 12 with `TW` 4 by the second configuration | The table. The second configuration gets everything. Each other size gets what only it can show: 17 tiles a real tile above 15, the largest machine every field at its full width, `AW` 11 and 13 the compare's unequal halves. The largest machine adds about 1 hour to every full check (estimate, from step 3's run at `AW` 11) |
+| D18 | Two new planted bugs: in the cluster, a copy's destination tile loses its top bit; at the top level, the top bit of the load port's tile number is tied low between the hostlink and the cluster? | Yes. Both are the bug this step can introduce: a tile number cut to its old width. The cluster's planted bugs go from 5 to 6, the top level's from 10 to 11 and its targets from 23 to 25 |
+| D19 | The load address is `AW` bits, so the copy table holds at most 2^`AW` entries, although D3 allows depths up to 2^18. On tiles of 1,024 rows a design of 20,437 LUTs needs 1,032 entries and is refused (trial). Add a step 5 that makes the load address its own build choice, up to 18 bits, or leave the table until the proposal that copies more than one row per clock? | Add step 5, after step 4. More tiles are the faster way to a larger design (11,168 LUTs: 1,563 clocks per simulated cycle on 40 tiles of 1,024 rows, 2,855 on 5 tiles of 4,096), and that way ends at 60 tiles of 1,024 rows with today's table. Cost: a third build choice, a wider command and length counter in a build that uses it, one more size in the full check. Step 4 does not wait for it |
+| D20 | The cluster's own clock estimate falls from 164 MHz at 2 tiles to 136 to 139 at 32 and 116 to 122 at 64 (trial): the choice of one tile's row becomes its slowest path. Take it as measured, or add a register to that choice? | Take it as measured. The slower clock is paid only by a build with that many tiles. The register would add a clock to every copy and every host read at every size, the default included, so the default cluster would no longer be the verified one. That is its own proposal, if the clock at those sizes matters later |
