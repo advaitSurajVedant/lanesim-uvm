@@ -393,7 +393,7 @@ per simulated cycle are queued during the 48 clocks of the run.
 ## Run it
 
 ```bash
-../tools/setup_tools.sh   # once: Yosys, Verilator, UVM into ~/tools
+../../../tools/setup_tools.sh # once: Yosys, Verilator, UVM into ~/tools
 make lint                 # Verilator lint of the RTL
 make regress              # UVM: every test against the cluster model, both levels
 make regress-regs         # UVM: the register front-end's tests only

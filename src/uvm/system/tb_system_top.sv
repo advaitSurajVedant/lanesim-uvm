@@ -1,7 +1,7 @@
 // tb_system_top: the system (the hostlink and system_cluster, the cluster with its real tiles)
 // running a split design, 64 reference copies of the design, and the UVM test that drives both.
 //
-//   make sim TEST=sys_ratio_test SEED=3           make regress
+//   make sim TEST=sys_ratio_test SEED=3           make sys-regress
 //
 // Two clocks, each with its own period, and the cluster clock starts PHASE_NS after the host
 // clock: +HOST_NS=10 +CLUSTER_NS=13.7 +PHASE_NS=2.9 (ns), as in the hostlink's testbench. A

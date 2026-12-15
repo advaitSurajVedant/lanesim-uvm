@@ -231,7 +231,7 @@ registers) is 47 at `AW` 10 and one more per step of `AW`.
 ## Run it
 
 ```bash
-../tools/setup_tools.sh   # once: Yosys, Verilator, UVM into ~/tools
+../../../tools/setup_tools.sh # once: Yosys, Verilator, UVM into ~/tools
 make compile              # the test design becomes a program in build/acc/
 make isa-regress          # UVM: random and directed programs
 make regress              # UVM: the test design on the tile against its own RTL

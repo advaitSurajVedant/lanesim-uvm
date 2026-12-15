@@ -173,9 +173,9 @@ one in the clock of `tile_done`, so each of the two cover points has at least 1 
 seed. The third is random; here it fell before `tile_done`. In `rows_error_test` alone, seed 1,
 it fell in the clock of `tile_done`: 1 and 2.
 
-With 1 tile, 7 of 9 tests pass. `rows_xchg_test` and `rows_closure_test` stop: their tables of
-300 and 1,024 entries do not fit the rows of 1 tile ("only 150 of 300 table entries fit the
-rows"). This is a limit of the test, not of the cluster.
+With 1 tile, measured 2026-12-05 on the 9 tests of then (before `rows_count_test`), 7 passed.
+`rows_xchg_test` and `rows_closure_test` stopped: their tables of 300 and 1,024 entries do not
+fit the rows of 1 tile ("only 150 of 300 table entries fit the rows"). This is a limit of the test, not of the cluster.
 
 ## Do the tests fail when they should?
 
