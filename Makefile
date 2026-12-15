@@ -24,31 +24,12 @@
 
 SEED      ?= 1
 TILES     ?= 3
-# Parallel C++ jobs for Verilator builds. The UVM build has a few files that each need about
-# 2 GB of RAM to compile, so this stays at 4 or fewer.
-JOBS      ?= $(shell n=$$(nproc 2>/dev/null || echo 4); [ $$n -gt 4 ] && n=4; echo $$n)
-TOOLS     ?= $(HOME)/tools
-UVM_HOME  ?= $(TOOLS)/uvm-2017-1.0/src
-VERILATOR ?= verilator
-PYTHON    ?= python3
-AW        ?= 10
-
-ifeq ($(AW),10)
-  B       := build
-  AW_VLT  :=
-  AW_SYN  :=
-  AW_LSC  :=
-else
-  B       := build/aw$(AW)
-  AW_VLT  := +define+LANESIM_AW=$(AW)
-  AW_SYN  := -D LANESIM_AW=$(AW)
-  AW_LSC  := --aw $(AW)
-endif
-
-# Use tools installed by tools/setup_tools.sh if they are there.
-ifneq ($(wildcard $(TOOLS)/oss-cad-suite/bin/verilator),)
-  export PATH := $(TOOLS)/oss-cad-suite/bin:$(PATH)
-endif
+HELP_WIDTH := 20
+HELP_MORE  = @echo "  AW=<n> on any target but depth: tiles with n row address bits, 10 to 12 (default 10), under build/aw<n>/"
+TAKES_AW   := yes
+# JOBS, TOOLS, UVM_HOME, VERILATOR, PYTHON, the AW settings, VLT_QUIET, need_uvm and help.
+include tools/common.mk
+AW_SYN    := $(AW_DEF)
 
 # The RTL in compile order. src/rtl/system.f (the hostlink, the cluster, the tiles) and
 # src/rtl/system_cluster.f (the cluster and the tiles) are the lists; the tools read them too.
@@ -58,11 +39,6 @@ SC_RTL := $(addprefix src/rtl/,$(shell cat src/rtl/system_cluster.f))
 # configuration switches the vendored core's warnings off for that file only.
 LS_RTL := $(addprefix src/rtl/,$(shell cat src/rtl/lanesim.f))
 CPU_VLT := src/components/cpu/rtl/cpu_vendor.vlt
-
-.PHONY: help
-help: ## list the targets
-	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-20s %s\n", $$1, $$2}'
-	@echo "  AW=<n> on any target but depth: tiles with n row address bits, 10 to 12 (default 10), under build/aw<n>/"
 
 # ---- The design: acc_checked split over SPLIT tiles by the compiler ---------------------------
 SPLIT         ?= 2
@@ -108,7 +84,6 @@ $(FW_HEX): $(FW_DEPS)
 	@$(RV_PREFIX)size build/fw/lanesim_fw.elf | tee build/fw/size.txt
 
 # ---- UVM, common to every set -------------------------------------------------------------------
-VLT_QUIET := -Wno-fatal -Wno-lint -Wno-style
 # The +incdir paths stand for the root the SystemVerilog `include lines were written against:
 # src/ for "uvm/system/...", src/components/ for "tile/uvm/...", and the hostlink and cluster
 # folders for the includes of their own packages.
@@ -120,11 +95,6 @@ UVM_FLAGS := --binary -j $(JOBS) --assert --timing --timescale 1ns/1ps $(VLT_QUI
 # The components' own assertions stay bound in: tile_sva and cluster_sva in every set, hostlink_sva
 # through the hostlink. system_cluster_sva checks the wires between the cluster and its tiles.
 SC_SVA := src/components/tile/uvm/sva/tile_sva.sv src/components/cluster/uvm/sva/cluster_sva.sv src/uvm/sva/system_cluster_sva.sv
-
-define need_uvm
-	@test -f $(UVM_HOME)/uvm_pkg.sv || \
-	  (echo "UVM sources not found at $(UVM_HOME); run tools/setup_tools.sh or set UVM_HOME"; false)
-endef
 
 # ---- Tiles + cluster, row level: src/components/cluster/uvm/rows/ on system_cluster with TILES real tiles ------
 ROWS_DIR   := $(B)/rows$(TILES)

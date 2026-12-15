@@ -9,45 +9,18 @@ TILES     ?= 3
 # AW=<n> builds every target for tiles with that row address width (tile_pkg::AW, set by the macro
 # LANESIM_AW), 10 to 12, under build/aw<n>/. Without it, or with 10, AW is the default, 10, and
 # every path and command is build/... as it is without AW.
-AW        ?= 10
-ifeq ($(AW),10)
-  B       := build
-  AW_VLT  :=
-  AW_SYN  :=
-else
-  B       := build/aw$(AW)
-  AW_VLT  := +define+LANESIM_AW=$(AW)
-  AW_SYN  := -D LANESIM_AW=$(AW)
-endif
-# Parallel C++ jobs for Verilator builds. The UVM build has a few files that each need about
-# 2 GB of RAM to compile, so this stays at 4 or fewer.
-JOBS      ?= $(shell n=$$(nproc 2>/dev/null || echo 4); [ $$n -gt 4 ] && n=4; echo $$n)
-TOOLS     ?= $(HOME)/tools
-UVM_HOME  ?= $(TOOLS)/uvm-2017-1.0/src
-VERILATOR ?= verilator
-PYTHON    ?= python3
-
-# Use tools installed by ../../../tools/setup_tools.sh if they are there.
-ifneq ($(wildcard $(TOOLS)/oss-cad-suite/bin/verilator),)
-  export PATH := $(TOOLS)/oss-cad-suite/bin:$(PATH)
-endif
+HELP_WIDTH := 14
+TAKES_AW  := yes
+# JOBS, TOOLS, UVM_HOME, VERILATOR, PYTHON, the AW settings, VLT_QUIET, need_uvm and help.
+include ../../../tools/common.mk
+AW_SYN    := $(AW_DEF)
 
 # The cluster's RTL in compile order. rtl/cluster.f is the one list.
 RTL := $(addprefix rtl/,$(shell cat rtl/cluster.f))
 
-.PHONY: help
-help: ## list the targets
-	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-14s %s\n", $$1, $$2}'
-
-VLT_QUIET := -Wno-fatal -Wno-lint -Wno-style
 # -Werror-USERFATAL: a build-time check that fails ($fatal in a generate) stops the build.
 UVM_FLAGS := --binary -j $(JOBS) --assert --timing $(VLT_QUIET) -Wno-SYMRSVDWORD -Wno-ZERODLY \
   -Wno-CONSTRAINTIGN -Werror-USERFATAL +define+UVM_NO_DPI +define+LANESIM_UVM +incdir+$(UVM_HOME) $(AW_VLT)
-
-define need_uvm
-	@test -f $(UVM_HOME)/uvm_pkg.sv || \
-	  (echo "UVM sources not found at $(UVM_HOME); run tools/setup_tools.sh or set UVM_HOME"; false)
-endef
 
 # ---- Row-level UVM: the cluster alone, random programs and exchange tables against a model ------
 ROWS_DIR   := $(B)/rows$(TILES)

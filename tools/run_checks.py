@@ -26,9 +26,9 @@ Each step runs in its folder with JOBS (and SEED, if given) and writes build/che
 The table is also written to build/checks/summary.txt. Exit code 0 only if nothing failed.
 
 --aw N (10 to 12): every make step gets AW=N (tiles with N row address bits) and the logs and the
-summary go to build/awN/checks/. A step whose folder's Makefile does not take AW (no `AW ?=`
-line: the cpu), the pytest of a software component, check_repo and main-fw (the firmware does not
-depend on AW) are shown as `skipped`: they would repeat the default run. So is `depth`, which
+summary go to build/awN/checks/. A step whose folder's Makefile does not take AW (no
+`TAKES_AW := yes` line: the cpu), the pytest of a software component, check_repo and main-fw
+(the firmware does not depend on AW) are shown as `skipped`: they would repeat the default run. So is `depth`, which
 takes AW 10 only (tools/depth.py takes no macro). Without --aw, or with 10, nothing changes.
 """
 import argparse
@@ -71,9 +71,9 @@ def make_targets(folder):
 
 
 def takes_aw(folder):
-    """True if the folder's Makefile has a line `AW ?= ...`."""
+    """True if the folder's Makefile has the line `TAKES_AW := yes` (tools/common.mk then sets AW)."""
     mk = folder / 'Makefile'
-    return mk.exists() and re.search(r'^AW\s*\?=', mk.read_text(), re.M) is not None
+    return mk.exists() and re.search(r'^TAKES_AW\s*:=\s*yes\s*$', mk.read_text(), re.M) is not None
 
 
 def has_pytest(folder):
