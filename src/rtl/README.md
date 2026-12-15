@@ -358,9 +358,10 @@ changed, the same two builds gave 146.0 to 148.8 MHz and 153.8 to 161.9 MHz.
 
 ## Run it
 
-From the main directory of the repository:
+The targets are in the main directory's `Makefile`:
 
 ```bash
+cd ../..                  # the main directory of the repository
 tools/setup_tools.sh      # once: Yosys, Verilator, UVM into ~/tools
 make lint                 # Verilator lint of lanesim, system and system_cluster, 1, 2, 3 and 16 tiles, each planted bug
 make size-checks          # each build-time size check: lint with TILES, XCHG_DEPTH, PROG_DEPTH or the tile's AW out of range, or a depth not a power of two, must stop
