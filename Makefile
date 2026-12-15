@@ -24,31 +24,13 @@
 
 SEED      ?= 1
 TILES     ?= 3
-# Parallel C++ jobs for Verilator builds. The UVM build has a few files that each need about
-# 2 GB of RAM to compile, so this stays at 4 or fewer.
-JOBS      ?= $(shell n=$$(nproc 2>/dev/null || echo 4); [ $$n -gt 4 ] && n=4; echo $$n)
-TOOLS     ?= $(HOME)/tools
-UVM_HOME  ?= $(TOOLS)/uvm-2017-1.0/src
-VERILATOR ?= verilator
-PYTHON    ?= python3
-AW        ?= 10
-
-ifeq ($(AW),10)
-  B       := build
-  AW_VLT  :=
-  AW_SYN  :=
-  AW_LSC  :=
-else
-  B       := build/aw$(AW)
-  AW_VLT  := +define+LANESIM_AW=$(AW)
-  AW_SYN  := -D LANESIM_AW=$(AW)
-  AW_LSC  := --aw $(AW)
-endif
-
-# Use tools installed by tools/setup_tools.sh if they are there.
-ifneq ($(wildcard $(TOOLS)/oss-cad-suite/bin/verilator),)
-  export PATH := $(TOOLS)/oss-cad-suite/bin:$(PATH)
-endif
+HELP_WIDTH := 20
+HELP_MORE  = @echo "  AW=<n> on any target but depth: tiles with n row address bits, 10 to 12 (default 10), under build/aw<n>/"
+TAKES_AW   := yes
+# JOBS, TOOLS, UVM_HOME, VERILATOR, PYTHON, the AW settings, VLT_QUIET, need_uvm, help and the
+# cpu program helpers (CPU_RAM_BYTES, need_rv_gcc, rv_hex).
+include tools/common.mk
+AW_SYN    := $(AW_DEF)
 
 # The RTL in compile order. src/rtl/system.f (the hostlink, the cluster, the tiles) and
 # src/rtl/system_cluster.f (the cluster and the tiles) are the lists; the tools read them too.
@@ -58,11 +40,6 @@ SC_RTL := $(addprefix src/rtl/,$(shell cat src/rtl/system_cluster.f))
 # configuration switches the vendored core's warnings off for that file only.
 LS_RTL := $(addprefix src/rtl/,$(shell cat src/rtl/lanesim.f))
 CPU_VLT := src/components/cpu/rtl/cpu_vendor.vlt
-
-.PHONY: help
-help: ## list the targets
-	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-20s %s\n", $$1, $$2}'
-	@echo "  AW=<n> on any target but depth: tiles with n row address bits, 10 to 12 (default 10), under build/aw<n>/"
 
 # ---- The design: acc_checked split over SPLIT tiles by the compiler ---------------------------
 SPLIT         ?= 2
@@ -98,17 +75,14 @@ FW_HEX    := build/fw/lanesim_fw.hex
 fw: $(FW_HEX) ## build the firmware into build/fw/lanesim_fw.hex and print its sizes (needs riscv64-unknown-elf-gcc)
 
 $(FW_HEX): $(FW_DEPS)
-	@command -v $(RV_PREFIX)gcc >/dev/null || \
-	  (echo "$(RV_PREFIX)gcc not found: see tools/setup_tools.sh for how to install it"; false)
+	$(need_rv_gcc)
 	@mkdir -p build/fw
 	$(RV_PREFIX)gcc $(FW_FLAGS) -o build/fw/lanesim_fw.elf $(CPU_SW)/cpu_start.S $(FW_SRCS)
-	$(RV_PREFIX)objcopy -O binary --pad-to=0x4000 --gap-fill=0 build/fw/lanesim_fw.elf build/fw/lanesim_fw.bin
-	od -An -tx4 -v -w4 build/fw/lanesim_fw.bin > $@
+	$(call rv_hex,build/fw/lanesim_fw.elf,build/fw/lanesim_fw.bin,$@)
 	$(RV_PREFIX)objdump -d build/fw/lanesim_fw.elf > build/fw/lanesim_fw.dis
 	@$(RV_PREFIX)size build/fw/lanesim_fw.elf | tee build/fw/size.txt
 
 # ---- UVM, common to every set -------------------------------------------------------------------
-VLT_QUIET := -Wno-fatal -Wno-lint -Wno-style
 # The +incdir paths stand for the root the SystemVerilog `include lines were written against:
 # src/ for "uvm/system/...", src/components/ for "tile/uvm/...", and the hostlink and cluster
 # folders for the includes of their own packages.
@@ -120,11 +94,6 @@ UVM_FLAGS := --binary -j $(JOBS) --assert --timing --timescale 1ns/1ps $(VLT_QUI
 # The components' own assertions stay bound in: tile_sva and cluster_sva in every set, hostlink_sva
 # through the hostlink. system_cluster_sva checks the wires between the cluster and its tiles.
 SC_SVA := src/components/tile/uvm/sva/tile_sva.sv src/components/cluster/uvm/sva/cluster_sva.sv src/uvm/sva/system_cluster_sva.sv
-
-define need_uvm
-	@test -f $(UVM_HOME)/uvm_pkg.sv || \
-	  (echo "UVM sources not found at $(UVM_HOME); run tools/setup_tools.sh or set UVM_HOME"; false)
-endef
 
 # ---- Tiles + cluster, row level: src/components/cluster/uvm/rows/ on system_cluster with TILES real tiles ------
 ROWS_DIR   := $(B)/rows$(TILES)
@@ -310,11 +279,11 @@ LS_FAULT_HEX  := build/fw/ls_fault.hex
 LS_MIRROR_HEX := build/fw/ls_mirror.hex
 LS_FW_TESTS   := $(LS_FAULT_HEX) $(LS_MIRROR_HEX)
 LS_ARGS       := --test-args ls_fault_test=+FW=$(LS_FAULT_HEX) --test-args ls_mirror_test=+FW=$(LS_MIRROR_HEX)
-# mac4: the cpu streams 5,190 words and sends 132 commands per step, so a run needs more than the
-# default 400,000 host clocks. In make regress ls_run_test and ls_long_test run fewer steps
-# (+STEPS), and ls_tile_error_test only tile 3 (the tile no other design has), to keep make check's
-# default level within its time; ls-long runs them at full length, all 4 tiles, in the full level
-# (tools/run_checks.py, step main-ls-long).
+# mac4: the cpu streams 5,254 words and sends 133 commands per step (interface v2), so a run needs
+# more than the default 400,000 host clocks. In make regress ls_run_test and ls_long_test run fewer
+# steps (+STEPS), and ls_tile_error_test only tile 3 (the tile no other design has), to keep make
+# check's default level within its time; ls-long runs them at full length, all 4 tiles, in the
+# full level (tools/run_checks.py, step main-ls-long).
 LS_CLOCKS_mac4 := $(foreach t,$(LS_TESTS_mac4),--test-args $(t)=+MAX_CLOCKS=4000000)
 LS_ARGS_mac4   := $(LS_CLOCKS_mac4) --test-args ls_run_test=+STEPS=16 --test-args ls_long_test=+STEPS=3 \
                   --test-args ls_tile_error_test=+ERR_FIRST_TILE=3
@@ -350,10 +319,10 @@ $(B)/acc2/image.hex $(B)/acc3/image.hex: $(B)/acc%/image.hex: $(ACC_SRCS) $(COMP
 	@$(MAKE) --no-print-directory split SPLIT=$*
 
 $(LS_FW_TESTS): build/fw/%.hex: src/uvm/lanesim/%.S $(CPU_SW)/cpu_start.S $(CPU_SW)/cpu_link.ld
+	$(need_rv_gcc)
 	@mkdir -p build/fw
 	$(RV_PREFIX)gcc $(FW_FLAGS) -o build/fw/$*.elf $(CPU_SW)/cpu_start.S src/uvm/lanesim/$*.S
-	$(RV_PREFIX)objcopy -O binary --pad-to=0x4000 --gap-fill=0 build/fw/$*.elf build/fw/$*.bin
-	od -An -tx4 -v -w4 build/fw/$*.bin > $@
+	$(call rv_hex,build/fw/$*.elf,build/fw/$*.bin,$@)
 
 $(B)/accbug2/image.hex: $(ACCBUG_DIR)/acc.v $(ACC_DIR)/acc_checked.v $(COMPILER)
 	$(PYTHON) src/components/compiler/lsc.py --top acc_checked --out $(B)/accbug2 --tiles 2 \
@@ -383,7 +352,7 @@ ls-one: $(LS_BIN) $(FW_HEX) $(LS_FW_TESTS) $(LS_IMAGES)
 	@echo "the machine, $(LS_DESIGN) on lanesim with $(LS_TILES) tiles:"
 	@$(PYTHON) tools/regress.py --bin $(LS_BIN) --logs $(LS_DIR)/logs --seed $(SEED) $(LS_ARGS_D) $(LS_TESTS)
 
-ls-long: ## mac4's tests at full length (ls_run_test 64 steps, ls_long_test 12); a step of make check-full
+ls-long: $(FW_HEX) ## mac4's tests at full length (ls_run_test 64 steps, ls_long_test 12); a step of make check-full
 	@$(MAKE) --no-print-directory ls-build LS_DESIGN=mac4
 	@echo "the machine, mac4 on lanesim with 4 tiles, full length:"
 	@$(PYTHON) tools/regress.py --bin $(B)/ls_mac4/uvm/Vtb_lanesim_top --logs $(B)/ls_mac4/logs-long --seed $(SEED) \
@@ -397,7 +366,7 @@ ls-long: ## mac4's tests at full length (ls_run_test 64 steps, ls_long_test 12);
 # only when a tile raises error, so only ls_tile_error_test is listed for it. Then bits 0 (tile
 # numbers 1 and 2 swapped: on 4 tiles both exist), 3 (row read data of tiles 0 and 1 swapped: the
 # exchange's reads) and 4 (tile 0's first flip-flop row for every tile) on mac4, against mac4's
-# tests. Each build is deleted after its run; the logs stay.
+# tests. Each build is deleted after its run, caught or not; the logs stay.
 LS_MUTANTS ?= 0000000001 0000000010 0000000100 0000001000 0000010000 0000100000 0001000000 0010000000 0100000000 \
   1000000000
 LS_MUTANTS_mac4 ?= 0000000001 0000001000 0000010000
@@ -422,8 +391,7 @@ mutant-ls: $(FW_HEX) $(LS_FW_TESTS) $(LS_IMAGES)
 	@echo "planted bug mask $(MUT_MASK), lanesim, $(LS_DESIGN):"
 	$(call ls_build,$(LS_MUT_DIR)/uvm,"+define+LANESIM_BUGS=10'b$(MUT_MASK)")
 	@$(PYTHON) tools/regress.py --expect-mismatch --bin $(LS_MUT_DIR)/uvm/Vtb_lanesim_top \
-	  --logs $(LS_MUT_DIR)/logs --seed $(SEED) $(LS_ARGS_D) $(LS_MUT_TESTS)
-	@rm -r $(LS_MUT_DIR)/uvm
+	  --logs $(LS_MUT_DIR)/logs --seed $(SEED) $(LS_ARGS_D) $(LS_MUT_TESTS); r=$$?; rm -rf $(LS_MUT_DIR)/uvm; exit $$r
 
 # The compiler's output changed: entry 0 of acc2's exchange table with bit 0 flipped, in image.hex
 # too, with its sum made right again. The machine runs it; the reference does not care.
@@ -555,7 +523,7 @@ ls-perf: $(LS_BIN) $(FW_HEX) $(LS_IMAGES)
 	    +PHASE_NS=0 +MAX_CLOCKS=4000000 $(LS_IMG_ARG) > $$log 2>&1; \
 	  echo "$(LS_DESIGN), lanesim, the cpu as the controller (ls_perf_test), host and cluster clock 10 ns:"; \
 	  grep -h 'UVM_INFO.*\[PERF\] ' $$log | sed -e 's/^UVM_INFO.*\[PERF\] /  /'; \
-	  grep -q 'UVM_ERROR :    0' $$log || { echo "  errors, see $$log"; exit 1; }
+	  $(PYTHON) tools/regress.py --check-log $$log || { echo "  errors, see $$log"; exit 1; }
 
 perf-one: $(DESIGN_BIN) $(UVM_BIN)
 	@mkdir -p $(DBUILD)/perf
@@ -564,14 +532,14 @@ perf-one: $(DESIGN_BIN) $(UVM_BIN)
 	    > $$log 2>&1; \
 	  echo "acc$(SPLIT), driven directly on system_cluster (acc_random_test):"; \
 	  grep -h 'tile clocks per simulated cycle' $$log | sed -e 's/^.*tile clocks per simulated cycle: /  clocks per simulated cycle: /'; \
-	  grep -q 'UVM_ERROR :    0' $$log || { echo "  errors, see $$log"; exit 1; }
+	  $(PYTHON) tools/regress.py --check-log $$log || { echo "  errors, see $$log"; exit 1; }
 	@for c in $(PERF_CLOCKS); do \
 	  h=$${c%%:*}; k=$${c##*:}; log=$(DBUILD)/perf/perf_$$h-$$k.log; \
 	  $(UVM_BIN) +UVM_TESTNAME=sys_perf_test +SEED=$(SEED) +verilator+seed+$(SEED) +PROG=$(DBUILD) \
 	    +HOST_NS=$$h +CLUSTER_NS=$$k > $$log 2>&1; \
 	  echo "acc$(SPLIT), through the hostlink, host clock $$h ns, cluster clock $$k ns:"; \
 	  grep -h 'UVM_INFO.*\[PERF\] ' $$log | sed -e 's/^UVM_INFO.*\[PERF\] /  /'; \
-	  grep -q 'UVM_ERROR :    0' $$log || { echo "  errors, see $$log"; exit 1; }; \
+	  $(PYTHON) tools/regress.py --check-log $$log || { echo "  errors, see $$log"; exit 1; }; \
 	done
 
 # ---- Planted wiring bugs (BUG_* in src/rtl/system_pkg.sv): one build each, the tests must catch each --
@@ -579,7 +547,7 @@ perf-one: $(DESIGN_BIN) $(UVM_BIN)
 # tiles) run at the tiles + cluster level: row level on TILES tiles, design level on acc2. Bit 9
 # (cluster to tiles: tile 0's error) runs through the hostlink on acc2, against the test that makes
 # a real tile raise error (MUT_TESTS_<mask>: a mask's own tests).
-# Each build is deleted after its run; the logs stay.
+# Each build (about 1 GB) is deleted after its run, caught or not; the logs stay.
 SYS_MUTANTS ?= 0000000001 0000000010 0000000100 1000000000
 SC_MUTANTS  ?= 0000001000 0000010000
 MUT_TESTS   ?= sys_random_test sys_run_test sys_neighbour_test
@@ -609,19 +577,16 @@ mutant-sys: $(DBUILD)/xchg.hex
 	@echo "planted bug mask $(MUT_MASK), through the hostlink:"
 	$(call uvm_build,$(MUT_DIR)/uvm,"+define+SYSTEM_BUGS=10'b$(MUT_MASK)")
 	@$(PYTHON) tools/regress.py --expect-mismatch --bin $(MUT_DIR)/uvm/Vtb_system_top --prog $(DBUILD) \
-	  --logs $(MUT_DIR)/logs --seed $(SEED) $(or $(MUT_TESTS_$(MUT_MASK)),$(MUT_TESTS))
-	@rm -r $(MUT_DIR)/uvm   # about 1 GB per build; the logs stay
+	  --logs $(MUT_DIR)/logs --seed $(SEED) $(or $(MUT_TESTS_$(MUT_MASK)),$(MUT_TESTS)); r=$$?; rm -rf $(MUT_DIR)/uvm; exit $$r
 
 mutant-sc: $(DBUILD)/xchg.hex
 	@echo "planted bug mask $(MUT_MASK), tiles + cluster:"
 	$(call rows_build,$(ROWS_DIR)_mut_$(MUT_MASK)/uvm,"+define+SYSTEM_BUGS=10'b$(MUT_MASK)")
 	@$(PYTHON) tools/regress.py --expect-mismatch --bin $(ROWS_DIR)_mut_$(MUT_MASK)/uvm/Vtb_system_cluster_rows_top \
-	  --logs $(ROWS_DIR)_mut_$(MUT_MASK)/logs --seed $(SEED) $(MUT_ROWS)
-	@rm -r $(ROWS_DIR)_mut_$(MUT_MASK)/uvm
+	  --logs $(ROWS_DIR)_mut_$(MUT_MASK)/logs --seed $(SEED) $(MUT_ROWS); r=$$?; rm -rf $(ROWS_DIR)_mut_$(MUT_MASK)/uvm; exit $$r
 	$(call design_build,$(MUT_DIR)/design,"+define+SYSTEM_BUGS=10'b$(MUT_MASK)")
 	@$(PYTHON) tools/regress.py --expect-mismatch --bin $(MUT_DIR)/design/Vtb_design_top --prog $(DBUILD) \
-	  --logs $(MUT_DIR)/design-logs --seed $(SEED) $(MUT_DESIGN)
-	@rm -r $(MUT_DIR)/design
+	  --logs $(MUT_DIR)/design-logs --seed $(SEED) $(MUT_DESIGN); r=$$?; rm -rf $(MUT_DIR)/design; exit $$r
 
 # ---- Every check, one table (tools/run_checks.py) ------------------------------------------------
 # JOBS and SEED are passed on only if given on the command line or in the environment (the script's
@@ -631,7 +596,7 @@ RUN_CHECKS = $(PYTHON) tools/run_checks.py \
   $(if $(filter command line environment,$(origin SEED)),--seed $(SEED)) $(ARGS)
 
 .PHONY: check-quick check check-full
-check-quick: ## every lint, tools/check_repo.py and the compiler's pytest, one table
+check-quick: ## tools/check_repo.py, make lint in every folder, the compiler's pytest, make fw and make size-checks, one table
 	@$(RUN_CHECKS) --level quick
 
 check: ## quick, plus every regress target of every component and of the main directory

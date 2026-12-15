@@ -5,7 +5,8 @@
         --swap tile_sdp_ram.sv=src/components/tile/syn/tile_sdp_ram_stub.sv --out src/components/tile/build/depth
 
 <file list> is the component's .f file (sources in compile order, relative to the list's folder).
---swap replaces one source with another, which is how a RAM gets replaced by a timing stub: a
+--swap replaces one source with another (the source as the list writes it; one that is not in the
+list stops the script), which is how a RAM gets replaced by a timing stub: a
 module with the same ports whose inputs go into registers named in_we, in_re, in_waddr, in_raddr,
 in_wdata and whose output comes out of a register named sram_array_q.
 
@@ -114,6 +115,18 @@ def show(a):
     return s + (f'   (host input: {inp})' if inp >= 0 else '')
 
 
+def sources(flist, swaps):
+    """The list's files with each --swap applied. A swap whose file is not in the list is an error:
+    without the stub, the RAM would be measured as gates."""
+    swap = dict(x.split('=', 1) for x in swaps)
+    entries = open(flist).read().split()
+    unused = [f for f in swap if f not in entries]
+    if unused:
+        sys.exit(f'depth.py: --swap {", ".join(unused)}: not an entry of {flist}')
+    base = os.path.dirname(os.path.abspath(flist))
+    return [swap.get(f, os.path.join(base, f)) for f in entries]
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('--top', required=True, help='module to measure')
@@ -127,10 +140,7 @@ def main():
     tools = os.path.join(os.environ.get('TOOLS', os.path.expanduser('~/tools')), 'oss-cad-suite', 'bin')
     if os.path.isdir(tools):
         os.environ['PATH'] = tools + os.pathsep + os.environ['PATH']
-    swap = dict(x.split('=', 1) for x in args.swap)
-    base = os.path.dirname(os.path.abspath(args.flist))
-    files = [swap.get(f, os.path.join(base, f)) for f in open(args.flist).read().split()]
-
+    files = sources(args.flist, args.swap)
     worst = levels(synth(args.top, files, args.out), args.top)
     print(f'{args.top}: gates on the longest path into each register (from registers / SRAM)')
     rows = sorted(worst.items(),

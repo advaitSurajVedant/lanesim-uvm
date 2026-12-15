@@ -11,40 +11,16 @@
 DESIGN    ?= acc
 TEST      ?= acc_mixed_test
 SEED      ?= 1
-# Parallel C++ jobs for Verilator builds. The UVM build has a few files that each need about
-# 2 GB of RAM to compile, so this stays at 4 or fewer.
-JOBS      ?= $(shell n=$$(nproc 2>/dev/null || echo 4); [ $$n -gt 4 ] && n=4; echo $$n)
-TOOLS     ?= $(HOME)/tools
-UVM_HOME  ?= $(TOOLS)/uvm-2017-1.0/src
-VERILATOR ?= verilator
-PYTHON    ?= python3
-AW        ?= 10
-
-ifeq ($(AW),10)
-  B       := build
-  AW_VLT  :=
-  AW_SYN  :=
-  AW_LSC  :=
-else
-  B       := build/aw$(AW)
-  AW_VLT  := +define+LANESIM_AW=$(AW)
-  AW_SYN  := -- -D LANESIM_AW=$(AW) -D LANESIM_AW_TRIAL
-  AW_LSC  := --aw $(AW)
-endif
-
-# Use tools installed by ../../../tools/setup_tools.sh if they are there.
-ifneq ($(wildcard $(TOOLS)/oss-cad-suite/bin/verilator),)
-  export PATH := $(TOOLS)/oss-cad-suite/bin:$(PATH)
-endif
+TAKES_AW  := yes
+# JOBS, TOOLS, UVM_HOME, VERILATOR, PYTHON, the AW settings, VLT_QUIET, need_uvm and help.
+include ../../../tools/common.mk
+# synth and fmax also take AW 13 and 14: LANESIM_AW_TRIAL lets tile_pkg accept them.
+AW_SYN    := $(if $(AW_DEF),-- $(AW_DEF) -D LANESIM_AW_TRIAL)
 
 include uvm/designs/$(DESIGN)/design.mk
 BUILD := $(B)/$(DESIGN)
 # The tile's RTL, in compile order. rtl/tile.f is the one list; the tools read it too.
 RTL   := $(addprefix rtl/,$(shell cat rtl/tile.f))
-
-.PHONY: help
-help: ## list the targets
-	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-11s %s\n", $$1, $$2}'
 
 # ---- Compile a design into a tile program ------------------------------------------------------
 COMPILER := $(wildcard ../compiler/*.py ../compiler/lanesim/*.py)
@@ -55,7 +31,6 @@ compile: $(BUILD)/prog.hex ## compile the design (DESIGN=acc) into build/DESIGN/
 $(BUILD)/prog.hex: $(SRCS) $(COMPILER)
 	$(PYTHON) ../compiler/lsc.py --top $(TOP) --out $(BUILD) $(AW_LSC) $(SRCS)
 
-VLT_QUIET := -Wno-fatal -Wno-lint -Wno-style
 UVM_FLAGS := --binary -j $(JOBS) --assert --timing $(VLT_QUIET) -Wno-SYMRSVDWORD -Wno-ZERODLY \
   -Wno-CONSTRAINTIGN -Werror-USERFATAL +define+UVM_NO_DPI +define+LANESIM_UVM +incdir+$(UVM_HOME) $(AW_VLT)
 
@@ -68,8 +43,7 @@ TB_SRCS := uvm/tile_if.sv uvm/design/ref_lanes_if.sv uvm/sva/tile_sva.sv $(DESIG
 uvm-build: $(UVM_BIN) ## build the design-level UVM testbench
 
 define design_build   # $(1) = output directory, $(2) = extra flags
-	@test -f $(UVM_HOME)/uvm_pkg.sv || \
-	  (echo "UVM sources not found at $(UVM_HOME); run tools/setup_tools.sh or set UVM_HOME"; false)
+	$(need_uvm)
 	@mkdir -p $(1)
 	@echo "verilator: building the UVM testbench for $(DESIGN), log in $(1)/build.log"
 	@$(VERILATOR) $(UVM_FLAGS) $(2) +define+TESTS_PKG_NAME=$(TESTS_PKG_NAME) --top-module tb_top \
@@ -107,8 +81,7 @@ ISA_TESTS := isa_smoke_test isa_bypass_test isa_short_test isa_random_test isa_h
 ISA_TEST  ?= isa_bypass_test
 
 define isa_build   # $(1) = output directory, $(2) = extra defines
-	@test -f $(UVM_HOME)/uvm_pkg.sv || \
-	  (echo "UVM sources not found at $(UVM_HOME); run tools/setup_tools.sh or set UVM_HOME"; false)
+	$(need_uvm)
 	@mkdir -p $(1)
 	@echo "verilator: building the instruction-level UVM testbench, log in $(1)/build.log"
 	@$(VERILATOR) $(UVM_FLAGS) $(2) --top-module tb_isa_top -Mdir $(1) \

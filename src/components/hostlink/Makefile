@@ -4,28 +4,10 @@ SEED      ?= 1
 # AW=<n> builds every target for a machine with that row address width (hostlink_pkg::ROW_AW and
 # tile_pkg::AW, set by the macro LANESIM_AW), 10 to 12, under build/aw<n>/. Without it, or with
 # 10, AW is the default, 10, and every path and command is build/... as it is without AW.
-AW        ?= 10
-ifeq ($(AW),10)
-  B       := build
-  AW_VLT  :=
-  AW_SYN  :=
-else
-  B       := build/aw$(AW)
-  AW_VLT  := +define+LANESIM_AW=$(AW)
-  AW_SYN  := -- -D LANESIM_AW=$(AW)
-endif
-# Parallel C++ jobs for Verilator builds. The UVM build has a few files that each need about
-# 2 GB of RAM to compile, so this stays at 4 or fewer.
-JOBS      ?= $(shell n=$$(nproc 2>/dev/null || echo 4); [ $$n -gt 4 ] && n=4; echo $$n)
-TOOLS     ?= $(HOME)/tools
-UVM_HOME  ?= $(TOOLS)/uvm-2017-1.0/src
-VERILATOR ?= verilator
-PYTHON    ?= python3
-
-# Use tools installed by ../../../tools/setup_tools.sh if they are there.
-ifneq ($(wildcard $(TOOLS)/oss-cad-suite/bin/verilator),)
-  export PATH := $(TOOLS)/oss-cad-suite/bin:$(PATH)
-endif
+TAKES_AW  := yes
+# JOBS, TOOLS, UVM_HOME, VERILATOR, PYTHON, the AW settings, VLT_QUIET, need_uvm and help.
+include ../../../tools/common.mk
+AW_SYN    := $(if $(AW_DEF),-- $(AW_DEF))
 
 # The hostlink's RTL, in compile order. rtl/hostlink.f is the one list; the tools read it too.
 # It holds hostlink and hostlink_regs, the register front-end, two tops side by side.
@@ -34,12 +16,7 @@ RTL := $(addprefix rtl/,$(shell cat rtl/hostlink.f))
 # route only (syn/hostlink_regs_pair.sv).
 PAIR_F := syn/hostlink_regs_pair.f
 
-.PHONY: help
-help: ## list the targets
-	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-11s %s\n", $$1, $$2}'
-
 # ---- UVM: the hostlink between a host and a cluster model --------------------------------------
-VLT_QUIET := -Wno-fatal -Wno-lint -Wno-style
 # -Werror-USERFATAL: a build-time check that fails ($fatal in a generate) stops the build.
 UVM_FLAGS := --binary -j $(JOBS) --assert --timing --timescale 1ns/1ps $(VLT_QUIET) -Wno-SYMRSVDWORD \
   -Wno-ZERODLY -Wno-CONSTRAINTIGN -Werror-USERFATAL +define+UVM_NO_DPI +define+LANESIM_UVM +incdir+$(UVM_HOME) $(AW_VLT)
@@ -62,8 +39,7 @@ REGS_TESTS := hostlink_regs_smoke_test hostlink_regs_traffic_test hostlink_regs_
   hostlink_regs_reset_test hostlink_regs_access_test hostlink_regs_closure_test
 
 define uvm_build   # $(1) = output directory, $(2) = extra defines, $(3) = top (default tb_hostlink_top), $(4) = sources
-	@test -f $(UVM_HOME)/uvm_pkg.sv || \
-	  (echo "UVM sources not found at $(UVM_HOME); run tools/setup_tools.sh or set UVM_HOME"; false)
+	$(need_uvm)
 	@mkdir -p $(1)
 	@echo "verilator: building the UVM testbench $(or $(3),tb_hostlink_top), log in $(1)/build.log"
 	@$(VERILATOR) $(UVM_FLAGS) $(2) --top-module $(or $(3),tb_hostlink_top) -Mdir $(1) \
@@ -144,7 +120,7 @@ perf: $(UVM_BIN) ## READ latency, clocks per simulated cycle and per READ at 4 c
 	  echo "host clock $$h ns, cluster clock $$k ns:"; \
 	  grep -h -E '\[PERF\] [^ ]|^  (cluster|host) clocks per' $$log \
 	    | sed -e 's/^UVM_INFO.*\[PERF\] /  /' -e 's/^  \(cluster\|host\) /    \1 /'; \
-	  grep -q 'UVM_ERROR :    0' $$log || { echo "  errors, see $$log"; exit 1; }; \
+	  $(PYTHON) ../../../tools/regress.py --check-log $$log || { echo "  errors, see $$log"; exit 1; }; \
 	done
 
 # The same measurements through hostlink_regs: hostlink_regs_perf_test at the same clocks, the bus
@@ -157,7 +133,7 @@ perf-regs: $(REGS_BIN) ## host clocks per WRITE, READ, RUN and per simulated cyc
 	  $(REGS_BIN) +UVM_TESTNAME=hostlink_regs_perf_test +SEED=$(SEED) +verilator+seed+$(SEED) \
 	    +HOST_NS=$$h +CLUSTER_NS=$$k > $$log 2>&1; \
 	  grep -h -E '\[PERF\] [^ ]|^  (host clocks|example)' $$log | sed -e 's/^UVM_INFO.*\[PERF\] //'; \
-	  grep -q 'UVM_ERROR :    0' $$log || { echo "  errors, see $$log"; exit 1; }; \
+	  $(PYTHON) ../../../tools/regress.py --check-log $$log || { echo "  errors, see $$log"; exit 1; }; \
 	done
 
 # Planted bugs (BUG_* in rtl/hostlink_pkg.sv). Bits 0 to 8 are in hostlink: each mutant is the
@@ -215,10 +191,16 @@ lint: ## Verilator lint of the RTL: hostlink_regs + hostlink, then each alone
 
 # ---- Synthesis: resource counts for an AMD 7-series FPGA ---------------------------------------
 .PHONY: synth depth fmax
+# $(1) = synth.sh's arguments: its summary row only (no header). A failed synth.sh prints its
+# output and fails the target.
+define synth_row
+	@out=$$(../../../tools/synth.sh $(1)) || { echo "$$out"; exit 1; }; echo "$$out" | tail -n 1
+endef
+
 synth: ## synthesize hostlink, hostlink_regs and the two together (synth_xilinx); print what each uses
 	@../../../tools/synth.sh hostlink rtl/hostlink.f $(B)/synth $(AW_SYN)
-	@../../../tools/synth.sh hostlink_regs rtl/hostlink.f $(B)/synth_regs $(AW_SYN) | tail -n 1
-	@../../../tools/synth.sh hostlink_regs_pair $(PAIR_F) $(B)/synth_pair $(AW_SYN) | tail -n 1
+	$(call synth_row,hostlink_regs rtl/hostlink.f $(B)/synth_regs $(AW_SYN))
+	$(call synth_row,hostlink_regs_pair $(PAIR_F) $(B)/synth_pair $(AW_SYN))
 
 # tools/depth.py takes no macro: depth is at AW = 10 only.
 depth: ## gates on the longest path into every register: hostlink, then hostlink_regs + hostlink (unit delay, not timing)

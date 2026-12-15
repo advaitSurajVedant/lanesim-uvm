@@ -1,28 +1,15 @@
 # The cpu's build. Run `make help` for the targets.
 
 SEED      ?= 1
-# Parallel C++ jobs for Verilator builds. The UVM build has a few files that each need about
-# 2 GB of RAM to compile, so this stays at 4 or fewer.
-JOBS      ?= $(shell n=$$(nproc 2>/dev/null || echo 4); [ $$n -gt 4 ] && n=4; echo $$n)
-TOOLS     ?= $(HOME)/tools
-UVM_HOME  ?= $(TOOLS)/uvm-2017-1.0/src
-VERILATOR ?= verilator
-PYTHON    ?= python3
-
-# Use tools installed by ../../../tools/setup_tools.sh if they are there.
-ifneq ($(wildcard $(TOOLS)/oss-cad-suite/bin/verilator),)
-  export PATH := $(TOOLS)/oss-cad-suite/bin:$(PATH)
-endif
+# JOBS, TOOLS, UVM_HOME, VERILATOR, PYTHON, VLT_QUIET, need_uvm, help, CPU_RAM_BYTES, need_rv_gcc
+# and rv_hex. No AW: the cpu has no tiles.
+include ../../../tools/common.mk
 
 # The cpu's RTL, in compile order: the vendored core first, then the component's own files.
 # rtl/cpu.f is the one list; the tools read it too.
 RTL := $(addprefix rtl/,$(shell cat rtl/cpu.f))
 # Lint configuration: the vendored core's warnings are off for that file only.
 VLT := rtl/cpu_vendor.vlt
-
-.PHONY: help
-help: ## list the targets
-	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-11s %s\n", $$1, $$2}'
 
 # ---- Test programs: C and assembly in uvm/prog, built into hex files for the RAM ----------------
 # riscv64-unknown-elf-gcc builds RV32I code with -march=rv32i -mabi=ilp32. One hex file per
@@ -39,19 +26,16 @@ PROG_HEX  := $(addprefix build/prog/,$(addsuffix .hex,$(PROGS)))
 progs: $(PROG_HEX) ## build the test programs (needs riscv64-unknown-elf-gcc)
 
 build/prog/%.elf: uvm/prog/%.* sw/cpu_start.S sw/cpu_link.ld sw/cpu.h uvm/prog/cpu_prog.h
-	@command -v $(RV_CC) >/dev/null || \
-	  (echo "$(RV_CC) not found: see tools/setup_tools.sh for how to install it"; false)
+	$(need_rv_gcc)
 	@mkdir -p build/prog
 	$(RV_CC) $(RV_FLAGS) -o $@ sw/cpu_start.S $(filter uvm/prog/$*.%,$^) -lgcc
 
 .PRECIOUS: build/prog/%.elf
 build/prog/%.hex: build/prog/%.elf
-	$(RV_PREFIX)objcopy -O binary --pad-to=0x4000 --gap-fill=0 $< build/prog/$*.bin
-	od -An -tx4 -v -w4 build/prog/$*.bin > $@
+	$(call rv_hex,$<,build/prog/$*.bin,$@)
 	$(RV_PREFIX)objdump -d $< > build/prog/$*.dis
 
 # ---- UVM: the cpu with a bus responder and a model of the memory map ---------------------------
-VLT_QUIET := -Wno-fatal -Wno-lint -Wno-style
 # -Werror-USERFATAL: a build-time check that fails ($fatal in a generate) stops the build.
 UVM_FLAGS := --binary -j $(JOBS) --assert --timing --timescale 1ns/1ps $(VLT_QUIET) -Wno-SYMRSVDWORD \
   -Wno-ZERODLY -Wno-CONSTRAINTIGN -Werror-USERFATAL +define+UVM_NO_DPI +define+LANESIM_UVM +incdir+$(UVM_HOME)
@@ -66,8 +50,7 @@ TEST    ?= cpu_smoke_test
 CORE_OPTS ?=
 
 define uvm_build   # $(1) = output directory, $(2) = extra defines
-	@test -f $(UVM_HOME)/uvm_pkg.sv || \
-	  (echo "UVM sources not found at $(UVM_HOME); run tools/setup_tools.sh or set UVM_HOME"; false)
+	$(need_uvm)
 	@mkdir -p $(1)
 	@echo "verilator: building the UVM testbench, log in $(1)/build.log"
 	@$(VERILATOR) $(UVM_FLAGS) $(2) $(CORE_OPTS) --top-module tb_cpu_top -Mdir $(1) \
@@ -141,7 +124,7 @@ perf: progs ## clocks per instruction class (cpu_perf_test); CORE_OPTS="-G..." f
 	@mkdir -p build/perf
 	@$(PERF_BIN) +UVM_TESTNAME=cpu_perf_test +SEED=$(SEED) +verilator+seed+$(SEED) > build/perf/perf.log 2>&1; \
 	  awk '/\[PERF\]/ { on = 1; next } on && /^$$/ { exit } on' build/perf/perf.log; \
-	  grep -q 'UVM_ERROR :    0' build/perf/perf.log || { echo "errors, see build/perf/perf.log"; exit 1; }
+	  $(PYTHON) ../../../tools/regress.py --check-log build/perf/perf.log || { echo "errors, see build/perf/perf.log"; exit 1; }
 
 .PHONY: perf-build
 perf-build:

@@ -9,45 +9,18 @@ TILES     ?= 3
 # AW=<n> builds every target for tiles with that row address width (tile_pkg::AW, set by the macro
 # LANESIM_AW), 10 to 12, under build/aw<n>/. Without it, or with 10, AW is the default, 10, and
 # every path and command is build/... as it is without AW.
-AW        ?= 10
-ifeq ($(AW),10)
-  B       := build
-  AW_VLT  :=
-  AW_SYN  :=
-else
-  B       := build/aw$(AW)
-  AW_VLT  := +define+LANESIM_AW=$(AW)
-  AW_SYN  := -D LANESIM_AW=$(AW)
-endif
-# Parallel C++ jobs for Verilator builds. The UVM build has a few files that each need about
-# 2 GB of RAM to compile, so this stays at 4 or fewer.
-JOBS      ?= $(shell n=$$(nproc 2>/dev/null || echo 4); [ $$n -gt 4 ] && n=4; echo $$n)
-TOOLS     ?= $(HOME)/tools
-UVM_HOME  ?= $(TOOLS)/uvm-2017-1.0/src
-VERILATOR ?= verilator
-PYTHON    ?= python3
-
-# Use tools installed by ../../../tools/setup_tools.sh if they are there.
-ifneq ($(wildcard $(TOOLS)/oss-cad-suite/bin/verilator),)
-  export PATH := $(TOOLS)/oss-cad-suite/bin:$(PATH)
-endif
+HELP_WIDTH := 14
+TAKES_AW  := yes
+# JOBS, TOOLS, UVM_HOME, VERILATOR, PYTHON, the AW settings, VLT_QUIET, need_uvm and help.
+include ../../../tools/common.mk
+AW_SYN    := $(AW_DEF)
 
 # The cluster's RTL in compile order. rtl/cluster.f is the one list.
 RTL := $(addprefix rtl/,$(shell cat rtl/cluster.f))
 
-.PHONY: help
-help: ## list the targets
-	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-14s %s\n", $$1, $$2}'
-
-VLT_QUIET := -Wno-fatal -Wno-lint -Wno-style
 # -Werror-USERFATAL: a build-time check that fails ($fatal in a generate) stops the build.
 UVM_FLAGS := --binary -j $(JOBS) --assert --timing $(VLT_QUIET) -Wno-SYMRSVDWORD -Wno-ZERODLY \
   -Wno-CONSTRAINTIGN -Werror-USERFATAL +define+UVM_NO_DPI +define+LANESIM_UVM +incdir+$(UVM_HOME) $(AW_VLT)
-
-define need_uvm
-	@test -f $(UVM_HOME)/uvm_pkg.sv || \
-	  (echo "UVM sources not found at $(UVM_HOME); run tools/setup_tools.sh or set UVM_HOME"; false)
-endef
 
 # ---- Row-level UVM: the cluster alone, random programs and exchange tables against a model ------
 ROWS_DIR   := $(B)/rows$(TILES)
@@ -85,7 +58,7 @@ regress: $(ROWS_BIN) ## run the 10 row-level tests
 # Bit 0: the exchange skips its last entry. Bit 1: no stall. Bit 2: the exchange starts when the
 # first tile ends. Bit 3: the table entry in the read slot is not held on a stall. Bit 4: a tile's
 # error is taken only in the clock of its done.
-# Each build is deleted after its run; the logs stay.
+# Each build (about 1 GB) is deleted after its run, caught or not; the logs stay.
 MUTANTS   ?= 00001 00010 00100 01000 10000
 MUT_TESTS ?= rows_random_test rows_stall_test rows_length_test
 # Bit 4 needs tile errors, which random programs never raise. The run's final error is still
@@ -106,8 +79,7 @@ mutant-one:
 	$(call rows_build,$(MUT_DIR)/uvm,"+define+CLUSTER_BUGS=5'b$(MUT_BUGS)")
 	@$(PYTHON) ../../../tools/regress.py $(or $(MUT_EXPECT_$(MUT_BUGS)),--expect-mismatch) \
 	  --bin $(MUT_DIR)/uvm/Vtb_rows_top --logs $(MUT_DIR)/logs --seed $(SEED) \
-	  $(or $(MUT_TESTS_$(MUT_BUGS)),$(MUT_TESTS))
-	@rm -r $(MUT_DIR)/uvm   # about 1 GB per build; the logs stay
+	  $(or $(MUT_TESTS_$(MUT_BUGS)),$(MUT_TESTS)); r=$$?; rm -rf $(MUT_DIR)/uvm; exit $$r
 
 # ---- Code coverage of the RTL: lines and toggles --------------------------------------------------
 # A separate build with Verilator's line and toggle coverage in build/cov/ (coverage slows the

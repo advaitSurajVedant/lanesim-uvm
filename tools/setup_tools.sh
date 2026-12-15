@@ -8,9 +8,10 @@
 # You also need python3, make and a C++ compiler, which Verilator uses to build simulations.
 # On Debian or Ubuntu:  sudo apt install build-essential python3 git curl
 #
-# The cpu component's tests also need a RISC-V C compiler, riscv64-unknown-elf-gcc (it builds RV32I
-# code with -march=rv32i -mabi=ilp32). This script does not install it and does not fail
-# without it; only the cpu's `make progs` and its UVM tests need it.
+# The firmware and the cpu's tests also need a RISC-V C compiler, riscv64-unknown-elf-gcc (it
+# builds RV32I code with -march=rv32i -mabi=ilp32). This script does not install it and does not
+# fail without it. Needed by: the main directory's `make fw` (and so every machine test and `make
+# check-quick`), and the cpu's `make progs` and UVM tests.
 # On Debian or Ubuntu:  sudo apt install gcc-riscv64-unknown-elf
 #
 # Each component's Makefile looks in ~/tools automatically, so nothing needs to be added to your PATH.
@@ -76,7 +77,7 @@ echo "UVM:       $UVM/src"
 if need riscv64-unknown-elf-gcc; then
   echo "riscv:     $(riscv64-unknown-elf-gcc --version | head -n1)"
 else
-  echo "riscv:     riscv64-unknown-elf-gcc not found; the cpu's tests need it:"
+  echo "riscv:     riscv64-unknown-elf-gcc not found; the firmware (make fw, check-quick) and the cpu's tests need it:"
   echo "           sudo apt install gcc-riscv64-unknown-elf"
 fi
 echo "Ready. Try: make compile && make isa-regress"

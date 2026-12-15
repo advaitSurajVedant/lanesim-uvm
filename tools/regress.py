@@ -30,6 +30,11 @@ flip the meaning, for runs that are supposed to find a problem:
                      the scoreboard caught it. The run must end with UVM's report and no fatal
                      error; it need not have checked a cycle, since a planted bug can stop the
                      DUT before the first one
+
+    tools/regress.py --check-log <log>
+
+checks one log a recipe wrote itself (the perf targets): it passes when the log has UVM's report
+summary with UVM_ERROR 0 and UVM_FATAL 0. It prints nothing on a pass and one line on a failure.
 """
 import argparse
 import os
@@ -63,7 +68,26 @@ def parse(log):
     }
 
 
+def check_log(path):
+    """0 if the log has UVM's report summary with no error and no fatal, 1 if not."""
+    try:
+        with open(path) as f:
+            r = parse(f.read())
+    except OSError as e:
+        print(f'{path}: {e.strerror}')
+        return 1
+    if r['uvm_errors'] < 0 or r['uvm_fatals'] < 0:
+        print(f'{path}: no UVM report summary (the run did not finish)')
+        return 1
+    if r['uvm_errors'] or r['uvm_fatals']:
+        print(f'{path}: UVM_ERROR {r["uvm_errors"]}, UVM_FATAL {r["uvm_fatals"]}')
+        return 1
+    return 0
+
+
 def main():
+    if len(sys.argv) == 3 and sys.argv[1] == '--check-log':
+        return check_log(sys.argv[2])
     ap = argparse.ArgumentParser()
     ap.add_argument('tests', nargs='+')
     ap.add_argument('--bin', required=True)
