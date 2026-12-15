@@ -31,7 +31,7 @@ tests at once.
 
 So a simulated clock cycle costs one clock per instruction, whether 1 test is running or 64. On a
 [cluster](src/components/cluster/README.md) it costs one clock per instruction of the longest tile
-program, plus one per row copied between tiles, plus 16 ([timing](src/components/cluster/README.md#timing)).
+program, plus one per row copied between tiles, plus 16, plus any stalls ([timing](src/components/cluster/README.md#timing)).
 
 ## Two questions
 
@@ -128,7 +128,7 @@ make help                # every target
 ## Run every check
 
 ```bash
-make check-quick         # lint, size checks, the compiler's pytest, the firmware
+make check-quick         # check_repo, lint, size checks, the compiler's pytest, the firmware
 make check               # quick, plus every regression
 make check-full          # default, plus planted bugs and measurements
 ```
