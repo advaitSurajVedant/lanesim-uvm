@@ -280,11 +280,11 @@ LS_FAULT_HEX  := build/fw/ls_fault.hex
 LS_MIRROR_HEX := build/fw/ls_mirror.hex
 LS_FW_TESTS   := $(LS_FAULT_HEX) $(LS_MIRROR_HEX)
 LS_ARGS       := --test-args ls_fault_test=+FW=$(LS_FAULT_HEX) --test-args ls_mirror_test=+FW=$(LS_MIRROR_HEX)
-# mac4: the cpu streams 5,190 words and sends 132 commands per step, so a run needs more than the
-# default 400,000 host clocks. In make regress ls_run_test and ls_long_test run fewer steps
-# (+STEPS), and ls_tile_error_test only tile 3 (the tile no other design has), to keep make check's
-# default level within its time; ls-long runs them at full length, all 4 tiles, in the full level
-# (tools/run_checks.py, step main-ls-long).
+# mac4: the cpu streams 5,254 words and sends 133 commands per step (interface v2), so a run needs
+# more than the default 400,000 host clocks. In make regress ls_run_test and ls_long_test run fewer
+# steps (+STEPS), and ls_tile_error_test only tile 3 (the tile no other design has), to keep make
+# check's default level within its time; ls-long runs them at full length, all 4 tiles, in the
+# full level (tools/run_checks.py, step main-ls-long).
 LS_CLOCKS_mac4 := $(foreach t,$(LS_TESTS_mac4),--test-args $(t)=+MAX_CLOCKS=4000000)
 LS_ARGS_mac4   := $(LS_CLOCKS_mac4) --test-args ls_run_test=+STEPS=16 --test-args ls_long_test=+STEPS=3 \
                   --test-args ls_tile_error_test=+ERR_FIRST_TILE=3
@@ -597,7 +597,7 @@ RUN_CHECKS = $(PYTHON) tools/run_checks.py \
   $(if $(filter command line environment,$(origin SEED)),--seed $(SEED)) $(ARGS)
 
 .PHONY: check-quick check check-full
-check-quick: ## every lint, tools/check_repo.py and the compiler's pytest, one table
+check-quick: ## tools/check_repo.py, make lint in every folder, the compiler's pytest, make fw and make size-checks, one table
 	@$(RUN_CHECKS) --level quick
 
 check: ## quick, plus every regress target of every component and of the main directory
