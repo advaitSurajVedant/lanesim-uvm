@@ -378,10 +378,10 @@ def test_the_firmware_the_rtl_and_flip_entry_read_the_sizes_word_as_image_py_wri
            'XCHG': (int(localparam(pkg, 'SZ_XCHG')), int(localparam(pkg, 'SZ_LOG_W')))}
     assert rtl == SIZES_FIELDS
     assert int(localparam(pkg, 'SZ_W')) == image.WORD_BITS
-    if FLIP_ENTRY.exists():
-        mask = int(re.search(r'^SIZES_TILES_MASK\s*=\s*(0x[0-9A-Fa-f]+|\d+)', FLIP_ENTRY.read_text(),
-                             re.M).group(1), 0)
-        assert mask == ((1 << image.SIZES_TILES[1]) - 1) << image.SIZES_TILES[0]
+    assert FLIP_ENTRY.exists(), f'{FLIP_ENTRY} moved: point C43 at its new place'
+    mask = int(re.search(r'^SIZES_TILES_MASK\s*=\s*(0x[0-9A-Fa-f]+|\d+)', FLIP_ENTRY.read_text(),
+                         re.M).group(1), 0)
+    assert mask == ((1 << image.SIZES_TILES[1]) - 1) << image.SIZES_TILES[0]
     w = image.sizes_word(image.MAX_TILES, image.AW_MAX, 1 << 17, 1 << 18)
     got = {n: (w >> lo) & ((1 << bits) - 1) for n, (lo, bits) in SIZES_FIELDS.items()}
     assert got == {'TILES': image.MAX_TILES, 'AW': image.AW_MAX, 'PROG': 17, 'XCHG': 18}

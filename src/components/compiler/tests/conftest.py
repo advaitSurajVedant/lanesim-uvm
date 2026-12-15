@@ -1,5 +1,5 @@
 """What the tests share: the paths they read, whether Yosys is there, and the reading of a package's
-localparam. Every test file imports from here; pytest also loads it before any test."""
+localparam. The test files that share these import from here; pytest also loads it before any test."""
 import pathlib
 import re
 
