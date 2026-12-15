@@ -215,10 +215,16 @@ lint: ## Verilator lint of the RTL: hostlink_regs + hostlink, then each alone
 
 # ---- Synthesis: resource counts for an AMD 7-series FPGA ---------------------------------------
 .PHONY: synth depth fmax
+# $(1) = synth.sh's arguments: its summary row only (no header), with synth.sh's exit status, so a
+# failed Yosys run fails the target.
+define synth_row
+	@out=$$(../../../tools/synth.sh $(1)) || { echo "$$out"; exit 1; }; echo "$$out" | tail -n 1
+endef
+
 synth: ## synthesize hostlink, hostlink_regs and the two together (synth_xilinx); print what each uses
 	@../../../tools/synth.sh hostlink rtl/hostlink.f $(B)/synth $(AW_SYN)
-	@../../../tools/synth.sh hostlink_regs rtl/hostlink.f $(B)/synth_regs $(AW_SYN) | tail -n 1
-	@../../../tools/synth.sh hostlink_regs_pair $(PAIR_F) $(B)/synth_pair $(AW_SYN) | tail -n 1
+	$(call synth_row,hostlink_regs rtl/hostlink.f $(B)/synth_regs $(AW_SYN))
+	$(call synth_row,hostlink_regs_pair $(PAIR_F) $(B)/synth_pair $(AW_SYN))
 
 # tools/depth.py takes no macro: depth is at AW = 10 only.
 depth: ## gates on the longest path into every register: hostlink, then hostlink_regs + hostlink (unit delay, not timing)
