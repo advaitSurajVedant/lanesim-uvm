@@ -13,5 +13,7 @@ All the design and test code. The root holds only `README.md`, `Makefile`, `docs
 | `fw/` | The firmware the cpu runs in `lanesim` (C) | [fw](fw/README.md) |
 | `uvm/` | UVM tests of the components together | [uvm](uvm/README.md) |
 
-`rtl/`, `fw/` and `uvm/` are the top level, not components. Each component has its own `README.md` (specification), `rtl/`, `uvm/` or `tests/` (test plan),
-`docs/` and `Makefile`. Build and run from the root `Makefile` (`make help`) or inside a component.
+`rtl/`, `fw/` and `uvm/` are the top level, not components. Each component has its own
+`README.md` (specification) and `docs/`. The four with RTL also have `rtl/`, `uvm/` (test plan)
+and a `Makefile`; the compiler has `tests/` (test plan) and no `Makefile`: its tests run with
+`python3 -m pytest`. Build and run from the root `Makefile` (`make help`) or inside a component.
