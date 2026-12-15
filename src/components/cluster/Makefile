@@ -85,7 +85,7 @@ regress: $(ROWS_BIN) ## run the 10 row-level tests
 # Bit 0: the exchange skips its last entry. Bit 1: no stall. Bit 2: the exchange starts when the
 # first tile ends. Bit 3: the table entry in the read slot is not held on a stall. Bit 4: a tile's
 # error is taken only in the clock of its done.
-# Each build is deleted after its run; the logs stay.
+# Each build (about 1 GB) is deleted after its run, caught or not; the logs stay.
 MUTANTS   ?= 00001 00010 00100 01000 10000
 MUT_TESTS ?= rows_random_test rows_stall_test rows_length_test
 # Bit 4 needs tile errors, which random programs never raise. The run's final error is still
@@ -106,8 +106,7 @@ mutant-one:
 	$(call rows_build,$(MUT_DIR)/uvm,"+define+CLUSTER_BUGS=5'b$(MUT_BUGS)")
 	@$(PYTHON) ../../../tools/regress.py $(or $(MUT_EXPECT_$(MUT_BUGS)),--expect-mismatch) \
 	  --bin $(MUT_DIR)/uvm/Vtb_rows_top --logs $(MUT_DIR)/logs --seed $(SEED) \
-	  $(or $(MUT_TESTS_$(MUT_BUGS)),$(MUT_TESTS))
-	@rm -r $(MUT_DIR)/uvm   # about 1 GB per build; the logs stay
+	  $(or $(MUT_TESTS_$(MUT_BUGS)),$(MUT_TESTS)); r=$$?; rm -rf $(MUT_DIR)/uvm; exit $$r
 
 # ---- Code coverage of the RTL: lines and toggles --------------------------------------------------
 # A separate build with Verilator's line and toggle coverage in build/cov/ (coverage slows the

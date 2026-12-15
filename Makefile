@@ -397,7 +397,7 @@ ls-long: $(FW_HEX) ## mac4's tests at full length (ls_run_test 64 steps, ls_long
 # only when a tile raises error, so only ls_tile_error_test is listed for it. Then bits 0 (tile
 # numbers 1 and 2 swapped: on 4 tiles both exist), 3 (row read data of tiles 0 and 1 swapped: the
 # exchange's reads) and 4 (tile 0's first flip-flop row for every tile) on mac4, against mac4's
-# tests. Each build is deleted after its run; the logs stay.
+# tests. Each build is deleted after its run, caught or not; the logs stay.
 LS_MUTANTS ?= 0000000001 0000000010 0000000100 0000001000 0000010000 0000100000 0001000000 0010000000 0100000000 \
   1000000000
 LS_MUTANTS_mac4 ?= 0000000001 0000001000 0000010000
@@ -422,8 +422,7 @@ mutant-ls: $(FW_HEX) $(LS_FW_TESTS) $(LS_IMAGES)
 	@echo "planted bug mask $(MUT_MASK), lanesim, $(LS_DESIGN):"
 	$(call ls_build,$(LS_MUT_DIR)/uvm,"+define+LANESIM_BUGS=10'b$(MUT_MASK)")
 	@$(PYTHON) tools/regress.py --expect-mismatch --bin $(LS_MUT_DIR)/uvm/Vtb_lanesim_top \
-	  --logs $(LS_MUT_DIR)/logs --seed $(SEED) $(LS_ARGS_D) $(LS_MUT_TESTS)
-	@rm -r $(LS_MUT_DIR)/uvm
+	  --logs $(LS_MUT_DIR)/logs --seed $(SEED) $(LS_ARGS_D) $(LS_MUT_TESTS); r=$$?; rm -rf $(LS_MUT_DIR)/uvm; exit $$r
 
 # The compiler's output changed: entry 0 of acc2's exchange table with bit 0 flipped, in image.hex
 # too, with its sum made right again. The machine runs it; the reference does not care.
@@ -579,7 +578,7 @@ perf-one: $(DESIGN_BIN) $(UVM_BIN)
 # tiles) run at the tiles + cluster level: row level on TILES tiles, design level on acc2. Bit 9
 # (cluster to tiles: tile 0's error) runs through the hostlink on acc2, against the test that makes
 # a real tile raise error (MUT_TESTS_<mask>: a mask's own tests).
-# Each build is deleted after its run; the logs stay.
+# Each build (about 1 GB) is deleted after its run, caught or not; the logs stay.
 SYS_MUTANTS ?= 0000000001 0000000010 0000000100 1000000000
 SC_MUTANTS  ?= 0000001000 0000010000
 MUT_TESTS   ?= sys_random_test sys_run_test sys_neighbour_test
@@ -609,19 +608,16 @@ mutant-sys: $(DBUILD)/xchg.hex
 	@echo "planted bug mask $(MUT_MASK), through the hostlink:"
 	$(call uvm_build,$(MUT_DIR)/uvm,"+define+SYSTEM_BUGS=10'b$(MUT_MASK)")
 	@$(PYTHON) tools/regress.py --expect-mismatch --bin $(MUT_DIR)/uvm/Vtb_system_top --prog $(DBUILD) \
-	  --logs $(MUT_DIR)/logs --seed $(SEED) $(or $(MUT_TESTS_$(MUT_MASK)),$(MUT_TESTS))
-	@rm -r $(MUT_DIR)/uvm   # about 1 GB per build; the logs stay
+	  --logs $(MUT_DIR)/logs --seed $(SEED) $(or $(MUT_TESTS_$(MUT_MASK)),$(MUT_TESTS)); r=$$?; rm -rf $(MUT_DIR)/uvm; exit $$r
 
 mutant-sc: $(DBUILD)/xchg.hex
 	@echo "planted bug mask $(MUT_MASK), tiles + cluster:"
 	$(call rows_build,$(ROWS_DIR)_mut_$(MUT_MASK)/uvm,"+define+SYSTEM_BUGS=10'b$(MUT_MASK)")
 	@$(PYTHON) tools/regress.py --expect-mismatch --bin $(ROWS_DIR)_mut_$(MUT_MASK)/uvm/Vtb_system_cluster_rows_top \
-	  --logs $(ROWS_DIR)_mut_$(MUT_MASK)/logs --seed $(SEED) $(MUT_ROWS)
-	@rm -r $(ROWS_DIR)_mut_$(MUT_MASK)/uvm
+	  --logs $(ROWS_DIR)_mut_$(MUT_MASK)/logs --seed $(SEED) $(MUT_ROWS); r=$$?; rm -rf $(ROWS_DIR)_mut_$(MUT_MASK)/uvm; exit $$r
 	$(call design_build,$(MUT_DIR)/design,"+define+SYSTEM_BUGS=10'b$(MUT_MASK)")
 	@$(PYTHON) tools/regress.py --expect-mismatch --bin $(MUT_DIR)/design/Vtb_design_top --prog $(DBUILD) \
-	  --logs $(MUT_DIR)/design-logs --seed $(SEED) $(MUT_DESIGN)
-	@rm -r $(MUT_DIR)/design
+	  --logs $(MUT_DIR)/design-logs --seed $(SEED) $(MUT_DESIGN); r=$$?; rm -rf $(MUT_DIR)/design; exit $$r
 
 # ---- Every check, one table (tools/run_checks.py) ------------------------------------------------
 # JOBS and SEED are passed on only if given on the command line or in the environment (the script's
