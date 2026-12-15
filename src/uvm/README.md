@@ -12,7 +12,7 @@ folder (`src/components/tile/uvm/`, `src/components/cluster/uvm/`, `src/componen
 
 | Level | DUT | Folder | Tests | `make` |
 |---|---|---|---|---|
-| Tiles + cluster, row level | [`system_cluster`](../rtl/system_cluster.sv), 3 tiles | `system_cluster/` | The cluster's 9 row-level tests, C1 to C8, C10, C11 ([cluster/uvm/README.md](../components/cluster/uvm/README.md)) | `rows-regress` |
+| Tiles + cluster, row level | [`system_cluster`](../rtl/system_cluster.sv), 3 tiles | `system_cluster/` | 9 of the cluster's 10 row-level tests (all but `rows_count_test`), C1 to C8, C10, C11 ([cluster/uvm/README.md](../components/cluster/uvm/README.md)) | `rows-regress` |
 | Tiles + cluster, design level | `system_cluster`, `acc2` and `acc3` | `system_cluster/design/` | 5 design-level tests, C9 below | `design-regress` |
 | System | [`system`](../rtl/system.sv): the hostlink and `system_cluster` | `system/` | 10 sys tests, S1 to S11 below | `sys-regress` |
 | Machine | `lanesim`: the cpu with the firmware, `hostlink_regs` and `system` | `lanesim/` | 13 tests, J1 to J13 [below](#machine-lanesim-lanesim), judged against the design's RTL | `ls-regress` |

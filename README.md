@@ -30,8 +30,8 @@ tests at once.
    the CPU's firmware writes the input rows, starts the run and reads the output rows.
 
 So a simulated clock cycle costs one clock per instruction, whether 1 test is running or 64. On a
-[cluster](src/components/cluster/README.md) it costs one clock per instruction of the longest tile program, plus
-one per row copied between tiles.
+[cluster](src/components/cluster/README.md) it costs one clock per instruction of the longest tile
+program, plus one per row copied between tiles, plus 16 ([timing](src/components/cluster/README.md#timing)).
 
 ## Two questions
 
@@ -70,7 +70,7 @@ The table of everything in `src/` is [src/README.md](src/README.md).
 |---|---|---|
 | [`src/rtl/`](src/rtl/README.md) | The components wired together: `system_cluster` (the cluster and its tiles), `system` (the hostlink and `system_cluster`) and `lanesim` (the CPU, the hostlink's registers and `system`: the whole machine) | `system_cluster`, `system`: RTL, placed and routed with 2 tiles (estimate). `lanesim`: RTL, lint clean, placed and routed with 2 tiles (estimate), simulated with the firmware |
 | [`src/fw/`](src/fw/README.md) | The firmware the CPU runs in `lanesim`: takes the image, loads it, runs the steps, reports | Built (`make fw`): text 2,156 B, bss 2,060 B. Run in the machine's tests |
-| [`src/uvm/`](src/uvm/README.md) | Tests of the components together | UVM, four levels. Tiles + cluster: the cluster's 9 row-level tests on real tiles, and the design split over 2 and 3 tiles against its RTL. System: a controller runs the design through the hostlink, 10 tests. 6 planted wiring bugs caught. Machine: `lanesim` with the firmware, judged against the design's RTL in Verilator (64 lanes), row by row: 12 tests on `acc2`, 6 on `acc3`, 2 on `accbug2`, 4 on `mac4`, 0 mismatches. A real tile's `error` reaches the host at both levels. `mac4` is the compiler's 12-bit multiply-accumulate `mac12` (463 LUTs) on 4 tiles; it has no check of its own, so it shows question 1 only. Question 1 is answered for these 4 designs. The four levels also pass at `AW` 11 and 12 (`make regress AW=<n>`), and at 12 with `mac12x6`, whose rows reach the top address bits (2026-12-09) |
+| [`src/uvm/`](src/uvm/README.md) | Tests of the components together | UVM, four levels. Tiles + cluster: 9 of the cluster's 10 row-level tests on real tiles, and the design split over 2 and 3 tiles against its RTL. System: a controller runs the design through the hostlink, 10 tests. 6 planted wiring bugs caught. Machine: `lanesim` with the firmware, judged against the design's RTL in Verilator (64 lanes), row by row: 12 tests on `acc2`, 6 on `acc3`, 2 on `accbug2`, 4 on `mac4`, 0 mismatches. A real tile's `error` reaches the host at both levels. `mac4` is the compiler's 12-bit multiply-accumulate `mac12` (463 LUTs) on 4 tiles; it has no check of its own, so it shows question 1 only. Question 1 is answered for these 4 designs. The four levels also pass at `AW` 11 and 12 (`make regress AW=<n>`), and at 12 with `mac12x6`, whose rows reach the top address bits (2026-12-09) |
 
 ## Numbers so far
 
@@ -107,9 +107,9 @@ there is no speed comparison with a software simulator.
 | Memory per LUT of the design | 75 bits of program and 64 bits of row, in block RAM | [tile](src/components/tile/README.md) |
 | The design | One clock. A RAM becomes flip-flops | [compiler](src/components/compiler/README.md#limits) |
 
-A larger design needs changes that are not built: wider tile and address fields, deeper tile
-memories, a split that computes less logic twice, a copy of more than one row per clock, and
-RAMs kept as RAMs. The first two are planned in [docs/proposals/sizes.md](docs/proposals/sizes.md)
+A larger design needs changes that are not built: a wider tile field (more than 16 tiles), tile
+memories deeper than 4,096 rows, a split that computes less logic twice, a copy of more than one
+row per clock, and RAMs kept as RAMs. The first two are planned in [docs/proposals/sizes.md](docs/proposals/sizes.md)
 (approved 2026-12-08). Steps 0 to 3 are built and merged (steps 0 and 1 on 2026-12-08, 2 and 3 on
 2026-12-15): the build stops on a size that does not fit, and the rows are a build choice of 10
 to 12 address bits (`make AW=<n>`, default 10). The firmware is one binary for every `AW`.
@@ -128,7 +128,7 @@ make help                # every target
 ## Run every check
 
 ```bash
-make check-quick         # static checks
+make check-quick         # lint, size checks, the compiler's pytest, the firmware
 make check               # quick, plus every regression
 make check-full          # default, plus planted bugs and measurements
 ```
@@ -141,9 +141,9 @@ The script is `tools/run_checks.py`. `ARGS="--aw 12"` runs a level for tiles of 
 
 | Level | Runs |
 |---|---|
-| quick | `tools/check_repo.py`; `make lint` in every component and in the main directory; the compiler's pytest; `make fw`; `make size-checks` (each build-time size check stops a build with a bad value) |
-| default | quick, plus `make regress` (and `isa-regress` for the tile) in every component and `make regress` in the main directory |
-| full | default, plus `make mutants` everywhere (in the main directory after `make ls-long`: `mac4`'s machine tests at full length), then `make coverage`, then `perf`, `synth`, `depth`, `fmax` where a component has them |
+| quick | `tools/check_repo.py`; `make lint` in every component but the compiler and in the main directory; the compiler's pytest; `make fw`; `make size-checks` (each build-time size check stops a build with a bad value) |
+| default | quick, plus `make regress` (and `isa-regress` for the tile) in every component but the compiler and in the main directory |
+| full | default, plus `make mutants` in every component but the compiler and in the main directory (there after `make ls-long`: `mac4`'s machine tests at full length), then `make coverage`, then `perf`, `synth`, `depth`, `fmax` where a component has them |
 
 Today the levels have 9, 15 and 46 steps (`python3 tools/run_checks.py --list --level <level>`).
 At the full level 2 are `skipped`, targets a component does not have: `perf` in the cluster and
