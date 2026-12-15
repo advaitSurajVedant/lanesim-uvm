@@ -383,7 +383,7 @@ ls-one: $(LS_BIN) $(FW_HEX) $(LS_FW_TESTS) $(LS_IMAGES)
 	@echo "the machine, $(LS_DESIGN) on lanesim with $(LS_TILES) tiles:"
 	@$(PYTHON) tools/regress.py --bin $(LS_BIN) --logs $(LS_DIR)/logs --seed $(SEED) $(LS_ARGS_D) $(LS_TESTS)
 
-ls-long: ## mac4's tests at full length (ls_run_test 64 steps, ls_long_test 12); a step of make check-full
+ls-long: $(FW_HEX) ## mac4's tests at full length (ls_run_test 64 steps, ls_long_test 12); a step of make check-full
 	@$(MAKE) --no-print-directory ls-build LS_DESIGN=mac4
 	@echo "the machine, mac4 on lanesim with 4 tiles, full length:"
 	@$(PYTHON) tools/regress.py --bin $(B)/ls_mac4/uvm/Vtb_lanesim_top --logs $(B)/ls_mac4/logs-long --seed $(SEED) \
