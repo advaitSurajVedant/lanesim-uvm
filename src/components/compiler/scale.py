@@ -15,7 +15,8 @@ import os
 import sys
 import time
 
-from lanesim import image, isa, netlist, split
+import lsc
+from lanesim import compile as comp, image, isa, netlist, split
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MAC = os.path.join(HERE, 'tests', 'designs', 'mac', 'mac.v')
@@ -65,20 +66,21 @@ def measure(n, tiles, rows, instr, latency, out):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--copies', type=int, nargs='+', default=[4, 8, 12])
-    ap.add_argument('--tiles', type=int, default=16)
+    ap.add_argument('--tiles', type=int, default=1 << split.TILE_BITS)
     ap.add_argument('--aw', type=int, default=isa.DEFAULT_AW,
                     help=f'row address bits of the machine, {image.AW_MIN} to {image.AW_MAX}; '
                          'the defaults of --tile-rows and --tile-instr are 2^AW')
     ap.add_argument('--tile-rows', type=int, default=None)
     ap.add_argument('--tile-instr', type=int, default=None)
-    ap.add_argument('--latency', type=int, default=4)
+    ap.add_argument('--latency', type=int, default=comp.DEFAULT_LATENCY)
     ap.add_argument('--out', default='build/scale')
     args = ap.parse_args()
-    if not image.AW_MIN <= args.aw <= image.AW_MAX:
-        ap.error(f'--aw {args.aw}: the sizes word holds {image.AW_MIN} to {image.AW_MAX}')
+    try:
+        image.check_aw_flag(args.aw)
+    except netlist.CompileError as e:
+        ap.error(str(e))
     isa.set_aw(args.aw)
-    args.tile_rows = isa.ROWS if args.tile_rows is None else args.tile_rows
-    args.tile_instr = isa.ROWS if args.tile_instr is None else args.tile_instr
+    lsc.apply_size_defaults(args)
 
     print(f'{"copies":>6} {"LUTs":>6} {"FFs":>5} {"tiles":>5} {"LUTs per tile":>14} {"LUTs run":>9} '
           f'{"rows max":>8} {"copied":>6} {"longest":>7} {"clocks":>6} {"seconds":>7}')

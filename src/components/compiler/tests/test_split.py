@@ -4,23 +4,20 @@ The netlists are built by hand or at random (netgen), so these tests need no Yos
 gets the checks the command line runs: every tile's program keeps the bank rule, the exchange
 table keeps both table rules, and the cluster model matches the netlist on random inputs.
 """
-import pathlib
 import random
 import re
 
 import pytest
 
 import lsc
+from conftest import CLUSTER_PKG, ROOT, TILE_PKG, localparam
 from lanesim import compile as comp, image, isa, split
 from lanesim.netlist import CompileError
 from netgen import TT_AND2, TT_XOR2, make, random_netlist
 
 A, B, Y, Y2, Q, Q2 = 10, 11, 12, 13, 20, 21
 
-RTL = pathlib.Path(__file__).resolve().parents[2]
-TILE_PKG = RTL / 'tile' / 'rtl' / 'tile_pkg.sv'
-CLUSTER_PKG = RTL / 'cluster' / 'rtl' / 'cluster_pkg.sv'
-CLUSTER_SV = RTL / 'cluster' / 'rtl' / 'cluster.sv'
+CLUSTER_SV = ROOT / 'cluster' / 'rtl' / 'cluster.sv'
 
 
 def assert_legal_and_equal(nl, cp, rows=isa.ROWS, instr=1024, cycles=30):
@@ -124,11 +121,6 @@ def test_a_design_that_needs_more_exchange_entries_than_the_table_holds_is_an_er
         split.split(swap_pair(), 2, instr=2, xchg=need - 1)
 
 
-def localparam(text, name):
-    """The expression of `localparam int <name> = <expression>;` in a package's text."""
-    return re.search(rf'localparam int {name}\s*=\s*([^;]+);', text).group(1)
-
-
 def evaluate(expr, **names):
     """A package expression of numbers, +, - and <<, after the names given are replaced."""
     for name, value in names.items():
@@ -151,9 +143,9 @@ def test_the_tile_bits_and_the_table_depth_are_the_cluster_s():
     and --xchg-depth in lsc.py against DEFAULT_PROG_DEPTH = ROWS = 1 << AW in tile_pkg.sv and that
     table depth. Any one file changing alone makes this fail."""
     tile_pkg, cluster_pkg = TILE_PKG.read_text(), CLUSTER_PKG.read_text()
-    tw = int(re.search(r'localparam int TW\s*=\s*(\d+);', cluster_pkg).group(1))
+    tw = int(localparam(cluster_pkg, 'TW'))
     assert split.TILE_BITS == tw
-    xl = {n: int(re.search(rf'localparam int {n}\s*=\s*(\d+);', cluster_pkg).group(1))
+    xl = {n: int(localparam(cluster_pkg, n))
           for n in ('XL_TILE', 'XL_TILE_W', 'XL_ROW_W', 'XL_ROW', 'XL_HALF')}
     assert (split.XL_TILE, split.XL_TILE_W, split.XL_ROW_W) == (xl['XL_TILE'], xl['XL_TILE_W'], xl['XL_ROW_W'])
     assert xl['XL_ROW'] == 0 and xl['XL_HALF'] == 32           # load_words(): the field at bit 0, two 32-bit words
@@ -174,11 +166,19 @@ def entry(src, dst):
     return split.Entry(src, (64, 0), dst, (9, 0))
 
 
+def test_a_copy_entry_half_has_the_layout_of_the_image_s_row_word():
+    """A load word's half (split.XL_*) and the image's row word (image.py) put the tile and the row
+    field at the same bits: the tile in 25:16, the field in 15:0 (README.md, The image)."""
+    assert split.XL_TILE == image.TILE_SHIFT
+    assert split.XL_TILE_W == image.ROW_TILE_BITS
+    assert split.XL_ROW_W == image.FIELD_BITS
+
+
 def test_the_exchange_lag_is_the_one_in_the_cluster_package():
     """XCHG_LAG = ROW_RD_LAT + 1 in cluster_pkg.sv; ROW_RD_LAT is in tile_pkg.sv. Either file
     changing alone makes this fail."""
-    row_rd_lat = int(re.search(r'localparam int ROW_RD_LAT\s*=\s*(\d+);', TILE_PKG.read_text()).group(1))
-    expr = re.search(r'localparam int XCHG_LAG\s*=\s*([^;]+);', CLUSTER_PKG.read_text()).group(1)
+    row_rd_lat = int(localparam(TILE_PKG.read_text(), 'ROW_RD_LAT'))
+    expr = localparam(CLUSTER_PKG.read_text(), 'XCHG_LAG')
     expr = expr.replace('ROW_RD_LAT', str(row_rd_lat))
     assert re.fullmatch(r'[\d\s+\-]+', expr), f'cannot evaluate XCHG_LAG = {expr}'
     assert split.XCHG_LAG == eval(expr)

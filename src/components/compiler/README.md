@@ -56,7 +56,7 @@ An input row is one per input bit and tile that reads it. An output row is one p
 | `prog.hex` | The cluster | The program. One instruction per line, address 0 first, in hex digits of whole bytes: 20 at `AW` 10 and 11 (75 and 80 bits), 22 at 12 (85 bits), 24 at 13 and 14 (90 and 95 bits) |
 | `image.hex` | The CPU in [`lanesim`](../../rtl/README.md#lanesim) | The [image](#the-image): the whole compiled design as one stream of 32-bit words |
 | `design_map_pkg.sv` | The host | The design map as a SystemVerilog package |
-| `map.json` | The host | The design map as JSON |
+| `map.json` | The host | The design map as JSON, with the `AW` it was compiled for (`aw`) |
 | `ref_lanes.sv` | Testbenches | 64 copies of the top module, one per lane, to compare the tile against, and every flip-flop of every lane by name ([Flip-flops by name](#flip-flops-by-name)) |
 | `prog.lst` | People | The program as a listing: every instruction with the signals it reads and writes |
 | `program.json` | Tools | Every instruction and every used row as data. `docgen.py` draws figures from it |
@@ -247,7 +247,7 @@ no entry reads a row that another writes, and no row is written twice.
 | `tile<k>/` | Debugging, the cluster | Tile k's files as above: `prog.hex`, `prog.lst`, `map.json`, `program.json`, `design_map_pkg.sv` (tile k's own rows). No `ref_lanes.sv` |
 | `xchg.hex` | The cluster | The exchange table. One entry per line, entry 0 first, in hex digits of whole bytes: 8 at `AW` 10 and 11 (30 and 32 bits), 10 at 12 (34 bits). The format is the [cluster's](../cluster/README.md#the-exchange) |
 | `cluster_map_pkg.sv` | The host | The cluster map as a SystemVerilog package |
-| `map.json` | The host | The cluster map as JSON, with every tile's first flip-flop row, length and mailboxes, and the table |
+| `map.json` | The host | The cluster map as JSON, with the `AW` (`aw`), every tile's first flip-flop row, length and mailboxes, and the table |
 | `ref_lanes.sv` | Testbenches | 64 copies of the top module, as above |
 | `image.hex` | The CPU in `lanesim` | The [image](#the-image) of the split design |
 
@@ -279,7 +279,8 @@ python3 scale.py               # how large a design splits over 16 tiles (Limits
 python3 lsc.py --aw 12 --top <module> --out <folder> <file.v> ...   # for a machine with AW = 12
 ```
 
-`scale.py` and `docgen.py` take `--aw` too, default 10: the rows and instructions of a tile.
+`scale.py` takes `--aw` too, default 10: the rows and instructions of a tile. `docgen.py` reads the
+`AW` from `aw` in `map.json` and refuses a `--aw` that differs; it checks `--aw` as `lsc.py` does.
 
 ## Limits
 

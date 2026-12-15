@@ -28,7 +28,6 @@ from . import compile as comp, emit, image, isa
 from .model import NetlistModel, TileModel
 from .netlist import CompileError, Netlist, Port
 
-N_CONST = 8                 # rows 0-7: the constants of every tile program
 # Clocks from an exchange read to the write of that row. cluster/rtl/cluster_pkg.sv: XCHG_LAG =
 # ROW_RD_LAT + 1, with ROW_RD_LAT = 4 in tile/rtl/tile_pkg.sv. tests/test_split.py checks both.
 XCHG_LAG = 5
@@ -275,15 +274,9 @@ def _sink_name(nl, s):
 
 
 def flop_rows(prog, n_flops):
-    """Row of each flip-flop of a tile program, in its netlist's order. compile_netlist writes the
-    starting rows as the constants, then (row, nb = 0) and (row, nb = 1) of every flip-flop."""
-    rows = []
-    for k in range(n_flops):
-        (a0, nb0), _ = prog.init[N_CONST + 2 * k]
-        (a1, nb1), _ = prog.init[N_CONST + 2 * k + 1]
-        assert a0 == a1 and (nb0, nb1) == (0, 1), 'unexpected starting-row order'
-        rows.append(a0)
-    return rows
+    """Row of each flip-flop of a tile program, in its netlist's order: the first row of its pair,
+    as compile_netlist lists it in prog.flops."""
+    return [f['row'] for f in prog.flops[:n_flops]]
 
 
 def _make_map(nl, cp):
@@ -473,7 +466,7 @@ def write_all(cp, out_dir, srcs, sizes=None):
         for e in cp.entries:
             f.write(f'{e.word():0{xchg_hex_digits()}x}\n')
     meta = {
-        'top': cp.top, 'clock': cp.clock, 'tiles': cp.tiles, 'latency': cp.latency,
+        'top': cp.top, 'clock': cp.clock, 'aw': isa.AW, 'tiles': cp.tiles, 'latency': cp.latency,
         'tile': [{'dir': f'tile{p.index}', 'ff_base': p.prog.ff_base,
                   'instructions': len(p.prog.words), 'rows_used': p.prog.rows_used,
                   'flops': len(p.flops),

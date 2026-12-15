@@ -92,6 +92,13 @@ def sizes_word(tiles, aw=None, prog_depth=None, xchg_depth=None):
     return w
 
 
+def check_aw_flag(aw):
+    """The range check of --aw in lsc.py, scale.py and docgen.py: raises CompileError for an AW
+    the sizes word does not hold."""
+    if not AW_MIN <= aw <= AW_MAX:
+        raise CompileError(f'--aw {aw}: the sizes word holds {AW_MIN} to {AW_MAX}')
+
+
 def row_word(flag, tile, field):
     """flag in 31, tile in 25:16, the row field (an int, isa.field()) in 15:0."""
     if not 0 <= tile < 1 << ROW_TILE_BITS:

@@ -6,7 +6,6 @@ lanesim/image.py. Each image is compared section by section with the files the c
 beside it (prog.hex, xchg.hex, map.json): those are what the other testbenches load.
 """
 import json
-import pathlib
 import random
 import re
 import subprocess
@@ -14,13 +13,12 @@ import sys
 
 import pytest
 
-from lanesim import compile as comp, emit, image, isa, netlist, split
+from conftest import DESIGNS, LSC, ROOT, localparam, requires_yosys
+from lanesim import compile as comp, emit, image, isa, split
 from lanesim.netlist import CompileError
 from netgen import TT_AND2, TT_XOR2, make, random_netlist
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
 README = ROOT / 'compiler' / 'README.md'
-DESIGNS = ROOT / 'tile' / 'uvm' / 'designs'
 A, B, Y, Y2, Q, Q2, F = 10, 11, 12, 13, 20, 21, 22
 
 
@@ -230,13 +228,10 @@ def test_the_format_table_in_the_readme_matches_the_code():
 
 
 # ---- C28: from the command line, on the accumulator --------------------------------------------
+@requires_yosys
 @pytest.mark.parametrize('tiles,instr', [(1, 1024), (2, 20), (3, 16)])
 def test_command_line_writes_the_image_of_the_accumulator(tiles, instr, tmp_path):
-    try:
-        netlist.find_yosys()
-    except CompileError:
-        pytest.skip('Yosys is not installed')
-    r = subprocess.run([sys.executable, str(ROOT / 'compiler' / 'lsc.py'), '--top', 'acc_checked',
+    r = subprocess.run([sys.executable, str(LSC), '--top', 'acc_checked',
                         '--out', str(tmp_path), '--tiles', str(tiles), '--tile-instr', str(instr),
                         str(DESIGNS / 'acc' / 'acc.v'), str(DESIGNS / 'acc' / 'acc_checked.v')],
                        capture_output=True, text=True)
@@ -330,10 +325,64 @@ def test_tiles_and_aw_outside_their_ranges_are_errors():
 
 @pytest.mark.parametrize('flag', ['--tile-instr', '--xchg-depth'])
 def test_command_line_refuses_a_depth_above_2_to_the_18_before_it_writes_anything(flag, tmp_path):
-    r = subprocess.run([sys.executable, str(ROOT / 'compiler' / 'lsc.py'), '--top', 'acc_checked',
+    r = subprocess.run([sys.executable, str(LSC), '--top', 'acc_checked',
                         '--out', str(tmp_path / 'out'), flag, str((1 << 18) + 1),
                         str(DESIGNS / 'acc' / 'acc.v'), str(DESIGNS / 'acc' / 'acc_checked.v')],
                        capture_output=True, text=True)
     assert r.returncode == 1
     assert f'lsc: error: {flag} 262145: the sizes word holds a depth of 2 to 262144' in r.stderr
     assert not (tmp_path / 'out').exists()
+
+
+# ---- C43: the firmware, the RTL and the fault script read the image as image.py writes it -------
+SRC = ROOT.parent                                                   # src/
+FW_MAIN, FW_H = SRC / 'fw' / 'main.c', SRC / 'fw' / 'lanesim.h'
+SYSTEM_PKG = SRC / 'rtl' / 'system_pkg.sv'
+FLIP_ENTRY = SRC / 'uvm' / 'system_cluster' / 'flip_entry.py'
+SIZES_FIELDS = {'TILES': image.SIZES_TILES, 'AW': image.SIZES_AW, 'PROG': image.SIZES_PROG,
+                'XCHG': image.SIZES_XCHG}
+
+
+def c_define(text, name):
+    """The value of `#define <name> 0x...u` or `<n>u` in a C file."""
+    return int(re.search(rf'^#define {name}\s+(0x[0-9A-Fa-f]+|\d+)u\b', text, re.M).group(1), 0)
+
+
+def fw_sizes_field(text, name):
+    """(lowest bit, bits) of `#define LS_SZ_<name>(s) (((s) >> shift) & mask)` in lanesim.h."""
+    body = re.search(rf'^#define LS_SZ_{name}\(s\)\s+(.*)$', text, re.M).group(1)
+    shift = re.search(r'>>\s*(\d+)', body)
+    mask = int(re.search(r'&\s*(0x[0-9A-Fa-f]+)u', body).group(1), 16)
+    assert mask & (mask + 1) == 0, f'LS_SZ_{name}: {mask:#x} is not a mask of low bits'
+    return (int(shift.group(1)) if shift else 0, mask.bit_length())
+
+
+def test_the_firmware_takes_the_mark_and_the_row_limits_image_py_checks():
+    main = FW_MAIN.read_text()
+    assert c_define(main, 'LS_MARK') == image.MARK
+    assert c_define(main, 'LS_MAX_IN') == image.MAX_IN_ROWS
+    assert c_define(main, 'LS_MAX_OUT') == image.MAX_OUT_ROWS
+
+
+def test_the_firmware_the_rtl_and_flip_entry_read_the_sizes_word_as_image_py_writes_it():
+    """LS_SZ_* in lanesim.h, SZ_* in system_pkg.sv and SIZES_TILES_MASK in flip_entry.py against
+    image.SIZES_*, and a sizes word from image.sizes_word() read back field by field. Any one file
+    changing alone makes this fail."""
+    h, pkg = FW_H.read_text(), SYSTEM_PKG.read_text()
+    assert {n: fw_sizes_field(h, n) for n in SIZES_FIELDS} == SIZES_FIELDS
+    depths = sum(((1 << w) - 1) << lo for lo, w in (image.SIZES_PROG, image.SIZES_XCHG))
+    assert c_define(h, 'LS_SZ_DEPTHS') == depths
+    rtl = {'TILES': (int(localparam(pkg, 'SZ_TILES')), int(localparam(pkg, 'SZ_TILES_W'))),
+           'AW': (int(localparam(pkg, 'SZ_AW')), int(localparam(pkg, 'SZ_AW_W'))),
+           'PROG': (int(localparam(pkg, 'SZ_PROG')), int(localparam(pkg, 'SZ_LOG_W'))),
+           'XCHG': (int(localparam(pkg, 'SZ_XCHG')), int(localparam(pkg, 'SZ_LOG_W')))}
+    assert rtl == SIZES_FIELDS
+    assert int(localparam(pkg, 'SZ_W')) == image.WORD_BITS
+    assert FLIP_ENTRY.exists(), f'{FLIP_ENTRY} moved: point C43 at its new place'
+    mask = int(re.search(r'^SIZES_TILES_MASK\s*=\s*(0x[0-9A-Fa-f]+|\d+)', FLIP_ENTRY.read_text(),
+                         re.M).group(1), 0)
+    assert mask == ((1 << image.SIZES_TILES[1]) - 1) << image.SIZES_TILES[0]
+    w = image.sizes_word(image.MAX_TILES, image.AW_MAX, 1 << 17, 1 << 18)
+    got = {n: (w >> lo) & ((1 << bits) - 1) for n, (lo, bits) in SIZES_FIELDS.items()}
+    assert got == {'TILES': image.MAX_TILES, 'AW': image.AW_MAX, 'PROG': 17, 'XCHG': 18}
+    assert w & ~sum(((1 << bits) - 1) << lo for lo, bits in SIZES_FIELDS.values()) == 0

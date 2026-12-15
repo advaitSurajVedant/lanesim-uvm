@@ -39,14 +39,13 @@ def main():
                     help='entries the exchange table holds (default 2^AW, the cluster\'s XCHG_DEPTH); '
                          'a design that needs more is refused')
     args = ap.parse_args()
-    if not image.AW_MIN <= args.aw <= image.AW_MAX:
-        print(f'lsc: error: --aw {args.aw}: the sizes word holds {image.AW_MIN} to {image.AW_MAX}',
-              file=sys.stderr)
+    try:
+        image.check_aw_flag(args.aw)
+    except netlist.CompileError as e:
+        print(f'lsc: error: {e}', file=sys.stderr)
         return 1
     isa.set_aw(args.aw)            # once, before anything is compiled
-    for name, value in size_defaults().items():
-        if getattr(args, name) is None:
-            setattr(args, name, value)
+    apply_size_defaults(args)
     try:
         # the image's sizes word, checked before anything runs
         args.sizes = image.sizes_word(args.tiles, isa.AW, args.tile_instr, args.xchg_depth)
@@ -101,6 +100,13 @@ def size_defaults():
     """The defaults of --tile-rows, --tile-instr and --xchg-depth for isa's AW: 2^AW each, the
     tile's DEFAULT_PROG_DEPTH and the cluster's DEFAULT_XCHG_DEPTH."""
     return {'tile_rows': isa.ROWS, 'tile_instr': isa.ROWS, 'xchg_depth': split.xchg_depth()}
+
+
+def apply_size_defaults(args):
+    """Set each of those flags that args has and that was not given (None) to its default."""
+    for name, value in size_defaults().items():
+        if name in vars(args) and getattr(args, name) is None:
+            setattr(args, name, value)
 
 
 def print_flops(flops):

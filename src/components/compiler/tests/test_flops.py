@@ -14,18 +14,13 @@ import subprocess
 
 import pytest
 
+from conftest import DESIGNS, HAVE_YOSYS, requires_yosys
 from lanesim import compile as comp, emit, isa, model, netlist, split
 from netgen import TT_AND2, TT_XOR2, make, random_netlist
 
 A, B, Y, Y2, Q, Q2 = 10, 11, 12, 13, 20, 21
-DESIGNS = pathlib.Path(__file__).resolve().parent / 'designs' / 'ranges'
-ACC = pathlib.Path(__file__).resolve().parents[2] / 'tile' / 'uvm' / 'designs' / 'acc'
-
-try:
-    netlist.find_yosys()
-    HAVE_YOSYS = True
-except netlist.CompileError:
-    HAVE_YOSYS = False
+RANGES = pathlib.Path(__file__).resolve().parent / 'designs' / 'ranges'
+ACC = DESIGNS / 'acc'
 HAVE_VERILATOR = shutil.which('verilator') is not None
 
 
@@ -167,9 +162,9 @@ def compile_design(top, srcs, out):
     return nl, prog
 
 
-@pytest.mark.skipif(not HAVE_YOSYS, reason='Yosys is not installed')
+@requires_yosys
 def test_names_take_the_index_the_rtl_declares(tmp_path):
-    nl, prog = compile_design('ranges', [DESIGNS / 'ranges.v'], tmp_path)
+    nl, prog = compile_design('ranges', [RANGES / 'ranges.v'], tmp_path)
     names = sorted(f['ref'] for f in prog.flops)
     assert names == sorted([f'r[{i}]' for i in range(4, 8)] + [f'u[{i}]' for i in range(4)]
                            + ['u_sub.hist[0]', 'u_sub.hist[1]'])
@@ -211,7 +206,7 @@ def verilate(tmp_path, srcs, extra=()):
 @pytest.mark.skipif(not (HAVE_YOSYS and HAVE_VERILATOR), reason='needs Yosys and Verilator')
 @pytest.mark.parametrize('case', ['ranges', 'acc_checked'])
 def test_ff_vec_in_verilator_follows_the_netlist_flip_flop_by_flip_flop(case, tmp_path):
-    top, srcs = {'ranges': ('ranges', [DESIGNS / 'ranges.v']),
+    top, srcs = {'ranges': ('ranges', [RANGES / 'ranges.v']),
                  'acc_checked': ('acc_checked', [ACC / 'acc.v', ACC / 'acc_checked.v'])}[case]
     nl, prog = compile_design(top, srcs, tmp_path)
     n_in = sum(len(p.bits) for p in nl.inputs)
@@ -242,8 +237,8 @@ def test_ff_vec_in_verilator_follows_the_netlist_flip_flop_by_flip_flop(case, tm
 
 @pytest.mark.skipif(not (HAVE_YOSYS and HAVE_VERILATOR), reason='needs Yosys and Verilator')
 def test_a_name_that_is_not_one_bit_in_the_rtl_stops_the_build_with_the_name(tmp_path):
-    nl, prog = compile_design('packed2d', [DESIGNS / 'packed2d.v'], tmp_path)
+    nl, prog = compile_design('packed2d', [RANGES / 'packed2d.v'], tmp_path)
     (tmp_path / 'stim.hex').write_text('0\n')
-    r = verilate(tmp_path, [DESIGNS / 'packed2d.v'])
+    r = verilate(tmp_path, [RANGES / 'packed2d.v'])
     assert r.returncode != 0
     assert re.search(r'ref_lanes: flip-flop \d+, u_dut\.m\[\d\], is not one bit in the RTL', r.stdout + r.stderr)
