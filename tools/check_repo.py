@@ -14,7 +14,9 @@ src/uvm/ (and src/fw/, if it exists). The rules:
                and lanesim (src/rtl/system.f, src/rtl/lanesim.f: every file in src/rtl/ is in one of
                them and starts with one of the names); src/uvm/README.md exists; the top-level
                README links src/rtl/README.md and src/uvm/README.md; src/fw/, if it exists, has a
-               README.md that the top-level README links
+               README.md that the top-level README links; each src/rtl/*.f holds every file of each
+               component list it uses (rtl/<component>.f, paths resolved), in that list's order,
+               but for the files TOP_OMITS names
     figures    every docs/img/<name>.svg has its source beside it (<name>.toml or <name>.py),
                and every source has its .svg
     markdown   every relative link and image resolves; no Mermaid blocks
@@ -37,6 +39,12 @@ STALE = [
     ('lanesim_tile', 'tile'),
     ('fuzz_banks', 'src/components/compiler/tests/test_banks.py'),
 ]
+# Component files a top-level list leaves out on purpose: (top-level list, file of the component's
+# list). system has no register front-end, so system.f omits hostlink_regs.sv. (lanesim.f lists it
+# after system.sv, which is still after hostlink.sv: in order, so no exception is needed for it.)
+TOP_OMITS = {
+    ('system.f', 'hostlink/rtl/hostlink_regs.sv'),
+}
 LINK = re.compile(r'!?\[[^\]]*\]\(([^)\s]+)\)')
 
 
@@ -82,6 +90,29 @@ def main():
             if not f.name.startswith(names):
                 problem(f, 'name does not start with ' + ' or '.join(f'"{n}"' for n in names))
 
+    def check_top_order(comps):        # each src/rtl/*.f holds each component list it uses, in order
+        def resolved(flist):
+            return [(flist.parent / e).resolve() for e in flist.read_text().split()]
+        lists = [(c, c / 'rtl' / f'{c.name}.f') for c in comps if (c / 'rtl' / f'{c.name}.f').exists()]
+        for flist in sorted((SRC / 'rtl').glob('*.f')):
+            have = resolved(flist)
+            omit = {COMPONENTS / f for t, f in TOP_OMITS if t == flist.name}
+            for f in sorted(omit & set(have)):
+                problem(flist, f'lists {f.relative_to(ROOT)}, which TOP_OMITS says it leaves out')
+            for c, clist in lists:
+                want = resolved(clist)
+                if not set(want) & set(have):
+                    continue                  # this top-level list does not use the component
+                pos = 0
+                for f in want:
+                    if f in omit:
+                        continue
+                    if f not in have[pos:]:
+                        where = 'is missing' if f not in have else 'is out of order'
+                        problem(flist, f'{f.relative_to(ROOT)} of {clist.relative_to(ROOT)} {where}')
+                        break
+                    pos = have.index(f, pos) + 1
+
     comps = components()
     top = (ROOT / 'README.md').read_text() if (ROOT / 'README.md').exists() else ''
     if not top:
@@ -99,6 +130,7 @@ def main():
     if not (SRC / 'README.md').exists():
         problem(SRC, 'no README.md')
     check_rtl(SRC / 'rtl', TOP)
+    check_top_order(comps)
     if not (SRC / 'uvm/README.md').exists():
         problem(SRC / 'uvm', 'no test plan src/uvm/README.md')
     for page in ('src/rtl/README.md', 'src/uvm/README.md'):
