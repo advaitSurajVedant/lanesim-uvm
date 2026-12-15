@@ -360,7 +360,7 @@ From the main directory of the repository:
 tools/setup_tools.sh      # once: Yosys, Verilator, UVM into ~/tools
 make lint                 # Verilator lint of lanesim, system and system_cluster, 1, 2, 3 and 16 tiles, each planted bug
 make size-checks          # each build-time size check: lint with TILES, XCHG_DEPTH, PROG_DEPTH or the tile's AW out of range, or a depth not a power of two, must stop
-make regress              # UVM: tiles + cluster (row level, design level), then through the hostlink
+make regress              # UVM: tiles + cluster (row level, design level), through the hostlink, then the machine (ls-regress)
 make mutants              # 10 planted wiring bugs, a changed exchange entry and image, accbug2: each must show
 make perf                 # clocks per simulated cycle, driven directly, through the hostlink, on lanesim
 make fmax                 # clock speed of system, system_cluster and lanesim, 2 tiles, Lattice ECP5-85

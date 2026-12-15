@@ -8,7 +8,7 @@ says ([the two questions](../../README.md#two-questions))? A comparison with the
 checks LaneSim, not the design.
 
 This folder is the top level's tests: the components together. Each component's own tests are in its
-folder (`src/components/tile/uvm/`, `src/components/cluster/uvm/`, `src/components/hostlink/uvm/`) and test only that component.
+folder (`src/components/tile/uvm/`, `src/components/cluster/uvm/`, `src/components/hostlink/uvm/`, `src/components/cpu/uvm/`) and test only that component.
 
 | Level | DUT | Folder | Tests | `make` |
 |---|---|---|---|---|
