@@ -76,14 +76,14 @@ The table of everything in `src/` is [src/README.md](src/README.md).
 
 | | Value | Measured by |
 |---|---|---|
-| One tile | 1,378 LUTs, 1,715 flip-flops, 9 block RAMs on an AMD 7-series FPGA | Yosys (`make synth` in `src/components/tile/`) |
-| Longest path in the tile | 6 gates between registers | Yosys netlist (`make depth` in `src/components/tile/`) |
-| Clock speed of the tile | 164 to 165 MHz on a Lattice ECP5-85, placed and routed, an estimate | nextpnr (`make fmax` in `src/components/tile/`) |
-| Clock speed of the cluster wired to 2 tiles (`system_cluster`) | 152 to 156 MHz, same method | nextpnr (`make fmax-system-cluster` in the main directory) |
-| Clocks per simulated cycle of the test design, host through the hostlink | 65: 48 running, 17 for host I/O. With the host on the tile's ports: 74, of them 26 for host I/O. The hostlink against a model of the cluster | UVM simulation (`make perf` in `src/components/hostlink/`) |
-| Clocks per simulated cycle of the test design split over 2 tiles, host through the hostlink on the real cluster | 75: 53 running, 22 for host I/O. With the host on the cluster's ports (`system_cluster`): 92, of them 39 for host I/O. Inside one `RUN` of 100: 54 | UVM simulation (`make perf` in the main directory) |
-| Clock speed of the system, 2 tiles | `cluster_clk` 152 to 153 MHz, `host_clk` 197 to 221 MHz, same method | nextpnr (`make fmax-system` in the main directory) |
-| Clock speed of the whole machine, `lanesim`, 2 tiles | `cluster_clk` 160 to 163 MHz, `host_clk` 88 to 93 MHz (the CPU sets it), same method | nextpnr (`make fmax-lanesim` in the main directory) |
+| One tile | 1,378 LUTs, 1,715 flip-flops, 9 block RAMs on an AMD 7-series FPGA | Yosys (`make synth` in `src/components/tile/`), 2026-12-05, the same 2026-12-09 |
+| Longest path in the tile | 6 gates between registers | Yosys netlist (`make depth` in `src/components/tile/`), 2026-12-05 |
+| Clock speed of the tile | 164 to 165 MHz on a Lattice ECP5-85, placed and routed, an estimate | nextpnr (`make fmax` in `src/components/tile/`), 2026-12-05, the same 2026-12-09 |
+| Clock speed of the cluster wired to 2 tiles (`system_cluster`) | 152 to 156 MHz, same method | nextpnr (`make fmax-system-cluster` in the main directory), 2026-12-06 |
+| Clocks per simulated cycle of the test design, host through the hostlink | 65: 48 running, 17 for host I/O. With the host on the tile's ports: 74, of them 26 for host I/O. The hostlink against a model of the cluster | UVM simulation (`make perf` in `src/components/hostlink/`), 2026-12-05 |
+| Clocks per simulated cycle of the test design split over 2 tiles, host through the hostlink on the real cluster | 75: 53 running, 22 for host I/O. With the host on the cluster's ports (`system_cluster`): 92, of them 39 for host I/O. Inside one `RUN` of 100: 54 | UVM simulation (`make perf` in the main directory), 2026-12-05 |
+| Clock speed of the system, 2 tiles | `cluster_clk` 152 to 153 MHz, `host_clk` 197 to 221 MHz, same method | nextpnr (`make fmax-system` in the main directory), 2026-12-06 |
+| Clock speed of the whole machine, `lanesim`, 2 tiles | `cluster_clk` 158.2 to 158.8 MHz, `host_clk` 90.0 to 92.8 MHz (the CPU sets it), same method. 8,374 LUT4 on the ECP5 | nextpnr (`make fmax-lanesim` in the main directory), 2026-12-09. On 2026-12-06, before the sizes work: 160 to 163 and 88 to 93 MHz |
 | The machine loads `acc2` (239 words) and runs 8 steps of 1 cycle | 50,344 host clocks from reset to `done` | UVM simulation (`make ls-sim` in the main directory), 2026-12-09 |
 | Clocks per simulated cycle of the whole machine, the CPU as the controller, `acc2` | 3,430 with a `RUN` of 1 per step; 54 inside one `RUN` of 100. Host and cluster clock 10 ns | UVM simulation (`make ls-perf` in the main directory), 2026-12-09 |
 | The whole machine on `mac4` (`mac12`, 463 LUTs, over 4 tiles: 378 to 419 instructions each, 64 rows copied per cycle) | 5,254-word image; 445,185 host clocks from reset to `done` for 8 steps of 1 cycle; 19,804 clocks per simulated cycle with a `RUN` of 1 per step, 501 inside one `RUN` of 100; 0 mismatches on seeds 1 and 2 | UVM simulation (`make ls-regress`, `make ls-perf` in the main directory), 2026-12-09 |

@@ -258,20 +258,24 @@ a plain wire. Only testbenches change it. `lanesim` passes its `BUGS` down to `s
 
 ## Numbers
 
-**lanesim**, 2 tiles, no planted bug, 2026-12-06. The clock speeds are estimates: placed and
-routed, no timing constraints between the clocks.
+**lanesim**, 2 tiles, no planted bug. The clock speeds, the slowest path and the ECP5 cells in
+this table were measured on 2026-12-06, before any step of the sizes proposal. They are not the
+current ones: those are in the `AW` 10 row of the clock table below, measured on 2026-12-09
+(158.2 to 158.8 MHz `cluster_clk`, 90.0 to 92.8 MHz `host_clk`, 8,374 LUT4). The other rows
+give their dates. The clock speeds are estimates: placed and routed, no timing constraints
+between the clocks.
 
 | | Value | From |
 |---|---:|---|
-| Clock speed, `cluster_clk` | 160.4 to 162.9 MHz | `make fmax-lanesim`, seeds 1 and 2 |
-| Clock speed, `host_clk` | 87.8 to 92.5 MHz | `make fmax-lanesim`, seeds 1 and 2 |
-| Slowest path, `host_clk`, seed 1 | 11.39 ns (3.08 ns logic, 8.31 ns routing): the core's `mem_valid`, the cpu's address decode (`cpu_map`), `hostlink_regs`' ready from its result FIFO, the core's `mem_xfer`, its state, into `mem_wordsize`. It goes through the bus: 5.2 ns of it before the core's `mem_xfer` | `make fmax-lanesim` (nextpnr report) |
-| Cells, Lattice ECP5 | 8,243 LUT4, 5,411 flip-flops, 36 block RAMs (DP16KD), 88 LUT RAMs (DPR16X4) | `make fmax-lanesim` (Yosys `synth_ecp5`) |
+| Clock speed, `cluster_clk` | 160.4 to 162.9 MHz (2026-12-06) | `make fmax-lanesim`, seeds 1 and 2 |
+| Clock speed, `host_clk` | 87.8 to 92.5 MHz (2026-12-06) | `make fmax-lanesim`, seeds 1 and 2 |
+| Slowest path, `host_clk`, seed 1, 2026-12-06 | 11.39 ns (3.08 ns logic, 8.31 ns routing): the core's `mem_valid`, the cpu's address decode (`cpu_map`), `hostlink_regs`' ready from its result FIFO, the core's `mem_xfer`, its state, into `mem_wordsize`. It goes through the bus: 5.2 ns of it before the core's `mem_xfer` | `make fmax-lanesim` (nextpnr report) |
+| Cells, Lattice ECP5, 2026-12-06 | 8,243 LUT4, 5,411 flip-flops, 36 block RAMs (DP16KD), 88 LUT RAMs (DPR16X4) | `make fmax-lanesim` (Yosys `synth_ecp5`) |
 | Cells, AMD 7-series | 4,608 LUTs, 4,438 flip-flops, 50 LUT RAMs, 13 RAMB36, 10 RAMB18, 85 SRLs (2026-12-09; `main` the same day: 4,591 LUTs, the rest the same) | `make synth` (Yosys `synth_xilinx`) |
-| Longest path between registers | 38 gates, into the core's `mem_wordsize`; the cpu's RAM and the tiles' RAMs as stubs | `make depth-lanesim` |
+| Longest path between registers | 38 gates, into the core's `mem_wordsize`; the cpu's RAM and the tiles' RAMs as stubs (2026-12-06) | `make depth-lanesim` |
 | Simulation, `ls_smoke_test` (239-word image of `acc2`, 8 steps of 1 cycle) | 50,344 host clocks from reset to `done` (2026-12-09) | `make ls-sim`, seed 1 |
 | Cluster clocks per simulated cycle, the cpu as the controller, `RUN` of 1 per step, host and cluster clock 10 ns | `acc2` 3,430.00, `acc3` 3,438.00, `mac4` 19,804.00 (2026-12-09) | `make perf` (`ls_perf_test`) |
-| Same, inside one `RUN` of 100 | `acc2` 53.99, `acc3` 61.99, `mac4` 500.99 | `make perf` (`ls_perf_test`) |
+| Same, inside one `RUN` of 100 | `acc2` 53.99, `acc3` 61.99, `mac4` 500.99 (2026-12-09) | `make perf` (`ls_perf_test`) |
 
 **lanesim at another `AW`**, 2 tiles, default depths (2^`AW`), no planted bug. `make synth` and
 `make synth AW=<n>` (Yosys `synth_xilinx`, AMD 7-series), 2026-12-09. `AW` 10 is the row above,
@@ -284,8 +288,8 @@ the same before and after the `AW` work.
 | 12 | 4,096 | 5,468 | 4,815 | 52 | 44 | 0 | 91 |
 
 Placed and routed (estimate), Lattice ECP5-85, `make fmax-lanesim` and `make fmax-lanesim AW=<n>`,
-seeds 1 and 2, 2026-12-09, after the `AW` work. The table at the top of this section is of
-2026-12-06.
+seeds 1 and 2, 2026-12-09, after the `AW` work. These are the current clock speeds and ECP5
+cells of `lanesim`. Those in the table at the top of this section are of 2026-12-06.
 
 | `AW` | `cluster_clk` | `host_clk` | Slowest path, seed 1 | Cells (Yosys `synth_ecp5`) |
 |---:|---:|---:|---|---|
