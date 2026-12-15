@@ -141,7 +141,7 @@ perf: progs ## clocks per instruction class (cpu_perf_test); CORE_OPTS="-G..." f
 	@mkdir -p build/perf
 	@$(PERF_BIN) +UVM_TESTNAME=cpu_perf_test +SEED=$(SEED) +verilator+seed+$(SEED) > build/perf/perf.log 2>&1; \
 	  awk '/\[PERF\]/ { on = 1; next } on && /^$$/ { exit } on' build/perf/perf.log; \
-	  grep -q 'UVM_ERROR :    0' build/perf/perf.log || { echo "errors, see build/perf/perf.log"; exit 1; }
+	  $(PYTHON) ../../../tools/regress.py --check-log build/perf/perf.log || { echo "errors, see build/perf/perf.log"; exit 1; }
 
 .PHONY: perf-build
 perf-build:

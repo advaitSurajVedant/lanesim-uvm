@@ -555,7 +555,7 @@ ls-perf: $(LS_BIN) $(FW_HEX) $(LS_IMAGES)
 	    +PHASE_NS=0 +MAX_CLOCKS=4000000 $(LS_IMG_ARG) > $$log 2>&1; \
 	  echo "$(LS_DESIGN), lanesim, the cpu as the controller (ls_perf_test), host and cluster clock 10 ns:"; \
 	  grep -h 'UVM_INFO.*\[PERF\] ' $$log | sed -e 's/^UVM_INFO.*\[PERF\] /  /'; \
-	  grep -q 'UVM_ERROR :    0' $$log || { echo "  errors, see $$log"; exit 1; }
+	  $(PYTHON) tools/regress.py --check-log $$log || { echo "  errors, see $$log"; exit 1; }
 
 perf-one: $(DESIGN_BIN) $(UVM_BIN)
 	@mkdir -p $(DBUILD)/perf
@@ -564,14 +564,14 @@ perf-one: $(DESIGN_BIN) $(UVM_BIN)
 	    > $$log 2>&1; \
 	  echo "acc$(SPLIT), driven directly on system_cluster (acc_random_test):"; \
 	  grep -h 'tile clocks per simulated cycle' $$log | sed -e 's/^.*tile clocks per simulated cycle: /  clocks per simulated cycle: /'; \
-	  grep -q 'UVM_ERROR :    0' $$log || { echo "  errors, see $$log"; exit 1; }
+	  $(PYTHON) tools/regress.py --check-log $$log || { echo "  errors, see $$log"; exit 1; }
 	@for c in $(PERF_CLOCKS); do \
 	  h=$${c%%:*}; k=$${c##*:}; log=$(DBUILD)/perf/perf_$$h-$$k.log; \
 	  $(UVM_BIN) +UVM_TESTNAME=sys_perf_test +SEED=$(SEED) +verilator+seed+$(SEED) +PROG=$(DBUILD) \
 	    +HOST_NS=$$h +CLUSTER_NS=$$k > $$log 2>&1; \
 	  echo "acc$(SPLIT), through the hostlink, host clock $$h ns, cluster clock $$k ns:"; \
 	  grep -h 'UVM_INFO.*\[PERF\] ' $$log | sed -e 's/^UVM_INFO.*\[PERF\] /  /'; \
-	  grep -q 'UVM_ERROR :    0' $$log || { echo "  errors, see $$log"; exit 1; }; \
+	  $(PYTHON) tools/regress.py --check-log $$log || { echo "  errors, see $$log"; exit 1; }; \
 	done
 
 # ---- Planted wiring bugs (BUG_* in src/rtl/system_pkg.sv): one build each, the tests must catch each --

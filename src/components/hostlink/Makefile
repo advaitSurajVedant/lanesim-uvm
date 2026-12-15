@@ -144,7 +144,7 @@ perf: $(UVM_BIN) ## READ latency, clocks per simulated cycle and per READ at 4 c
 	  echo "host clock $$h ns, cluster clock $$k ns:"; \
 	  grep -h -E '\[PERF\] [^ ]|^  (cluster|host) clocks per' $$log \
 	    | sed -e 's/^UVM_INFO.*\[PERF\] /  /' -e 's/^  \(cluster\|host\) /    \1 /'; \
-	  grep -q 'UVM_ERROR :    0' $$log || { echo "  errors, see $$log"; exit 1; }; \
+	  $(PYTHON) ../../../tools/regress.py --check-log $$log || { echo "  errors, see $$log"; exit 1; }; \
 	done
 
 # The same measurements through hostlink_regs: hostlink_regs_perf_test at the same clocks, the bus
@@ -157,7 +157,7 @@ perf-regs: $(REGS_BIN) ## host clocks per WRITE, READ, RUN and per simulated cyc
 	  $(REGS_BIN) +UVM_TESTNAME=hostlink_regs_perf_test +SEED=$(SEED) +verilator+seed+$(SEED) \
 	    +HOST_NS=$$h +CLUSTER_NS=$$k > $$log 2>&1; \
 	  grep -h -E '\[PERF\] [^ ]|^  (host clocks|example)' $$log | sed -e 's/^UVM_INFO.*\[PERF\] //'; \
-	  grep -q 'UVM_ERROR :    0' $$log || { echo "  errors, see $$log"; exit 1; }; \
+	  $(PYTHON) ../../../tools/regress.py --check-log $$log || { echo "  errors, see $$log"; exit 1; }; \
 	done
 
 # Planted bugs (BUG_* in rtl/hostlink_pkg.sv). Bits 0 to 8 are in hostlink: each mutant is the
