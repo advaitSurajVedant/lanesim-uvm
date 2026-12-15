@@ -145,14 +145,17 @@ The script is `tools/run_checks.py`. `ARGS="--aw 12"` runs a level for tiles of 
 | default | quick, plus `make regress` (and `isa-regress` for the tile) in every component and `make regress` in the main directory |
 | full | default, plus `make mutants` everywhere (in the main directory after `make ls-long`: `mac4`'s machine tests at full length), then `make coverage`, then `perf`, `synth`, `depth`, `fmax` where a component has them |
 
-Measured 2026-12-05 from a clean tree (`git clean -xfdq`), `JOBS=2`, on a shared 4-core machine
-with 15 GB RAM:
+Today the levels have 9, 15 and 46 steps (`python3 tools/run_checks.py --list --level <level>`).
+At the full level 2 are `skipped`, targets a component does not have: `perf` in the cluster and
+`depth` in the cpu.
 
-| Command | Wall-clock time |
-|---|---|
-| `make check-quick` | 23 s (2026-12-06) |
-| `make check` | 28 min (1,689 s) |
-| `python3 tools/run_checks.py --level full --jobs 4` | 1 h 42 min (6,136 s), 2026-12-06, the machine not shared: 35 steps passed, 3 skipped |
+The times below were measured from a clean tree (`git clean -xfdq`), `JOBS=2`, on a shared 4-core
+machine with 15 GB RAM, when the levels had fewer steps. They are not timed again since.
 
-The 3 skipped steps are targets a component does not have: `perf` in the cluster, `depth` in
-the cpu, `synth` in the main directory. The planted bugs take 4,547 s of the full level.
+| Command | Wall-clock time | Measured | Steps then |
+|---|---|---|---|
+| `make check-quick` | 23 s | 2026-12-06 | 7: no `make fw`, no `make size-checks` |
+| `make check` | 28 min (1,689 s) | 2026-12-05 | 13: the same two missing |
+| `python3 tools/run_checks.py --level full --jobs 4` | 1 h 42 min (6,136 s), the machine not shared | 2026-12-06 | 38: 35 passed, 3 skipped (`perf` in the cluster, `depth` in the cpu, `synth` in the main directory, which had no such target then). No `make fw`, `make size-checks`, `make ls-long` or `make coverage` |
+
+On 2026-12-06 the planted bugs took 4,547 s of the full level.
