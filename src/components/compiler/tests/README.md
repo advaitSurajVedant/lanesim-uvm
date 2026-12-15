@@ -8,7 +8,7 @@ python3 -m pytest            # everything
 python3 -m pytest -k banks   # one file or one test by name
 ```
 
-Status, 2026-12-09: 657 passed, 5 skipped in 50 s (`python3 -m pytest -q`, Yosys 0.71, Verilator 5.055). Before the `--aw` tests (C38 to C41): 618 passed, 5 skipped in 34 s. Before the image version 2 (C35 to C37): 607 passed, 5 skipped in 42 s. The 5 skipped are
+Status, 2026-12-15: 666 passed, 5 skipped in 39 s (`python3 -m pytest -q`, Yosys 0.71, Verilator 5.055). Before `aw` in `map.json` and the checks against the image's readers (C42, C43, and the row word's layout in C36): 657 passed, 5 skipped in 52 s. Before the `--aw` tests (C38 to C41): 618 passed, 5 skipped in 34 s. Before the image version 2 (C35 to C37): 607 passed, 5 skipped in 42 s. The 5 skipped are
 random netlists of `test_image.py` (2) and `test_flops.py` (3) with one cone too large for a tile. Before the
 checks against the firmware's limits (C33, C34): 600 passed, 5 skipped. Before the flip-flop map: 545 passed, 2 skipped. Before the image: 507 of 507. Checked on
 2026-12-05: `--tiles 1` writes the same 10 files, byte for byte, as the compiler without the split: the accumulator
