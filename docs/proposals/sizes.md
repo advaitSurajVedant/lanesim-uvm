@@ -1,14 +1,13 @@
 # Proposal: sizes as parameters
 
 **State:** approved by the owner on 2026-12-08: D1 to D6 at the end are all answered yes.
-Steps 0 and 1 are built and merged (2026-12-08). Step 2 is built on its branch (2026-12-09,
-[detail](#step-2-in-detail-software-interface-version-2)) and is merged when D7 to D10 are
-answered. Step 3 is built on its branch (2026-12-09,
-[detail](#step-3-in-detail-aw-as-a-build-time-choice), [measured](#what-step-3-measured)) and is
-merged after step 2, when D11 to D13 are answered. Step 4 is specified (2026-12-09,
-[detail](#step-4-in-detail-tw-as-a-build-time-choice)) and not built: on 2026-12-09 the owner
-asked for research on scaling across many devices first. Until step 3 is merged
-the sizes stay as the [README](../../README.md#how-large-a-design-fits-today) states them.
+Steps 0 and 1 are built and merged (2026-12-08). Steps 2 and 3 are built (2026-12-09,
+[step 2](#step-2-in-detail-software-interface-version-2),
+[step 3](#step-3-in-detail-aw-as-a-build-time-choice), [measured](#what-step-3-measured)) and
+merged on 2026-12-15: on that day the owner asked for everything to be on main, which takes the
+recommendations of D7 to D13 as the answers. Step 4 is specified (2026-12-09,
+[detail](#step-4-in-detail-tw-as-a-build-time-choice)) and not built: D14 to D20 stay open, and
+on 2026-12-09 the owner asked for research on scaling across many devices first.
 
 ## Why
 
@@ -156,8 +155,8 @@ Each step is its own branch with its own check before the merge.
 |---|---|---|---|
 | 0 | Fixes the inventory found, sizes unchanged: the widths that follow a size computed in the packages (the hostlink's in its own, checked against the others in `system`), the build-time checks, the compiler's two missing checks | No | Built, 2026-12-08: results, coverage tables and synthesis counts identical before and after |
 | 1 | Testbench literals become package constants | No | Built, 2026-12-08: the two default depths are `DEFAULT_PROG_DEPTH` (`tile_pkg`) and `DEFAULT_XCHG_DEPTH` (`cluster_pkg`); results, the compiler's 91 output files, coverage tables and synthesis counts identical before and after |
-| 2 | Software interface version 2 at the default sizes: registers, load words, image, firmware, compiler, `SIZES` | Yes: the register offsets and the image | Built on its branch, 2026-12-09, [measured](#what-step-2-measured). Not merged before D7 to D10 are answered |
-| 3 | `AW` as a build-time choice. 10 to 12 first. 13 and 14 after the clock is measured | Only in a non-default build | Built on its branch, 2026-12-09, for 10 to 12, [measured](#what-step-3-measured). Not merged before step 2 is merged and D11 to D13 are answered |
+| 2 | Software interface version 2 at the default sizes: registers, load words, image, firmware, compiler, `SIZES` | Yes: the register offsets and the image | Built, 2026-12-09, [measured](#what-step-2-measured). Merged 2026-12-15 with D7 to D10 as recommended |
+| 3 | `AW` as a build-time choice. 10 to 12 first. 13 and 14 after the clock is measured | Only in a non-default build | Built, 2026-12-09, for 10 to 12, [measured](#what-step-3-measured). Merged 2026-12-15 with D11 to D13 as recommended |
 | 4 | `TW` up to 10. The second configuration in the full check. The 5,575-LUT design on the machine | Only in a non-default build, and the firmware's two limits of D15 | Specified, 2026-12-09, [detail](#step-4-in-detail-tw-as-a-build-time-choice). Not built |
 
 Found by the same inventory and fixed apart from this proposal on 2026-12-08: the compiler
@@ -609,9 +608,9 @@ The second configuration's machine design stays `mac12x6` on 2 tiles, as in step
 D1 to D6 were answered yes on 2026-12-08. D7 to D10 are details of step 2 that D2 left open.
 D11 to D13 are details of step 3, asked on 2026-12-08. D14 follows from the clock measured in
 step 3 and decides what step 4 builds, asked on 2026-12-09. D15 to D20 are details of step 4,
-asked on 2026-12-09 with its specification. All fourteen, D7 to D20, are open. Steps 2 and 3
-are built as recommended on their branches. No step is merged before its questions are
-answered.
+asked on 2026-12-09 with its specification. D7 to D13 are taken as recommended (2026-12-15,
+when the owner asked for steps 2 and 3 on main). D14 to D20 are open, and step 4 is not built
+before they are answered.
 
 | | Question | Recommendation |
 |---|---|---|
