@@ -166,6 +166,14 @@ def entry(src, dst):
     return split.Entry(src, (64, 0), dst, (9, 0))
 
 
+def test_a_copy_entry_half_has_the_layout_of_the_image_s_row_word():
+    """A load word's half (split.XL_*) and the image's row word (image.py) put the tile and the row
+    field at the same bits: the tile in 25:16, the field in 15:0 (README.md, The image)."""
+    assert split.XL_TILE == image.TILE_SHIFT
+    assert split.XL_TILE_W == image.ROW_TILE_BITS
+    assert split.XL_ROW_W == image.FIELD_BITS
+
+
 def test_the_exchange_lag_is_the_one_in_the_cluster_package():
     """XCHG_LAG = ROW_RD_LAT + 1 in cluster_pkg.sv; ROW_RD_LAT is in tile_pkg.sv. Either file
     changing alone makes this fail."""
