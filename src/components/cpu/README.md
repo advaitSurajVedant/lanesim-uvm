@@ -201,7 +201,7 @@ by 1 and 14 by 31, as in the option table below (2026-12-05; not run again).
 ## Run it
 
 ```bash
-../tools/setup_tools.sh   # once: Yosys, Verilator, UVM into ~/tools
+../../../tools/setup_tools.sh # once: Yosys, Verilator, UVM into ~/tools
 make lint                 # Verilator lint of the RTL
 make synth                # LUTs, flip-flops, block RAM (AMD 7 series)
 make fmax                 # clock speed on a Lattice ECP5-85 (place and route)
