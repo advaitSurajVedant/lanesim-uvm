@@ -7,6 +7,7 @@ class cluster_obs extends uvm_object;
   tile_t          tile;               // O_LOAD, O_ROW_WRITE, O_ROW_READ, O_TILE_*
   logic [AW-1:0]  addr;               // O_LOAD, O_TILE_PROG; O_TILE_FF: the new first flip-flop row
   logic [LW-1:0]  word;               // O_LOAD, O_TILE_PROG
+  xchg_load_t     entry;              // O_LOAD of LOAD_XCHG: the entry's fields, unpacked from word
   row_t           field;              // O_ROW_WRITE, O_ROW_READ
   row_val_t       value;              // O_ROW_WRITE, O_ROW_READ
   bit             answered;           // O_ROW_READ: row_rvalid came HOST_RD_LAT clocks after row_re

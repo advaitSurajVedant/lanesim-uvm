@@ -58,9 +58,35 @@ defines it. The kinds of `LOAD` are the cluster's [load kinds](../cluster/README
 `addr[11]` of a `WRITE` or `READ`, `data[74:64]` of a `WRITE`, and every field but `op` and
 `data[31:0]` of a `RUN` are not used. Results come back in the order of their commands.
 
-The widths follow two constants of `hostlink_pkg`: `TILE_W` (4 tile bits) and `ROW_AW` (10 row
-address bits). They must be the cluster's and the tile's. The hostlink imports neither package, so
-`system` at the [top level](../../rtl/README.md#system-interface) checks them at build time.
+The widths follow two constants of `hostlink_pkg`: `TILE_W` (4 tile bits) and `ROW_AW` (row
+address bits, 10 by default). They must be the cluster's and the tile's. The hostlink imports
+neither package, so `system` at the [top level](../../rtl/README.md#system-interface) checks them
+at build time. Every width on this page is at the default `ROW_AW` = 10.
+
+`ROW_AW` is a choice of the build: it takes the macro `LANESIM_AW`, the same macro that sets the
+tile's `AW`, and is 10 without it. `make AW=<n> <target>` passes the macro to Verilator and to
+Yosys and builds under `build/aw<n>/`; without `AW`, or with `AW=10`, every path and command is
+the one on this page. The machine allows 10 to 12 (the tile's build-time check).
+
+| Width | Name | `AW` 10 | `AW` 11 | `AW` 12 |
+|---|---|---:|---:|---:|
+| A row field, `addr` of a `WRITE` or `READ` | `ROWF_W` = `ROW_AW` + 1 | 11 | 12 | 13 |
+| A load address | `LADDR_W` = `ROW_AW` | 10 | 11 | 12 |
+| `addr` | `ADDR_W` = 2 + `LADDR_W` | 12 | 13 | 14 |
+| `data` | `DATA_W` = 20 + 5 x `ROWF_W` | 75 | 80 | 85 |
+| `cmd` | `CMD_W` = 2 + `TILE_W` + `ADDR_W` + `DATA_W` | 93 | 99 | 105 |
+| Bits of `CMD2` held | `DATA_W` - 64 | 11 | 16 | 21 |
+
+Every register field position stays where it is: the largest, `ROW_AW` 12, needs a row field of
+13 of the 16 bits, a load address of 12 of 18 and data of 85 of 96.
+
+`make synth AW=<n>`, 2026-12-09 (LUTs, flip-flops, `RAM32M`):
+
+| `AW` | `hostlink` | `hostlink_regs` | The two together |
+|---:|---|---|---|
+| 10 | 318, 428, 38 | 106, 94, 0 | 409, 594, 38 |
+| 11 | 327, 446, 39 | 109, 100, 0 | 415, 618, 39 |
+| 12 | 333, 464, 40 | 113, 106, 0 | 419, 642, 40 |
 
 A `RUN` of N = 0 starts nothing. It answers with `error` and `cycles` as they are once the
 `READ`s before it have been answered. A `RUN` with `error` already high still runs one cycle,
@@ -126,37 +152,67 @@ use it. All of it runs on `host_clk`.
 | `bus_rdata` | out | 32 | Valid in the clock of `bus_ready`. 0 for a write |
 | `cmd_valid`, `cmd_ready`, `cmd` | out, in, out | 1, 1, 93 | To the hostlink's host side |
 | `rsp_valid`, `rsp_ready`, `rsp` | in, out, in | 1, 1, 64 | From the hostlink's host side |
-| `BUG` (parameter) | | 13 | Planted bugs; bits 9 to 12 are in this block (`hostlink_pkg`). 0 = none |
+| `SIZES` (parameter) | | 32 | The value a read of `SIZES` returns. Default 0. The hostlink does not know its meaning; the top level sets it |
+| `BUG` (parameter) | | 14 | Planted bugs; bits 9 to 13 are in this block (`hostlink_pkg`). 0 = none |
 
 A transfer is taken on a rising edge of `host_clk` where `bus_valid` and `bus_ready` are both
 high. These are the names and the rule of the CPU's master port.
 
 ### Registers
 
+The field positions are fixed and sized for the largest machine, so one program serves every
+machine. The registers hold, and pass on, only the low bits the machine uses.
+
 | Offset | Name | Read | Write |
 |---|---|---|---|
-| `0x00` | `CMD0` | Command bits 31:0 as held | Command bits 31:0 |
-| `0x04` | `CMD1` | Command bits 63:32 as held | Command bits 63:32 |
-| `0x08` | `CMD2` | The 29 bits last pushed, in bits 28:0 | Push: the command `{bus_wdata[28:0], CMD1, CMD0}` goes to the command FIFO. The transfer waits until the FIFO takes it. `bus_wdata[31:29]` is not used |
-| `0x0C` | `STATUS` | Bit 0: a result waits (`rsp_valid`). Bit 1: the command FIFO has room (`cmd_ready`). Bits 31:2: 0 | Ignored |
-| `0x10` | `RSP0` | Result bits 31:0. Waits until a result waits. Does not take it | Ignored |
-| `0x14` | `RSP1` | Result bits 63:32. Waits until a result waits, and takes it | Ignored |
-| `0x18`, `0x1C` | | 0 | Ignored |
+| `0x00` | `CMD0` | Data bits 31:0 as held | Data bits 31:0 |
+| `0x04` | `CMD1` | Data bits 63:32 as held | Data bits 63:32 |
+| `0x08` | `CMD2` | Data bits 95:64 as held | Data bits 95:64 |
+| `0x0C` | `CMD3` | The fields last pushed, in place | Push: op in 31:30, tile in 29:20, addr in 19:0. The command goes to the command FIFO. The transfer waits until the FIFO takes it |
+| `0x10` | `STATUS` | Bit 0: a result waits (`rsp_valid`). Bit 1: the command FIFO has room (`cmd_ready`). Bits 31:2: 0 | Ignored |
+| `0x14` | `RSP0` | Result bits 31:0. Waits until a result waits. Does not take it | Ignored |
+| `0x18` | `RSP1` | Result bits 63:32. Waits until a result waits, and takes it | Ignored |
+| `0x1C` | `SIZES` | The parameter `SIZES` | Ignored |
 
-`bus_addr` bits 31:5 and 1:0 are not decoded, so the 8 offsets repeat every 32 bytes. `CMD0`,
-`CMD1` and `CMD2` are 0 after reset. A command is `{op, tile, addr, data}` as in
-[Commands](#commands): `CMD2` holds `op`, `tile`, `addr` and `data[74:64]`; `CMD1` and `CMD0`
-hold `data[63:0]`. A store to `CMD0` or `CMD1` changes nothing that is queued.
+`bus_addr` bits 31:5 and 1:0 are not decoded, so the 8 offsets repeat every 32 bytes. Every
+offset is in use. `CMD0` to `CMD3` are 0 after reset. A store to `CMD0`, `CMD1` or `CMD2`
+changes nothing that is queued.
 
-So a `READ` is one store (`CMD2`), a `RUN` one store if `CMD0` already holds its N, a `WRITE`
-three. A result is one or two loads: `RSP0`, then `RSP1`. A `RUN` result needs only `RSP1` for
-`error` (bit 0 of `RSP1`).
+| `CMD3` field | Bits | A `LOAD` | A `WRITE` or `READ` |
+|---|---|---|---|
+| op | 31:30 | 3 | 0 or 2 |
+| tile | 29:20 | The tile | The tile |
+| addr | 19:0 | Kind in 19:18, address in 17:0 | Row field in 15:0 |
+
+The push sends the [command](#commands) `{op, tile, addr, data}`:
+
+| Command field | From |
+|---|---|
+| `op` | `CMD3` 31:30 |
+| `tile` | The low `TILE_W` bits of `CMD3` 29:20 |
+| `addr` of a `LOAD` | `{CMD3 19:18, the low LADDR_W bits of CMD3 17:0}` |
+| `addr` of any other op | The low `ROWF_W` bits of `CMD3` 15:0, zero above |
+| `data` | The low `DATA_W` bits of `{CMD2, CMD1, CMD0}` |
+
+A bit the command does not take is not held and reads 0. So `CMD2` holds `DATA_W` - 64 = 11
+bits, and `CMD3` reads back the bits of the last push that went into its command, at their
+place in `CMD3`: op, the low `TILE_W` bits of the tile, and for a `LOAD` bits 19:18 and the
+low `LADDR_W` bits, for any other op the low `ROWF_W` bits. The build stops if a width of the
+machine does not fit its field: `TILE_W` above 10, `LADDR_W` above 18, `ROWF_W` above 16,
+`DATA_W` above 96.
+
+So a `READ` is one store (`CMD3`), a `RUN` two (`CMD0`, `CMD3`), a `WRITE` three (`CMD0`,
+`CMD1`, `CMD3`). A `LOAD` is four for an instruction, three for a copy entry and two for a
+first flip-flop row or a length; the [firmware](../../fw/README.md) counts on the cluster
+ignoring the data bits above each word, which [it does](../cluster/README.md#loading). A
+store that would not change a register can be left out. A result is one or two loads:
+`RSP0`, then `RSP1`. A `RUN` result needs only `RSP1` for `error` (bit 0 of `RSP1`).
 
 ### Timing
 
 | Transfer | `bus_ready` | Also in that clock |
 |---|---|---|
-| `CMD2` write | `cmd_ready` | `cmd_valid` is high in every clock of the transfer. The push and the end of the transfer are the same edge, so one push per transfer |
+| `CMD3` write | `cmd_ready` | `cmd_valid` is high in every clock of the transfer. The push and the end of the transfer are the same edge, so one push per transfer |
 | `RSP0` read | `rsp_valid` | `bus_rdata` = `rsp[31:0]` |
 | `RSP1` read | `rsp_valid` | `rsp_ready` is high in every clock of the transfer. The take and the end of the transfer are the same edge, so one take per transfer |
 | Any other | 1 | |
@@ -193,7 +249,7 @@ paths; the clock speed below is measured that way.
 | `hostlink_exec` | Cluster | Issues commands in order on the cluster's ports by rules 1 to 7. Counts `READ`s in flight and reserved slots. Runs a `RUN` of N cycles |
 | `hostlink_rbuf` | Cluster | The return buffer: a single-clock FIFO of 8 results of 64 bits, between the cluster's answers and the result FIFO. Never written when full, since every write has a reserved slot |
 | `hostlink` | Both | The two FIFOs, the two resets, the executor and the return buffer. No logic of its own |
-| `hostlink_regs` | Host | The register front-end for a CPU's bus: `CMD0`, `CMD1`, `CMD2`, the decode, the read mux. A module beside `hostlink`, wired to it by the top level |
+| `hostlink_regs` | Host | The register front-end for a CPU's bus: `CMD0` to `CMD3`, the mapping of `CMD3` to the command, the decode, the read mux. A module beside `hostlink`, wired to it by the top level |
 
 ### How a pointer crosses clocks
 
@@ -256,8 +312,8 @@ Those 72 bus registers are counted in its flip-flops.
 
 | | `hostlink` | `hostlink_regs` | `hostlink_regs_pair` | From |
 |---|---:|---:|---:|---|
-| LUTs | 318 | 107 | 393 | `make synth` (AMD 7 series) |
-| Flip-flops | 428 | 94: `CMD0`, `CMD1`, `CMD2`, `live` | 594 | `make synth` |
+| LUTs | 318 | 106 (version 1: 107) | 409 (version 1: 393) | `make synth` (AMD 7 series), 2026-12-08 |
+| Flip-flops | 428 | 94: the 75 data bits of `CMD0` to `CMD2`, the 18 command bits of `CMD3`, `live` | 594 | `make synth`, 2026-12-08 |
 | LUTs, ECP5 (LUT4) | 381 | | 476 | `make fmax` |
 | Gates into the command FIFO's `full` | 10 | | 14 | `make depth` |
 | Gates into the result FIFO's `empty` | 10 | | 14 | `make depth` |
@@ -288,7 +344,7 @@ f_host : f_cluster: 1:4 is a host clock of 40 ns and a cluster clock of 10 ns.
 | | 1:4 | 7 (same) | 4.00: the host sends one command per host clock |
 | Cluster clocks per simulated cycle inside one `RUN` of 100, runs of 48 clocks | all 4 | no such `RUN` | 50.0: 48 busy, 2 between runs |
 
-Through `hostlink_regs`, from `make perf-regs` (`hostlink_regs_perf_test`), 2026-12-05. A bus
+Through `hostlink_regs`, from `make perf-regs` (`hostlink_regs_perf_test`), 2026-12-05. Measured again on 2026-12-08 with version 2 of the registers: every number the same (a `WRITE`, `RUN` and `READ` keep their 3, 2 and 1 stores). A bus
 agent plays the CPU: back to back (a transfer every clock when nothing waits) and at the CPU's
 pace (5 clocks per access). In host clocks; direct is the 93-bit port driven by the host, from
 the table above.
@@ -348,7 +404,10 @@ make synth                # LUTs, flip-flops, LUTRAM
 make fmax                 # clock speed on a Lattice ECP5-85 (place and route), also with hostlink_regs
 make depth                # gates on the longest path into every register
 make help                 # every target
+make AW=12 regress        # the same targets for tiles of 4,096 rows, in build/aw12/
 ```
+
+`make depth` stays at `AW` 10: `tools/depth.py` takes no macros.
 
 ## Limits
 
@@ -390,7 +449,7 @@ make help                 # every target
 | The cluster in the testbench | A small model here; the real cluster in the [top-level tests](../../uvm/README.md) on [`system`](../../rtl/README.md) | The link is verified on its own first |
 | A read of a tile at or above `TILES` | The cluster answers it with 0 and sets `error` | The hostlink needs no timeout. See the [cluster's errors](../cluster/README.md#errors) |
 | Where the CPU's registers live | In `src/components/hostlink/`, as `hostlink_regs` beside `hostlink` | The hostlink owns its command format. The CPU stays a core with a generic bus. The top level only wires the bus to this block |
-| Command in three registers, pushed by the store to `CMD2` | `CMD0` and `CMD1` keep their value; the store to `CMD2` carries the top 29 bits and pushes | A `READ`, or a `RUN` with the same N, needs one store; a `WRITE` three. `CMD2` holds `op`, so the store that names the command is the one that sends it |
+| Command in four registers, pushed by the store to `CMD3` | `CMD0` to `CMD2` keep their value; the store to `CMD3` carries op, tile and addr and pushes | A `READ`, or a `RUN` with the same N, needs one store; a `WRITE` three. `CMD3` holds `op`, so the store that names the command is the one that sends it |
 | A full command FIFO or a missing result | The transfer waits (`bus_ready` low) | Waiting costs the CPU no instructions; a poll loop costs several per turn. `STATUS` is there for a program that must not block |
 | `RSP0` does not take, `RSP1` takes | The take is on the high word | A program reads the low word first, then the high word; a `RUN` result needs only `RSP1`. A result is taken exactly once |
 | No register between the bus and the FIFOs | `bus_ready`, `cmd_valid`, `rsp_ready` combinational | A transfer that does not wait takes one clock, and a push or take is the same edge as the end of its transfer, so it happens exactly once whatever the waits. A reset finds nothing half done |

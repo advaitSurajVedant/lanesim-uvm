@@ -55,7 +55,8 @@ class lanes_driver extends uvm_driver #(cycle_item);
 
   // Program, constant rows, and every flip-flop's starting value (both banks).
   task load_program();
-    logic [79:0] words [DEFAULT_PROG_DEPTH];
+    // prog.hex holds an instruction in whole bytes (the compiler's README): 80 bits at AW = 10.
+    logic [8 * ((IW + 7) / 8) - 1:0] words [DEFAULT_PROG_DEPTH];
     $readmemh(cfg.prog_file, words, 0, N_INSTR - 1);
     for (int i = 0; i < N_INSTR; i++) begin
       @(negedge t.clk);

@@ -4,6 +4,8 @@ package lanesim_tests_pkg;
   `include "uvm_macros.svh"
   import lanesim_uvm_pkg::*;
   import tile_pkg::IW, tile_pkg::RW;
+  import system_pkg::SZ_TILES, system_pkg::SZ_TILES_W, system_pkg::SZ_AW, system_pkg::SZ_AW_W;
+  import system_pkg::SZ_PROG, system_pkg::SZ_XCHG, system_pkg::SZ_LOG_W;
 
   `include "uvm/lanesim/seq/lanesim_tests_vseqs.sv"
   `include "uvm/lanesim/tests/lanesim_base_test.sv"

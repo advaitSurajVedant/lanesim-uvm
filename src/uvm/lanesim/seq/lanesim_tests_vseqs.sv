@@ -1,4 +1,4 @@
-// The sequences of the machine's tests (src/uvm/README.md, Machine, Requirements J2 to J10).
+// The sequences of the machine's tests (src/uvm/README.md, Machine, Requirements J2 to J13).
 // Every compared run takes a fresh reference copy; a run cut by a reset, or with an image or
 // plan the firmware must refuse, is not compared and takes none.
 
@@ -57,8 +57,8 @@ class lanesim_again_vseq extends lanesim_vseq_base;
 endclass
 
 // J5: images and plans the firmware must refuse, then the good image, compared. The image of the
-// other tile count comes first: on 3 tiles the 2-tile image leaves tile 2 unloaded, and it sets
-// error only while its program memory holds no EDGE, as after power-on.
+// other tile count has another tile count in its sizes word: refused before its first LOAD
+// (code 1, detail 2). It stays first, as before the sizes word, so the runs after it are the same.
 class lanesim_image_vseq extends lanesim_vseq_base;
   `uvm_object_utils(lanesim_image_vseq)
   function new(string name = "lanesim_image_vseq");
@@ -68,7 +68,7 @@ class lanesim_image_vseq extends lanesim_vseq_base;
     lanesim_image good  = own_image();
     string        other = p_sequencer.cfg.tiles == 2 ? "acc3" : "acc2";
     int           idx;
-    run(image(other), seed, 8, 1, fail($sformatf("the %s image", other), 3, 1), idx);
+    run(image(other), seed, 8, 1, fail($sformatf("the %s image", other), 1, 2), idx);
     run(good.flipped(3, 0), seed, 8, 1, fail("one bit flipped", 1, 8), idx);
     run(good, seed, 0, 1, fail("steps = 0", 2, 2), idx);
     run(good, seed, 8, 3, fail("run_max = 3", 2, 3), idx);
@@ -219,10 +219,70 @@ class lanesim_error_tile_vseq extends lanesim_vseq_base;
   endtask
 endclass
 
+// J13: the firmware's accept rule (src/fw/README.md, What it does). The build's image with its
+// sizes word changed and the sum made right again (lanesim_image::with_sizes), one case each:
+//   0  another tile count (the machine's + 1)      1  another AW (the machine's + 1)
+//   2  the program depth's log2 the machine's + 1  3  the table depth's log2 the machine's + 1
+//   4  one bit outside the four fields set, chosen at random
+// Each must end with code 1, detail 2, with no command sent (K1, K4). Not compared. Then the good
+// image, compared: its depths are below the machine's, and the firmware takes it.
+class lanesim_sizes_vseq extends lanesim_vseq_base;
+  `uvm_object_utils(lanesim_sizes_vseq)
+  localparam int N_CASES = 5;
+
+  function new(string name = "lanesim_sizes_vseq");
+    super.new(name);
+  endfunction
+
+  static function string case_name(int c);
+    case (c)
+      0:       return "sizes word: another tile count";
+      1:       return "sizes word: another AW";
+      2:       return "sizes word: a program deeper than the machine's";
+      3:       return "sizes word: a table deeper than the machine's";
+      default: return "sizes word: a reserved bit set";
+    endcase
+  endfunction
+
+  // The image good with the sizes word of case c on a machine of `tiles` tiles.
+  function lanesim_image bad_image(lanesim_image good, int unsigned tiles, int c);
+    logic [31:0] m = lanesim_plan::machine_sizes(tiles);
+    logic [31:0] w = good.sizes;
+    logic [31:0] used = '0;
+    int unsigned free[$];
+    case (c)
+      0: w[SZ_TILES +: SZ_TILES_W] = m[SZ_TILES +: SZ_TILES_W] + 1;
+      1: w[SZ_AW +: SZ_AW_W]       = m[SZ_AW +: SZ_AW_W] + 1;
+      2: w[SZ_PROG +: SZ_LOG_W]    = m[SZ_PROG +: SZ_LOG_W] + 1;
+      3: w[SZ_XCHG +: SZ_LOG_W]    = m[SZ_XCHG +: SZ_LOG_W] + 1;
+      default: begin
+        used[SZ_TILES +: SZ_TILES_W] = '1;
+        used[SZ_AW +: SZ_AW_W]       = '1;
+        used[SZ_PROG +: SZ_LOG_W]    = '1;
+        used[SZ_XCHG +: SZ_LOG_W]    = '1;
+        for (int b = 0; b < 32; b++) if (!used[b]) free.push_back(b);
+        w[free[$urandom_range(free.size() - 1)]] = 1'b1;
+      end
+    endcase
+    if (lanesim_plan::sizes_case(w, m) != c)
+      `uvm_fatal("SIZES", $sformatf("%s: sizes word %h on a machine of %h is case %0d", case_name(c), w, m,
+                                    lanesim_plan::sizes_case(w, m)))
+    return good.with_sizes(w);
+  endfunction
+
+  task body();
+    lanesim_image good = own_image();
+    int           idx;
+    for (int c = 0; c < N_CASES; c++)
+      run(bad_image(good, p_sequencer.cfg.tiles, c), seed, 8, 1, fail(case_name(c), 1, 2), idx);
+    run(good, seed, 8, 4, compared("the good image after"), idx);
+  endtask
+endclass
+
 // J9: every bin of the coverage model in one simulation, 2 compared runs. A pass (1 step of 1
 // cycle); codes 1, 2 and 3; a reset of each of the 4 kinds, each cutting a run whose first RUN
 // has the N the run_n group needs; code 3 from tile 0's error (J11's first run); then a run of 12 steps of 1 to 128 cycles with gaps of 1 to 10
-// clocks before 30 % of the words (code 4 on accbug2).
+// clocks before 30 % of the words (code 4 on accbug2); last the 5 refused sizes words of J13.
 class lanesim_closure_vseq extends lanesim_reset_vseq;
   `uvm_object_utils(lanesim_closure_vseq)
   function new(string name = "lanesim_closure_vseq");
@@ -233,6 +293,7 @@ class lanesim_closure_vseq extends lanesim_reset_vseq;
     lanesim_image           img   = own_image();
     string                  other = p_sequencer.cfg.tiles == 2 ? "acc3" : "acc2";
     lanesim_error_tile_vseq terr  = lanesim_error_tile_vseq::type_id::create("terr");
+    lanesim_sizes_vseq      sz    = lanesim_sizes_vseq::type_id::create("sz");
     int                     idx;
     terr.seed = seed;
     terr.set_sequencer(m_sequencer);
@@ -242,13 +303,17 @@ class lanesim_closure_vseq extends lanesim_reset_vseq;
     cut_at(img, seed, 4, 1, "cut in a LOAD");
     run(img, seed, 0, 1, fail("steps = 0", 2, 2), idx);
     cut_at(img, seed_for(img, seed, 128, 100, 128), 128, 2, "cut with a RUN of 100 or more in flight");
-    run(image(other), seed, 8, 1, fail($sformatf("the %s image", other), 3, 1), idx);
+    run(image(other), seed, 8, 1, fail($sformatf("the %s image", other), 1, 2), idx);
     cut_at(img, seed_for(img, seed, 128, 10, 99), 128, 3, "cut with READs in flight after a RUN of 10 to 99");
     terr.bad_run(img, 0, 0);
     p_sequencer.cfg.gap_min = 1;
     p_sequencer.cfg.gap_max = 10;
     p_sequencer.cfg.p_gap   = 30;
     run(img, seed_for(img, seed, 128, 2, 9), 12, 128, compared("12 steps of 1 to 128 cycles, gaps"), idx);
+    p_sequencer.cfg.p_gap = 0;
+    for (int c = 0; c < lanesim_sizes_vseq::N_CASES; c++)
+      run(sz.bad_image(img, p_sequencer.cfg.tiles, c), seed, 8, 1,
+          fail(lanesim_sizes_vseq::case_name(c), 1, 2), idx);
   endtask
 endclass
 

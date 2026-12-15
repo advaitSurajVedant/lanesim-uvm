@@ -15,7 +15,8 @@
 //
 // Reused, compiled unchanged: the cpu's stream agent, item and sequence (cpu_uvm_pkg); the
 // hostlink's command and result agents (hostlink_uvm_pkg). New here: the plan model, the
-// reference agent, the cycle monitor and its backdoor probes, the scoreboard, the sequences.
+// reference agent, the cycle monitor and its backdoor probes, the bus monitor (the cpu's loads
+// and stores, by register), the scoreboard, the sequences.
 package lanesim_uvm_pkg;
   import uvm_pkg::*;
   `include "uvm_macros.svh"
@@ -25,6 +26,10 @@ package lanesim_uvm_pkg;
   import hostlink_pkg::ADDR_W, hostlink_pkg::DATA_W;
   import tile_pkg::AW, tile_pkg::ROWS, tile_pkg::RW, tile_pkg::IW;
   import cluster_pkg::TW, cluster_pkg::MAX_TILES, cluster_pkg::XW, cluster_pkg::XLW;
+  import cluster_pkg::LW, cluster_pkg::XL_ROW, cluster_pkg::XL_TILE, cluster_pkg::XL_HALF;
+  import hostlink_pkg::regs_e, hostlink_pkg::R_SIZES;
+  import system_pkg::SZ_TILES, system_pkg::SZ_TILES_W, system_pkg::SZ_AW, system_pkg::SZ_AW_W;
+  import system_pkg::SZ_PROG, system_pkg::SZ_XCHG, system_pkg::SZ_LOG_W;
   import hostlink_uvm_pkg::hostlink_obs, hostlink_uvm_pkg::hostlink_cmd_agent, hostlink_uvm_pkg::hostlink_rsp_agent;
   import cpu_uvm_pkg::cpu_cfg, cpu_uvm_pkg::cpu_stream_agent, cpu_uvm_pkg::cpu_stream_sequencer;
   import cpu_uvm_pkg::cpu_stream_seq, cpu_uvm_pkg::cpu_obs;
@@ -39,6 +44,12 @@ package lanesim_uvm_pkg;
   localparam int LD_FF_BASE  = 1;
   localparam int LD_XCHG     = 2;
   localparam int LD_XCHG_LEN = 3;
+  // The image's words (src/components/compiler/README.md, The image). A row word, and each of the
+  // two words of a copy entry, holds a row field and a tile where one half of the copy entry's
+  // load word does (cluster_pkg::XL_*): the row field from bit IMG_FIELD, the tile from IMG_TILE.
+  localparam int IMG_FIELD   = XL_ROW;
+  localparam int IMG_TILE    = XL_TILE;
+  localparam logic [31:0] IMG_MARK = 32'h4C53_4D32;   // the image's first word, LSM2
 
   `include "uvm/lanesim/agent/lanesim_image.sv"
   `include "uvm/lanesim/agent/lanesim_probe.sv"
@@ -47,6 +58,8 @@ package lanesim_uvm_pkg;
   `include "uvm/lanesim/agent/lanesim_end.sv"
   `include "uvm/lanesim/agent/lanesim_expect.sv"
   `include "uvm/lanesim/agent/lanesim_pin_monitor.sv"
+  `include "uvm/lanesim/agent/lanesim_bus_obs.sv"
+  `include "uvm/lanesim/agent/lanesim_bus_monitor.sv"
   `include "uvm/lanesim/agent/lanesim_cycle_obs.sv"
   `include "uvm/lanesim/agent/lanesim_cycle_monitor.sv"
   `include "uvm/lanesim/ref/lanesim_ref_item.sv"

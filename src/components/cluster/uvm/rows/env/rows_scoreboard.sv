@@ -132,7 +132,7 @@ class rows_scoreboard extends uvm_component;
       end
       O_LOAD: begin
         m.info.sel = o.sel;
-        m.load(o.sel, o.tile, o.addr, o.word);
+        m.load(o.sel, o.tile, o.addr, o.word, o.entry);
         expect_load(o);
       end
       O_ROW_WRITE: m.write(o.tile, o.field, o.value);

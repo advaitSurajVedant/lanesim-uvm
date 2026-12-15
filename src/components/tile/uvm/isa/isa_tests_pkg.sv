@@ -23,9 +23,11 @@
 //                      in the first clock after done, read after write       the edges of a run
 //   isa_error_test     a LUT that breaks the bank rule on each source;     error flag, stopping at the end
 //                      opcodes 7 to 15; a program with no EDGE, then one
-//   isa_ffbase_test    random programs, ff_base[9:5] through 0..31,         the compare tables, every
-//                      ff_base[4:0] through every even value               cfg_ff_base bit but bit 0
+//   isa_ffbase_test    random programs, ff_base's high half through every   the compare tables, every
+//                      value, its low half through every even value        cfg_ff_base bit but bit 0
 //   isa_count_test     one program, 65,540 runs                            the cycle counter past 2^16
+//   isa_top_test       every row by the host, ff_base in the upper half;    the top address bits and the
+//                      a program longer than half the program memory       compare by halves, at any AW
 //   isa_closure_test   all of the above in one simulation                  coverage in one place: must
 //                                                                          reach 100% of every covergroup
 //
@@ -92,6 +94,8 @@ package isa_tests_pkg;
   `include "uvm/isa/tests/isa_dist_test.sv"
   `include "uvm/isa/seq/isa_error_vseq.sv"
   `include "uvm/isa/tests/isa_error_test.sv"
+  `include "uvm/isa/seq/isa_top_vseq.sv"
+  `include "uvm/isa/tests/isa_top_test.sv"
   `include "uvm/isa/seq/isa_closure_vseq.sv"
   `include "uvm/isa/tests/isa_closure_test.sv"
 

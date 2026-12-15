@@ -46,13 +46,25 @@ class rows_model;
     cycles = 0;
   endfunction
 
-  function void load(load_sel_e sel, tile_t k, logic [AW-1:0] addr, logic [LW-1:0] word);
+  // e: the fields of a LOAD_XCHG word. The cluster keeps the low TW bits of each tile and the low
+  // RW bits of each row field; a bit above them changes nothing.
+  function void load(load_sel_e sel, tile_t k, logic [AW-1:0] addr, logic [LW-1:0] word,
+                     xchg_load_t e);
     case (sel)
       LOAD_PROG:     if (tile_ok(k)) t[k].prog[addr] = instr_t'(word[IW-1:0]);
                      else flag(E_LOAD_TILE);
       LOAD_FF_BASE:  if (tile_ok(k)) ff_base[k] = word[AW-1:0];
                      else flag(E_LOAD_TILE);
-      LOAD_XCHG:     table_[addr] = xchg_entry_t'(word[XW-1:0]);
+      LOAD_XCHG: begin
+        xchg_entry_t x;
+        x.src_tile = e.src_tile[TW-1:0];
+        x.src_row  = e.src_row[RW-1:0];
+        x.dst_tile = e.dst_tile[TW-1:0];
+        x.dst_row  = e.dst_row[RW-1:0];
+        table_[addr] = x;
+        info.xchg_above = (e.src_tile >> TW) != 0 || (e.src_row >> RW) != 0 ||
+                          (e.dst_tile >> TW) != 0 || (e.dst_row >> RW) != 0;
+      end
       LOAD_XCHG_LEN: if (int'(word[XLW-1:0]) <= XCHG_DEPTH) len = int'(word[XLW-1:0]);
                      else flag(E_LEN);
     endcase

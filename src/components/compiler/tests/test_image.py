@@ -1,5 +1,5 @@
-"""C25 to C28, C33: the image, the compiled design as one stream of words for the CPU in lanesim
-(tests/README.md).
+"""C25 to C28, C33, C35 to C37: the image, the compiled design as one stream of words for the CPU in
+lanesim (tests/README.md).
 
 parse() below reads an image by the table in ../README.md ("The image"), written apart from
 lanesim/image.py. Each image is compared section by section with the files the compiler writes
@@ -25,18 +25,25 @@ A, B, Y, Y2, Q, Q2, F = 10, 11, 12, 13, 20, 21, 22
 
 
 def parse(words):
-    """The sections of an image, by the README's table. Row words become (flag, tile, addr, nb)."""
+    """The sections of an image, by the README's table. Row words become (flag, tile, addr, nb),
+    copy entries (src_tile, src_addr, src_nb, dst_tile, dst_addr, dst_nb), as map.json has them."""
     it = iter(words)
     nxt = lambda: next(it)
+    def field(f):
+        return [f & (isa.ROWS - 1), f >> isa.AW]
     def row(w):
-        assert w & 0x7FFF8000 == 0, f'{w:08x}: bits 30:15 must be 0'
-        return (w >> 31, (w >> 11) & 0xF, w & 0x3FF, (w >> 10) & 1)
-    s = {'mark': nxt(), 'tiles': nxt(), 'progs': [], 'ff_base': []}
+        assert w & 0x7C000000 == 0, f'{w:08x}: bits 30:26 must be 0'
+        return (w >> 31, (w >> 16) & 0x3FF, *field(w & 0xFFFF))
+    def half(w):
+        assert w & 0xFC000000 == 0, f'{w:08x}: bits 31:26 of a copy entry word must be 0'
+        return [(w >> 16) & 0x3FF, *field(w & 0xFFFF)]
+    s = {'mark': nxt(), 'sizes': nxt(), 'progs': [], 'ff_base': []}
+    s['tiles'] = s['sizes'] & 0x7FF
     for _ in range(s['tiles']):
         n = nxt()
         s['progs'].append([nxt() | (nxt() << 32) | (nxt() << 64) for _ in range(n)])
         s['ff_base'].append(nxt())
-    s['xchg'] = [nxt() for _ in range(nxt())]
+    s['xchg'] = [half(nxt()) + half(nxt()) for _ in range(nxt())]
     s['init'] = [row(nxt()) for _ in range(nxt())]
     s['inputs'] = [row(nxt()) for _ in range(nxt())]
     s['outputs'] = [row(nxt()) for _ in range(nxt())]
@@ -57,13 +64,13 @@ def assert_image_matches_files(words, out):
     """The image's sections equal the split's files in out/: prog.hex, xchg.hex and map.json."""
     s = parse(words)
     meta = json.loads((out / 'map.json').read_text())
-    assert s['mark'] == 0x4C534D31
+    assert s['mark'] == 0x4C534D32
     assert s['tiles'] == meta['tiles'] == len(meta['tile'])
     for k, t in enumerate(meta['tile']):
         hexw = [int(x, 16) for x in (out / t['dir'] / 'prog.hex').read_text().split()]
         assert s['progs'][k] == hexw and len(hexw) == t['instructions']
         assert s['ff_base'][k] == t['ff_base']
-    assert s['xchg'] == [int(x, 16) for x in (out / 'xchg.hex').read_text().split()]
+    assert s['xchg'] == meta['xchg']
     assert s['init'] == [(v, t, a, nb) for t, a, nb, v in meta['init']]
     want_in = [(int(k == 0), t, a, nb) for port in meta['inputs'] for where in port['bits']
                for k, (t, a, nb) in enumerate(where)]
@@ -169,9 +176,11 @@ def test_a_refused_image_writes_no_file(tmp_path):
 
 
 def test_a_tile_above_the_row_word_s_tile_bits_is_an_error():
-    assert image.row_word(0, 15, (0, 0)) == 15 << isa.RW
-    with pytest.raises(CompileError, match='tile 16 does not fit the 4 tile bits of a row word'):
-        image.row_word(0, 16, (0, 0))
+    assert image.row_word(0, 1023, 0) == 1023 << 16
+    with pytest.raises(CompileError, match=r'tile 1024 does not fit the 10 tile bits of a row word \(0 to 1023\)'):
+        image.row_word(0, 1024, 0)
+    with pytest.raises(CompileError, match='row field 0x10000 does not fit the 16 field bits'):
+        image.row_word(0, 0, 0x10000)
 
 
 # ---- C26: the sum ------------------------------------------------------------------------------
@@ -205,13 +214,19 @@ def test_the_format_table_in_the_readme_matches_the_code():
     sec = sec[:sec.index('\n## ')]
     rows = re.findall(r'^\| (\d) \| ([^|]+) \| ([^|]+) \|$', sec, re.M)
     assert [(int(o), w.strip()) for o, w, _ in rows] == image.LAYOUT
-    assert f'`0x{image.MARK:08X}`' in rows[0][2]
+    assert f'`0x{image.MARK:08X}` (`LSM2`)' in rows[0][2]
+    assert 'layout of `SIZES`' in rows[1][2]
     for k, flag in ((4, 'value'), (5, 'first'), (6, 'check')):
-        assert f'{{{flag}, 16\'b0, tile[3:0], field[10:0]}}' in rows[k][2]
-    assert 'bits 31:0, 63:32, 74:64' in rows[2][2]
-    # the row word: flag in bit 31, the tile above the 11-bit field
-    assert image.row_word(1, 0xF, (0x3FF, 1)) == 0x80007FFF
-    assert image.FLAG_SHIFT == 31 and image.TILE_SHIFT == isa.RW == 11
+        assert f'{flag} in 31' in rows[k][2] and 'tile in 25:16, row field in 15:0' in rows[k][2]
+    assert 'bits 31:0, 63:32, 95:64' in rows[2][2]
+    assert 'source word, then its destination word' in rows[3][2]
+    # the row word: flag in bit 31, the tile in 25:16, the field in 15:0
+    assert image.row_word(1, 0x3FF, 0xFFFF) == 0x83FFFFFF
+    assert image.FLAG_SHIFT == 31 and image.TILE_SHIFT == 16
+    # the sizes word's table
+    table = re.findall(r'^\| (\d+):(\d+) \| ([^|]+) \| ([^|]+) \|$', sec, re.M)
+    assert [(int(lo), int(hi) - int(lo) + 1) for hi, lo, _, _ in table] == \
+        [image.SIZES_TILES, image.SIZES_AW, image.SIZES_PROG, image.SIZES_XCHG]
 
 
 # ---- C28: from the command line, on the accumulator --------------------------------------------
@@ -230,6 +245,7 @@ def test_command_line_writes_the_image_of_the_accumulator(tiles, instr, tmp_path
     assert all(len(x) == image.WORD_HEX_DIGITS for x in (tmp_path / 'image.hex').read_text().split())
     s = parse(words)
     assert s['tiles'] == tiles
+    assert s["sizes"] == image.sizes_word(tiles, isa.AW, instr, split.XCHG_DEPTH)
     assert [o[0] for o in s['outputs']] == [0] * 5 + [1] * 3          # sum, carry, fail[2:0]
     assert sum(r[0] for r in s['inputs']) == 6                         # rst, en, in[3:0]
     if tiles > 1:
@@ -240,3 +256,84 @@ def test_command_line_writes_the_image_of_the_accumulator(tiles, instr, tmp_path
         assert s['ff_base'] == [meta['ff_base']]
         assert s['init'] == [(v, 0, a, nb) for a, nb, v in meta['init']]
         assert s['sum'] == rotl_sum(words[:-1])
+
+
+# ---- C35: the sizes word ------------------------------------------------------------------------
+def test_the_sizes_word_of_the_default_machine_with_2_tiles_is_the_spec_s_example():
+    assert image.sizes_word(2, 10, 1024, 1024) == 0x0A0AA002 == image.sizes_word(2)
+
+
+def test_each_field_of_the_sizes_word_is_where_the_table_puts_it():
+    assert image.sizes_word(1024, 14, 1 << 18, 2) == (1024 | 14 << 12 | 18 << 16 | 1 << 24)
+    assert image.sizes_word(1, 10, 2, 1 << 18) == (1 | 10 << 12 | 1 << 16 | 18 << 24)
+    assert image.sizes_word(3, 12, 4096, 4096) == 0x0C0CC003
+
+
+def test_a_depth_takes_its_log2_rounded_up():
+    for depth, log2 in ((2, 1), (3, 2), (16, 4), (20, 5), (1000, 10), (1024, 10), (1025, 11)):
+        assert image.sizes_word(1, 10, depth, depth) == 1 | 10 << 12 | log2 << 16 | log2 << 24
+
+
+def test_the_image_starts_with_the_mark_and_its_sizes_word():
+    cp = split.split(checked_pair(), 2, instr=3)
+    words = image.from_split(cp, sizes=image.sizes_word(2, isa.AW, 3, 64))
+    assert words[:2] == [0x4C534D32, 2 | 10 << 12 | 2 << 16 | 6 << 24]
+    assert parse(words)['tiles'] == 2
+
+
+# ---- C36: a copy entry is two load words ----------------------------------------------------------
+def test_a_copy_entry_gives_its_source_word_then_its_destination_word():
+    e = split.Entry(3, (0x3FF, 1), 600, (5, 0))
+    assert e.load_words() == (3 << 16 | 0x7FF, 600 << 16 | 5)
+    assert e.word() == 3 << 26 | 0x7FF << 15 | (600 & 0xF) << 11 | 5   # xchg.hex keeps 30 bits
+
+
+def test_the_table_section_holds_two_words_per_entry_in_table_order():
+    cp = split.split(checked_pair(), 2, instr=3)
+    words = image.from_split(cp)
+    at = 2 + sum(1 + 3 * len(p.prog.words) + 1 for p in cp.parts)
+    assert words[at] == len(cp.entries) > 0
+    assert words[at + 1:at + 1 + 2 * len(cp.entries)] == [w for e in cp.entries for w in e.load_words()]
+
+
+def test_a_tile_above_15_and_a_field_above_0x7ff_fit_a_row_word_and_an_entry_word():
+    assert image.row_word(1, 16, 0x800) == 1 << 31 | 16 << 16 | 0x800
+    assert image.row_word(0, 1023, 0xFFFF) == 0x03FFFFFF
+    assert split._half(16, 0x800) == 16 << 16 | 0x800
+    assert split._half(1023, 0xFFFF) == 0x03FFFFFF
+    with pytest.raises(CompileError, match='tile 1024 does not fit the 10 tile bits of a copy entry'):
+        split._half(1024, 0)
+    with pytest.raises(CompileError, match='row field 0x10000 does not fit the 16 bits of a copy entry'):
+        split._half(0, 0x10000)
+
+
+# ---- C37: the limits of the sizes word -------------------------------------------------------------
+def test_depths_up_to_2_to_the_18_and_no_more():
+    assert image.sizes_word(1, 10, 1 << 18, 1 << 18) >> 16 & 0x1F == 18
+    with pytest.raises(CompileError, match='--tile-instr 262145: the sizes word holds a depth of 2 to 262144'):
+        image.sizes_word(1, 10, (1 << 18) + 1, 1024)
+    with pytest.raises(CompileError, match='--xchg-depth 262145: the sizes word holds a depth of 2 to 262144'):
+        image.sizes_word(1, 10, 1024, (1 << 18) + 1)
+    with pytest.raises(CompileError, match='--tile-instr 1: the sizes word holds a depth of 2'):
+        image.sizes_word(1, 10, 1, 1024)
+
+
+def test_tiles_and_aw_outside_their_ranges_are_errors():
+    assert image.sizes_word(1024) & 0x7FF == 1024
+    for tiles in (0, 1025):
+        with pytest.raises(CompileError, match=f'{tiles} tiles: the sizes word holds 1 to 1024'):
+            image.sizes_word(tiles)
+    for aw in (9, 15):
+        with pytest.raises(CompileError, match=f'AW = {aw}: the sizes word holds 10 to 14'):
+            image.sizes_word(1, aw)
+
+
+@pytest.mark.parametrize('flag', ['--tile-instr', '--xchg-depth'])
+def test_command_line_refuses_a_depth_above_2_to_the_18_before_it_writes_anything(flag, tmp_path):
+    r = subprocess.run([sys.executable, str(ROOT / 'compiler' / 'lsc.py'), '--top', 'acc_checked',
+                        '--out', str(tmp_path / 'out'), flag, str((1 << 18) + 1),
+                        str(DESIGNS / 'acc' / 'acc.v'), str(DESIGNS / 'acc' / 'acc_checked.v')],
+                       capture_output=True, text=True)
+    assert r.returncode == 1
+    assert f'lsc: error: {flag} 262145: the sizes word holds a depth of 2 to 262144' in r.stderr
+    assert not (tmp_path / 'out').exists()

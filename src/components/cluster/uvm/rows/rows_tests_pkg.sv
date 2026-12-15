@@ -6,7 +6,7 @@
 //   rows_random_test   random programs and tables of 0 to 200 entries      C1, C4, C6, C8
 //   rows_host_test     every row of every tile, tiles taking turns          C2
 //   rows_length_test   each tile in turn ends last; all equal               C3
-//   rows_xchg_test     tables of 0, 1, 300, 700 and 1,024 entries           C4
+//   rows_xchg_test     tables of 0, 1, 300, 700, XCHG_DEPTH entries         C4
 //   rows_stall_test    tables that turn round between two tiles             C5
 //   rows_error_test    each cause of error, a reset before each             C7
 //   rows_missing_test  reads of tiles at or above TILES among real reads    C2, C7

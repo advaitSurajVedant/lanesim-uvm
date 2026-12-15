@@ -46,6 +46,25 @@ package rows_uvm_pkg;
   typedef enum {E_TILE, E_LOAD_TILE, E_ROW_TILE, E_XCHG_TILE, E_LEN} error_cause_e;
   localparam int N_CAUSES = 5;
 
+  // A copy entry as the host loads it: each field at the full width of its position in the load
+  // word (src/components/cluster/README.md, Loading). The cluster uses the low RW and TW bits.
+  typedef struct packed {
+    logic [XL_TILE_W-1:0] src_tile;
+    logic [XL_ROW_W-1:0]  src_row;
+    logic [XL_TILE_W-1:0] dst_tile;
+    logic [XL_ROW_W-1:0]  dst_row;
+  } xchg_load_t;
+
+  // The fields of an entry, nothing above the bits the cluster uses.
+  function automatic xchg_load_t xchg_fields(xchg_entry_t e);
+    xchg_load_t f;
+    f.src_tile = XL_TILE_W'(e.src_tile);
+    f.src_row  = XL_ROW_W'(e.src_row);
+    f.dst_tile = XL_TILE_W'(e.dst_tile);
+    f.dst_row  = XL_ROW_W'(e.dst_row);
+    return f;
+  endfunction
+
   // The stall rule, from the specification alone: entry i reads in a read slot; the row is
   // written XCHG_LAG slots later; a read waits one clock while a write to its tile lands in the
   // same clock. An entry that names a tile at or above TILES uses a slot and reads nothing.

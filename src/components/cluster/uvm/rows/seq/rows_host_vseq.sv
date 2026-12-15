@@ -12,7 +12,7 @@ class rows_host_vseq extends rows_vseq_base;
       s.progs[k] = new();
       s.progs[k].name    = $sformatf("host.tile%0d", k);
       s.progs[k].n_ff    = 12;
-      s.progs[k].ff_base = ROWS - 2 * 12;   // the top 24 rows (1000-1023) are 12 flip-flop pairs
+      s.progs[k].ff_base = ROWS - 2 * 12;   // the top 24 rows (1000-1023 at AW = 10) are 12 flip-flop pairs
       s.progs[k].n_in    = 1;
       s.progs[k].words.delete();
       s.progs[k].edge_();

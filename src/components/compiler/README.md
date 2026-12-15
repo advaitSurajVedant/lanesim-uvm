@@ -28,9 +28,10 @@ python3 lsc.py --top <module> --out <folder> <file.v> ...
 | `--out` | Folder for the output files |
 | `--latency N` | Optional. Keep every read at least N slots after the write it needs, with NOPs if nothing else is ready. Default 4, the tile's `MIN_DIST`. The tile that runs the program needs N >= its `MIN_DIST` ([tile](../tile/README.md#read-after-write-distance)) |
 | `--check-cycles N` | Optional. Random cycles for the self-check. Default 200. 0 skips it |
+| `--aw N` | Optional. The row address bits `AW` of the machine that runs the program, 10 to 14 (the range of the image's sizes word). Default 10. The [tile's format](../tile/README.md#interface) follows it: rows, row field, instruction. The machine decides which `AW` it takes: the firmware refuses an image for another `AW` |
 | `--tiles N` | Optional. Tiles in the cluster, 1 to 16. Default 1. See [Splitting over tiles](#splitting-over-tiles) |
-| `--tile-rows R`, `--tile-instr I` | Optional. Rows and instructions one tile may use. Default 1,024 each. Smaller values force a split, for tests |
-| `--xchg-depth D` | Optional. Entries the exchange table holds, the cluster's `XCHG_DEPTH`. Default 1,024 |
+| `--tile-rows R`, `--tile-instr I` | Optional. Rows and instructions one tile may use. Default 2^`AW` each, 1,024 at the default. Smaller values force a split, for tests |
+| `--xchg-depth D` | Optional. Entries the exchange table holds, the cluster's `XCHG_DEPTH`. Default 2^`AW`, 1,024 at the default |
 
 The compiler refuses, with a message: more than one clock, a combinational loop, a signal with
 no driver, a design that needs more rows or instructions than one tile may use (with `--tiles 1`)
@@ -43,7 +44,8 @@ It also refuses what the [firmware](../../fw/README.md) would refuse, before it 
 | More exchange entries than `--xchg-depth` | `design needs N exchange entries; the table holds D` |
 | More than 256 input rows | `design needs N input rows; the firmware keeps 256` |
 | More than 256 output rows | `design needs N output rows; the firmware keeps 256` |
-| A tile above 15 in a row word of the image | `tile T does not fit the 4 tile bits of a row word (0 to 15)` |
+| A tile above 1,023 in a row word of the image | `tile T does not fit the 10 tile bits of a row word (0 to 1023)` |
+| `--tile-instr` or `--xchg-depth` above 2^18 = 262,144, or below 2 | `--tile-instr D: the sizes word holds a depth of 2 to 262144` (the same for `--xchg-depth`) |
 
 An input row is one per input bit and tile that reads it. An output row is one per output bit.
 
@@ -51,7 +53,7 @@ An input row is one per input bit and tile that reads it. An output row is one p
 
 | File | For | What it is |
 |---|---|---|
-| `prog.hex` | The cluster | The program. One instruction per line as 20 hex digits, address 0 first |
+| `prog.hex` | The cluster | The program. One instruction per line, address 0 first, in hex digits of whole bytes: 20 at `AW` 10 and 11 (75 and 80 bits), 22 at 12 (85 bits), 24 at 13 and 14 (90 and 95 bits) |
 | `image.hex` | The CPU in [`lanesim`](../../rtl/README.md#lanesim) | The [image](#the-image): the whole compiled design as one stream of 32-bit words |
 | `design_map_pkg.sv` | The host | The design map as a SystemVerilog package |
 | `map.json` | The host | The design map as JSON |
@@ -117,30 +119,52 @@ The image is the compiled design and nothing else: the tile programs, the exchan
 starting rows and the map of input and output rows. No test vectors, no expected values, no
 checks added to the design ([README](../../../README.md#two-questions)). The CPU in `lanesim`
 takes it word by word from its input stream and passes it on to the tiles
-([fw/README.md](../../fw/README.md)). Tested here by `tests/test_image.py` (C25 to C28) and streamed into
+([fw/README.md](../../fw/README.md)). Tested here by `tests/test_image.py` (C25 to C28, C33, C35 to C37) and streamed into
 `lanesim` by the machine's tests ([uvm/README.md](../../uvm/README.md#machine-lanesim-lanesim)).
 Stage 2 of the machine's tests compares the machine with the RTL
 ([uvm/README.md](../../uvm/README.md#machine-lanesim-lanesim)).
 
 `image.hex` holds one 32-bit word per line as 8 hex digits, in stream order. The code is
-[`lanesim/image.py`](lanesim/image.py).
+[`lanesim/image.py`](lanesim/image.py). The field positions are fixed and sized for the largest
+machine, so the firmware reads every image the same way.
 
 | Order | Words | Content |
 |---:|---|---|
-| 1 | 1 | `0x4C534D31`, the format's mark and version |
-| 2 | 1 | Tiles, T |
-| 3 | per tile: 1 + 3 x instructions + 1 | The instruction count; each instruction as 3 words (bits 31:0, 63:32, 74:64); the tile's first flip-flop row |
-| 4 | 1 + entries | The exchange entry count; the entries (30 bits each) |
-| 5 | 1 + rows | The starting row count; one word per row: `{value, 16'b0, tile[3:0], field[10:0]}`, value 1 = every lane 1 |
-| 6 | 1 + rows | The input row count; one word per row to write: `{first, 16'b0, tile[3:0], field[10:0]}`. Rows of one input bit are together, in input bit order; `first` = 1 on the first row of each input bit |
-| 7 | 1 + rows | The output row count; one word per output bit, in output bit order: `{check, 16'b0, tile[3:0], field[10:0]}`, `check` = 1 for an output named `fail*` |
+| 1 | 1 | `0x4C534D32` (`LSM2`), the format's mark and version |
+| 2 | 1 | The sizes word: the sizes the image was compiled for, in the layout of `SIZES` |
+| 3 | Per tile: 1 + 3 x n + 1 | n, the instruction count; each instruction as bits 31:0, 63:32, 95:64; the tile's first flip-flop row |
+| 4 | 1 + 2 x entries | The exchange entry count; each entry as its source word, then its destination word |
+| 5 | 1 + rows | The starting row count; one word per row: value in 31 (1 = every lane 1), tile in 25:16, row field in 15:0 |
+| 6 | 1 + rows | The input row count; one word per row to write: first in 31, tile in 25:16, row field in 15:0. Rows of one input bit are together, in input bit order; first = 1 on the first row of each input bit |
+| 7 | 1 + rows | The output row count; one word per output bit, in output bit order: check in 31, tile in 25:16, row field in 15:0. Check = 1 for an output named `fail*` |
 | 8 | 1 | The sum of every word before it, by the [firmware's sum](../../fw/README.md#the-generator-and-the-sum) |
+
+Bits of a row word that are not named are 0.
+
+**The sizes word** has the layout of the hostlink's
+[`SIZES`](../hostlink/README.md#registers) register. The compiler fills it from the tiles of the
+split (`--tiles`), its row address bits (`--aw`), and its two depth flags,
+`--tile-instr` and `--xchg-depth`, each as its log2 rounded up. The firmware runs an image on a
+machine whose `SIZES` has the same tiles and `AW`, and depths at least the image's
+([fw/README.md](../../fw/README.md#what-it-does)).
+
+| Bits | Field | Range |
+|---|---|---|
+| 10:0 | Tiles | 1 to 1,024 |
+| 15:12 | `AW` | 10 to 14 |
+| 20:16 | log2 of the program depth | 1 to 18 |
+| 28:24 | log2 of the copy table depth | 1 to 18 |
+| Other | 0 | |
+
+**A copy entry** is the cluster's [load word of a copy entry](../cluster/README.md#loading), as two
+32-bit words: the source word, then the destination word, each the row field in 15:0 and the tile
+in 25:16. `xchg.hex` keeps the entry as the table holds it (2 x (4 + `RW`) bits, 30 at the default).
 
 The image holds what the design is, as data: words, rows and the cluster's
 [load kinds](../cluster/README.md#loading) by their order. It does not hold the hostlink's
 command format; the firmware's driver owns that. An input bit that no tile reads has no row, so
 the firmware draws no value for it. A single-tile build (`--tiles 1`) writes an image too, with
-T = 1 and no exchange entries.
+1 tile in its sizes word and no exchange entries.
 
 ## Steps
 
@@ -154,6 +178,11 @@ T = 1 and no exchange entries.
 | 4. Order | `lanesim/compile.py` | Sorts the LUTs into levels so every LUT runs after the LUTs it reads, then schedules them so every read is at least `--latency` slots after its write, filling gaps with ready LUTs (longest remaining path first) and NOPs only when none is ready |
 | 5. Emit | `lanesim/emit.py`, `lanesim/isa.py` | Writes one instruction per LUT, then `EDGE`, and the output files |
 | 6. Self-check | `lanesim/model.py` | Runs a model of the program and a model of the netlist on the same random inputs and compares every output |
+
+`lanesim/isa.py` holds the format for one `AW`: its four sizes (`AW`, rows, row field,
+instruction width) and the digits of a `prog.hex` line. `lsc.py` sets them from `--aw` before it
+reads the design (`isa.set_aw`). Every other module reads them from `isa` when it runs and keeps
+no copy, and so does every default that follows `AW`.
 
 ### 1. Yosys
 
@@ -216,7 +245,7 @@ no entry reads a row that another writes, and no row is written twice.
 | File | For | What it is |
 |---|---|---|
 | `tile<k>/` | Debugging, the cluster | Tile k's files as above: `prog.hex`, `prog.lst`, `map.json`, `program.json`, `design_map_pkg.sv` (tile k's own rows). No `ref_lanes.sv` |
-| `xchg.hex` | The cluster | The exchange table. One entry per line as 8 hex digits, entry 0 first. The format is the [cluster's](../cluster/README.md#the-exchange) |
+| `xchg.hex` | The cluster | The exchange table. One entry per line, entry 0 first, in hex digits of whole bytes: 8 at `AW` 10 and 11 (30 and 32 bits), 10 at 12 (34 bits). The format is the [cluster's](../cluster/README.md#the-exchange) |
 | `cluster_map_pkg.sv` | The host | The cluster map as a SystemVerilog package |
 | `map.json` | The host | The cluster map as JSON, with every tile's first flip-flop row, length and mailboxes, and the table |
 | `ref_lanes.sv` | Testbenches | 64 copies of the top module, as above |
@@ -247,19 +276,23 @@ tile's design-level testbench classes compile unchanged against a split design.
 cd ../tile && make compile     # the tile's test design, into src/components/tile/build/acc/
 cd ../compiler && python3 -m pytest
 python3 scale.py               # how large a design splits over 16 tiles (Limits, Measured size)
+python3 lsc.py --aw 12 --top <module> --out <folder> <file.v> ...   # for a machine with AW = 12
 ```
+
+`scale.py` and `docgen.py` take `--aw` too, default 10: the rows and instructions of a tile.
 
 ## Limits
 
 - **One clock.** A design with two clocks is refused.
-- **Up to 16 tiles** of 1,024 rows and 1,024 instructions. A sink whose cone alone does not
+- **Up to 16 tiles** of 2^`AW` rows and 2^`AW` instructions, 1,024 at the default. A sink whose cone alone does not
   fit one tile is refused.
-- **An image is for one tile count.** Compile with `--tiles` equal to the `TILES` of the machine
-  that runs the image. With `--tiles N` every unused tile gets a program of one `EDGE`, so an
-  image for N tiles loads every tile of an N-tile machine. On another tile count the firmware
-  ends with code 3 at step 1: on fewer tiles the loads to the missing tiles are errors; on more,
-  a tile not loaded since power-on runs to the end of its program memory and sets `error`
-  ([fw/README.md](../../fw/README.md#limits)).
+- **An image is for one tile count and one `AW`.** Compile with `--tiles` equal to the `TILES` of
+  the machine that runs the image, and `--tile-instr` and `--xchg-depth` at most its program depth
+  and table depth (their log2 rounded up). With `--tiles N` every unused tile gets a program of
+  one `EDGE`, so an image for N tiles loads every tile of an N-tile machine. On a machine with
+  another tile count or `AW`, or a smaller depth, the firmware ends with code 1, detail 2, before
+  it loads anything ([fw/README.md](../../fw/README.md#reports)). A `--tile-instr` below the
+  machine's program depth, which forces a split for a test, gives an image that machine runs.
 - **The split is greedy.** Tiles fill in netlist order. It does not look for the split with the
   fewest mailboxes or the least logic computed twice.
 - **Memory banks are not balanced.** A row takes the lowest-numbered bank that no row read with

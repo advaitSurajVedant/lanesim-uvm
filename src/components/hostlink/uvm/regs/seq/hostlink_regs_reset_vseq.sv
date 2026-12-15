@@ -25,8 +25,8 @@ class hostlink_regs_reset_vseq extends hostlink_regs_vseq_base;
     while (k < n) begin
       @(posedge b.host_clk);
       if (b.bus_valid === 1'b1 && b.bus_ready !== 1'b1 &&
-          (push ? (b.bus_wstrb == 4'b1111 && b.bus_addr[4:2] == 3'd2)
-                : (b.bus_wstrb == 4'b0000 && b.bus_addr[4:2] inside {3'd4, 3'd5}))) k++;
+          (push ? (b.bus_wstrb == 4'b1111 && regs_e'(b.bus_addr[4:2]) == R_CMD3)
+                : (b.bus_wstrb == 4'b0000 && regs_e'(b.bus_addr[4:2]) inside {R_RSP0, R_RSP1}))) k++;
       else k = 0;
     end
   endtask

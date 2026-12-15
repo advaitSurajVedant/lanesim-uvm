@@ -92,7 +92,8 @@ class lanesim_vseq_base extends uvm_sequence;
     reset();
     if (e.compared) begin
       lanesim_ref_seq r = lanesim_ref_seq::type_id::create("ref");
-      if (lanesim_plan::bad_plan(steps, run_max) != 0 || !img.ok || img.tiles != p_sequencer.cfg.tiles)
+      if (lanesim_plan::bad_plan(steps, run_max) != 0 || !img.ok ||
+          lanesim_plan::bad_sizes(img.sizes, lanesim_plan::machine_sizes(p_sequencer.cfg.tiles)) != 0)
         `uvm_fatal("RUN", $sformatf("%s: a refused image or plan cannot be compared", e.what))
       e.plan = lanesim_plan::type_id::create("plan");
       e.plan.make(img, plan_seed, steps, run_max);

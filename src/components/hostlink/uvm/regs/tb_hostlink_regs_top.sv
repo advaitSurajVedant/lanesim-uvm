@@ -8,10 +8,11 @@
 // (hostlink_reset), wires the bus to the bus agent and the cmd and rsp ports to hostlink. The
 // link level's monitors watch those wires through hostlink_if.
 //
-// Build with +define+HOSTLINK_BUG=13'b1000000000000 (any mask of hostlink_pkg's BUG_* bits) to
-// plant bugs in both modules (`make mutants`): the tests must then fail.
+// Build with +define+HOSTLINK_BUG='b10000000000000 (any mask of hostlink_pkg's BUG_* bits) to
+// plant bugs in both modules (`make mutants`): the tests must then fail. hostlink_regs gets
+// SIZES = TB_SIZES (hostlink_regs_uvm_pkg), so its read is checked.
 `ifndef HOSTLINK_BUG
-  `define HOSTLINK_BUG 13'b0000000000000
+  `define HOSTLINK_BUG '0
 `endif
 
 module tb_hostlink_regs_top;
@@ -52,7 +53,7 @@ module tb_hostlink_regs_top;
   // the top level's job: hostlink_regs' reset, released in step with host_clk
   hostlink_reset u_regs_rst (.clk(hif.host_clk), .rst_n(hif.rst_n), .rst_n_sync(bif.rst_n));
 
-  hostlink_regs #(.BUG(`HOSTLINK_BUG)) regs (
+  hostlink_regs #(.SIZES(TB_SIZES), .BUG(`HOSTLINK_BUG)) regs (
     .host_clk(hif.host_clk), .rst_n(bif.rst_n),
     .bus_valid(bif.bus_valid), .bus_ready(bif.bus_ready), .bus_addr(bif.bus_addr),
     .bus_wdata(bif.bus_wdata), .bus_wstrb(bif.bus_wstrb), .bus_rdata(bif.bus_rdata),

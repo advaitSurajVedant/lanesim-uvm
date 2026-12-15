@@ -27,8 +27,8 @@ class hostlink_bus_obs extends uvm_object;
     super.new(name);
   endfunction
 
-  function logic [2:0] reg_sel();
-    return addr[4:2];
+  function regs_e reg_sel();
+    return regs_e'(addr[4:2]);
   endfunction
   function bit is_read();
     return wstrb == 4'b0000;
@@ -38,8 +38,8 @@ class hostlink_bus_obs extends uvm_object;
   endfunction
 
   function string xfer_str();
-    string names [8] = '{"CMD0", "CMD1", "CMD2", "STATUS", "RSP0", "RSP1", "0x18", "0x1C"};
     return $sformatf("%s %s%s", is_read() ? "read" : is_write() ? "write" : $sformatf("wstrb %b", wstrb),
-                     names[reg_sel()], is_read() ? $sformatf(" = %h", rdata) : $sformatf(" %h", wdata));
+                     reg_sel().name().substr(2, reg_sel().name().len() - 1),
+                     is_read() ? $sformatf(" = %h", rdata) : $sformatf(" %h", wdata));
   endfunction
 endclass

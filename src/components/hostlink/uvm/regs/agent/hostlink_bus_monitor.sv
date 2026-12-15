@@ -2,7 +2,7 @@
 // the wires between hostlink_regs and hostlink in that clock), every transfer cut by a reset,
 // every fall of rst_n with what was waiting on the bus, and every clock of a transfer in which
 // bus_ready was not what the register table allows:
-//   CMD2 write   may end when cmd_ready is high
+//   CMD3 write   may end when cmd_ready is high
 //   RSP0, RSP1   may end when rsp_valid is high
 //   any other    ends at once
 //   none         ends while rst_n is low or in the first clock after it rises
@@ -48,10 +48,10 @@ class hostlink_bus_monitor extends uvm_monitor;
   endfunction
 
   function bit is_push();
-    return wstrb == 4'b1111 && addr[4:2] == 3'd2;
+    return wstrb == 4'b1111 && regs_e'(addr[4:2]) == R_CMD3;
   endfunction
   function bit is_rsp_read();
-    return wstrb == 4'b0000 && (addr[4:2] == 3'd4 || addr[4:2] == 3'd5);
+    return wstrb == 4'b0000 && regs_e'(addr[4:2]) inside {R_RSP0, R_RSP1};
   endfunction
 
   task run_phase(uvm_phase phase);

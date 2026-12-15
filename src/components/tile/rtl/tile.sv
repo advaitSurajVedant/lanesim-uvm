@@ -16,7 +16,7 @@
 //   EX     tile_execute   forward the result 1 slot old; 16-to-1 mux per lane
 //   WB                    the result, written into the state memory
 //
-//          tile_state     the state memory: 4 RAMs of 256 rows, and the host's row port with
+//          tile_state     the state memory: 4 RAMs of 2**(AW - 2) rows, and the host's row port with
 //                         its two register stages (P, T): a row read takes ROW_RD_LAT clocks
 //          tile_ctrl      start, busy, done, error, the flip-flop bank, the cycle counter
 //
@@ -67,11 +67,16 @@ module tile
            MIN_DIST, FWD_REACH + 1, FWD_REACH + 1);
   end
 
-  // The compare with the first flip-flop row (tile_decode, tile_state) splits a row address into
-  // two 5-bit halves, which is right for AW = 10 only.
-  if (AW != 10) begin : g_bad_aw
-    $fatal(1, "tile: AW = %0d; it must be 10 (other row address widths come with step 3 of docs/proposals/sizes.md)",
-           AW);
+  // AW (tile_pkg, the build's LANESIM_AW) is 10 to 12. LANESIM_AW_TRIAL, which only the
+  // synthesis and place-and-route targets define, allows 13 and 14 to measure them.
+  localparam int AW_MIN = 10;
+`ifdef LANESIM_AW_TRIAL
+  localparam int AW_MAX = 14;
+`else
+  localparam int AW_MAX = 12;
+`endif
+  if (AW < AW_MIN || AW > AW_MAX) begin : g_bad_aw
+    $fatal(1, "tile: AW = %0d; it must be %0d to %0d", AW, AW_MIN, AW_MAX);
   end
 
   typedef logic [LANES-1:0] lanes_t;
@@ -92,7 +97,8 @@ module tile
   logic [15:0] dec2_tt;
   phys_t       dec2_psrc [4];
   phys_t       dec2_pdst;
-  logic [31:0] dec_gt_hi_tab, dec_eq_hi_tab, dec_ge_lo_tab;
+  logic [(1 << CMP_HI_W)-1:0] dec_gt_hi_tab, dec_eq_hi_tab;
+  logic [(1 << CMP_LO_W)-1:0] dec_ge_lo_tab;
 
   // tile_state
   lanes_t      bk_rdata [N_BANKS];

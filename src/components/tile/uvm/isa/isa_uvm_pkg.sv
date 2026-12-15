@@ -59,6 +59,8 @@ package isa_uvm_pkg;
 
   typedef enum {SK_CONST, SK_ROW, SK_FF_CUR, SK_FF_NEXT} src_kind_e;
   typedef enum {TT_ZERO, TT_ONE, TT_COPY, TT_OTHER} tt_kind_e;
+  // A row's high half against the high half of cfg_ff_base (the compare by halves, tile_pkg).
+  typedef enum {CMP_HI_BELOW, CMP_HI_EQUAL, CMP_HI_ABOVE} cmp_hi_e;
 
   `include "uvm/isa/env/isa_coverage.sv"
   `include "uvm/isa/env/isa_vsqr.sv"

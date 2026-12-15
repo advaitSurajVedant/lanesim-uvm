@@ -2,6 +2,7 @@
 """docgen: draw a compiled design as Markdown figures for a design review.
 
     python3 src/components/compiler/docgen.py --build src/components/tile/build/acc --out <folder>
+    python3 src/components/compiler/docgen.py --aw 12 --build src/components/tile/build/aw12/acc --out <folder>
     make docs          (in src/components/tile/: the same, for DESIGN and the newest design review)
 
 Reads build/<design>/program.json and map.json (written by `make compile`) and writes
@@ -21,6 +22,8 @@ import argparse
 import json
 import os
 import sys
+
+from lanesim import isa
 
 
 # ---- small helpers ---------------------------------------------------------------------------
@@ -117,10 +120,10 @@ def at_a_glance(m, prog, out):
             f'({m["luts"]} LUTs, {m["copies"]} copies, 1 EDGE) |',
             f'| Levels (longest chain of LUTs) | {m["levels"]} |',
             f'| Flip-flops | {m["flops"]} (each uses a pair of rows) |',
-            f'| Rows used | {m["rows_used"]} of 1,024 ({100 * m["rows_used"] / 1024:.1f}%), '
+            f'| Rows used | {m["rows_used"]} of {isa.ROWS:,} ({100 * m["rows_used"] / isa.ROWS:.1f}%), '
             f'flip-flop pairs from row {m["ff_base"]} |',
             f'| Input bits / output bits per lane | {n_in} / {n_out} |',
-            f'| Program memory used | {m["instructions"]} of 1,024 slots |', '']
+            f'| Program memory used | {m["instructions"]} of {isa.ROWS:,} slots |', '']
 
 
 def instruction_mix(m, steps, out):
@@ -223,7 +226,7 @@ def row_map(m, out):
               ('flop', 'flip-flop pairs', 'row 2k+0 and 2k+1 hold the current and next value; '
                                           '`bank` decides which is which')]
     out += ['## Row map', '',
-            f'{m["rows_used"]} of the 1,024 rows are used. Each row is 64 bits: bit *i* belongs '
+            f'{m["rows_used"]} of the {isa.ROWS:,} rows are used. Each row is 64 bits: bit *i* belongs '
             'to lane (test) *i*.', '',
             '| Rows | Holds | Signals | Notes |', '|---|---|---|---|']
     for role, title, note in groups:
@@ -312,7 +315,11 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('--build', required=True, help='build folder of a compiled design')
     ap.add_argument('--out', required=True, help='folder to write <top>.md into')
+    ap.add_argument('--aw', type=int, default=isa.DEFAULT_AW,
+                    help=f'row address bits the design was compiled for (default {isa.DEFAULT_AW}): '
+                         'the rows and the program memory of a tile are 2^AW')
     args = ap.parse_args()
+    isa.set_aw(args.aw)
     try:
         with open(os.path.join(args.build, 'map.json')) as f:
             m = json.load(f)

@@ -35,8 +35,8 @@ class system_closure_vseq extends system_vseq_base;
   endtask
 
   // Every bit of the load port, the row port's data and address, both ways, on rows and table
-  // entries the design does not use: table entries 1023 and 1022 (the table length stays), scratch
-  // row 1023 with nb = 1.
+  // entries the design does not use: the last two table entries, 2^LADDR_W - 1 and - 2 (1023 and
+  // 1022 at AW = 10; the table length stays), and the last scratch row, 2^ROW_AW - 1, with nb = 1.
   task toggle_sweep();
     cmd_t c [$];
     c.push_back(make_load(LOAD_XCHG, (1 << TILE_W) - 1, (1 << LADDR_W) - 1, '1));

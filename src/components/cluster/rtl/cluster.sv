@@ -20,8 +20,8 @@
 //   ----------------  ---  --------  ----------------------------------------------------------
 //   tile_start        out  shared    cluster_ctrl: every tile starts on the same clock
 //   tile_prog_we      out  yes       cluster_ctrl: a LOAD_PROG word for this tile
-//   tile_prog_addr    out  shared    load_addr, all 10 bits
-//   tile_prog_wdata   out  shared    load_wdata[74:0], one instruction
+//   tile_prog_addr    out  shared    load_addr, all AW bits (10 at AW = 10)
+//   tile_prog_wdata   out  shared    load_wdata[IW-1:0] (74:0 at AW = 10), one instruction
 //   tile_cfg_ff_base  out  yes       cluster_ctrl: the tile's first flip-flop row
 //   tile_row_we       out  yes       cluster_exchange: the host's row access while idle, the
 //   tile_row_re       out  yes       exchange's copy while busy
@@ -102,6 +102,13 @@ module cluster
            XCHG_DEPTH, 2 ** LAW, LAW);
   end
 
+  // The copy entry's load word holds each row field and tile at a fixed position of XL_ROW_W
+  // and XL_TILE_W bits, the source and the destination in two halves of XL_HALF bits.
+  if (RW > XL_ROW_W || TW > XL_TILE_W || LW < XL_W) begin : g_bad_xchg_word
+    $fatal(1, "cluster: RW = %0d, TW = %0d, LW = %0d; the copy entry's load word needs RW <= %0d, TW <= %0d, LW >= %0d",
+           RW, TW, LW, XL_ROW_W, XL_TILE_W, XL_W);
+  end
+
   // cluster_ctrl
   logic ctrl_xchg_we, ctrl_len_we, ctrl_xchg_run;
 
@@ -146,7 +153,7 @@ module cluster
     .ctrl_xchg_we  (ctrl_xchg_we),
     .ctrl_len_we   (ctrl_len_we),
     .load_addr     (load_addr),
-    .load_entry    (load_wdata[XW-1:0]),
+    .load_entry    (xchg_entry(load_wdata)),
     .load_len      (load_wdata[XLW-1:0]),
     .busy          (busy),
     .ctrl_xchg_run (ctrl_xchg_run),

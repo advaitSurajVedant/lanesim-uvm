@@ -69,8 +69,8 @@ The table of everything in `src/` is [src/README.md](src/README.md).
 | Folder | What it holds | State |
 |---|---|---|
 | [`src/rtl/`](src/rtl/README.md) | The components wired together: `system_cluster` (the cluster and its tiles), `system` (the hostlink and `system_cluster`) and `lanesim` (the CPU, the hostlink's registers and `system`: the whole machine) | `system_cluster`, `system`: RTL, placed and routed with 2 tiles (estimate). `lanesim`: RTL, lint clean, placed and routed with 2 tiles (estimate), simulated with the firmware |
-| [`src/fw/`](src/fw/README.md) | The firmware the CPU runs in `lanesim`: takes the image, loads it, runs the steps, reports | Built (`make fw`): text 1,976 B, bss 2,060 B |
-| [`src/uvm/`](src/uvm/README.md) | Tests of the components together | UVM, four levels. Tiles + cluster: the cluster's 9 row-level tests on real tiles, and the design split over 2 and 3 tiles against its RTL. System: a controller runs the design through the hostlink, 10 tests. 6 planted wiring bugs caught. Machine: `lanesim` with the firmware, judged against the design's RTL in Verilator (64 lanes), row by row: 11 tests on `acc2`, 5 on `acc3`, 2 on `accbug2`, 4 on `mac4`, 0 mismatches. A real tile's `error` reaches the host at both levels. `mac4` is the compiler's 12-bit multiply-accumulate `mac12` (463 LUTs) on 4 tiles; it has no check of its own, so it shows question 1 only. Question 1 is answered for these 4 designs |
+| [`src/fw/`](src/fw/README.md) | The firmware the CPU runs in `lanesim`: takes the image, loads it, runs the steps, reports | Built (`make fw`): text 2,156 B, bss 2,060 B. Run in the machine's tests |
+| [`src/uvm/`](src/uvm/README.md) | Tests of the components together | UVM, four levels. Tiles + cluster: the cluster's 9 row-level tests on real tiles, and the design split over 2 and 3 tiles against its RTL. System: a controller runs the design through the hostlink, 10 tests. 6 planted wiring bugs caught. Machine: `lanesim` with the firmware, judged against the design's RTL in Verilator (64 lanes), row by row: 12 tests on `acc2`, 6 on `acc3`, 2 on `accbug2`, 4 on `mac4`, 0 mismatches. A real tile's `error` reaches the host at both levels. `mac4` is the compiler's 12-bit multiply-accumulate `mac12` (463 LUTs) on 4 tiles; it has no check of its own, so it shows question 1 only. Question 1 is answered for these 4 designs. The four levels also pass at `AW` 11 and 12 (`make regress AW=<n>`), and at 12 with `mac12x6`, whose rows reach the top address bits (2026-12-09) |
 
 ## Numbers so far
 
@@ -84,10 +84,10 @@ The table of everything in `src/` is [src/README.md](src/README.md).
 | Clocks per simulated cycle of the test design split over 2 tiles, host through the hostlink on the real cluster | 75: 53 running, 22 for host I/O. With the host on the cluster's ports (`system_cluster`): 92, of them 39 for host I/O. Inside one `RUN` of 100: 54 | UVM simulation (`make perf` in the main directory) |
 | Clock speed of the system, 2 tiles | `cluster_clk` 152 to 153 MHz, `host_clk` 197 to 221 MHz, same method | nextpnr (`make fmax-system` in the main directory) |
 | Clock speed of the whole machine, `lanesim`, 2 tiles | `cluster_clk` 160 to 163 MHz, `host_clk` 88 to 93 MHz (the CPU sets it), same method | nextpnr (`make fmax-lanesim` in the main directory) |
-| The machine loads `acc2` (224 words) and runs 8 steps of 1 cycle | 52,432 host clocks from reset to `done` | UVM simulation (`make ls-sim` in the main directory) |
-| Clocks per simulated cycle of the whole machine, the CPU as the controller, `acc2` | 3,542 with a `RUN` of 1 per step; 54 inside one `RUN` of 100. Host and cluster clock 10 ns | UVM simulation (`make perf` in the main directory), 2026-12-06 |
-| The whole machine on `mac4` (`mac12`, 463 LUTs, over 4 tiles: 378 to 419 instructions each, 64 rows copied per cycle) | 5,190-word image; 473,999 host clocks from reset to `done` for 8 steps of 1 cycle; 20,588 clocks per simulated cycle with a `RUN` of 1 per step, 501 inside one `RUN` of 100; 0 mismatches on seeds 1 to 4 | UVM simulation (`make ls-regress`, `make perf` in the main directory), 2026-12-07 |
-| RTL code coverage, line / toggle points hit (a line point is a block, a toggle point one bit in one direction) | tile 91.3 % / 98.8 %; cluster 100.0 % / 97.5 %; hostlink 100.0 % / 99.9 %; cpu 95.0 % / 84.1 % (PicoRV32 not counted). In these four every other point is excluded with its reason in `uvm/coverage_exclude.txt`, and `make coverage` fails on a point neither hit nor excluded. Top level, its own files `src/rtl/*.sv`, every level on every build merged: no line points; toggle 94.8 % hit (3,871 of 4,082), the other 211 excluded with their reasons in `src/uvm/coverage_exclude.txt`; `make coverage` there fails on a point neither hit nor excluded too | Verilator coverage (`make coverage` in each component and in the main directory), `SEED=1`, 2026-12-06; the top level 2026-12-07 |
+| The machine loads `acc2` (239 words) and runs 8 steps of 1 cycle | 50,344 host clocks from reset to `done` | UVM simulation (`make ls-sim` in the main directory), 2026-12-09 |
+| Clocks per simulated cycle of the whole machine, the CPU as the controller, `acc2` | 3,430 with a `RUN` of 1 per step; 54 inside one `RUN` of 100. Host and cluster clock 10 ns | UVM simulation (`make ls-perf` in the main directory), 2026-12-09 |
+| The whole machine on `mac4` (`mac12`, 463 LUTs, over 4 tiles: 378 to 419 instructions each, 64 rows copied per cycle) | 5,254-word image; 445,185 host clocks from reset to `done` for 8 steps of 1 cycle; 19,804 clocks per simulated cycle with a `RUN` of 1 per step, 501 inside one `RUN` of 100; 0 mismatches on seeds 1 and 2 | UVM simulation (`make ls-regress`, `make ls-perf` in the main directory), 2026-12-09 |
+| RTL code coverage, line / toggle points hit (a line point is a block, a toggle point one bit in one direction) | tile 91.3 % / 98.8 %; cluster 100.0 % / 97.5 %; hostlink 100.0 % / 99.9 %; cpu 95.0 % / 84.1 % (PicoRV32 not counted). In these four every other point is excluded with its reason in `uvm/coverage_exclude.txt`, and `make coverage` fails on a point neither hit nor excluded. Top level, its own files `src/rtl/*.sv`, every level on every build merged: no line points; toggle 94.8 % hit (3,871 of 4,082), the other 211 excluded with their reasons in `src/uvm/coverage_exclude.txt`; `make coverage` there fails on a point neither hit nor excluded too | Verilator coverage (`make coverage` in each component and in the main directory), `SEED=1`, 2026-12-06; the top level 2026-12-07, the same table again 2026-12-09 |
 
 Not known yet: how fast it runs on a board. The clock speeds are place-and-route estimates, so
 there is no speed comparison with a software simulator.
@@ -97,7 +97,9 @@ there is no speed comparison with a software simulator.
 | Limit | Today | From |
 |---|---|---|
 | Tiles | 16: a tile number is 4 bits in every command | [hostlink](src/components/hostlink/README.md#commands) |
-| One tile | 1,024 instructions and 1,024 rows | [tile](src/components/tile/README.md) |
+| One tile | 1,024 instructions and 1,024 rows by default. The rows are a build choice: `make AW=<n>` gives 2^n rows and 2^n instructions, n = 10 to 12 (default 10). Every number on this page is of the default unless it names `AW` | [tile](src/components/tile/README.md), [sizes proposal, step 3](docs/proposals/sizes.md#step-3-in-detail-aw-as-a-build-time-choice) |
+| What a tile of 4,096 rows holds (`AW` 12) | `mac12x6` (6 copies of `mac12`: 2,803 LUTs, 168 flip-flops) on 2 tiles, nothing forced. Tile 0: 2,616 LUTs, 2,629 instructions, 4,086 of 4,096 rows. Tile 1: 431 LUTs, 432 instructions, 628 rows. 14 rows copied per cycle. At `AW` 10 the same design needs 7 tiles (`scale.py`) | `lsc.py --aw 12 --tiles 2`; `scale.py --aw 10 --tiles 16 --copies 6`, 2026-12-09 |
+| The machine on `mac12x6`, `AW` 12 | 9,928-word image; 1,011,420 host clocks from reset to `done` for 8 steps of 1 cycle; 59,648 clocks per simulated cycle with a `RUN` of 1 per step, 2,661 inside one `RUN` of 100 (`scale.py` predicts 880 for the 7 tiles of `AW` 10); 0 mismatches on seeds 1 and 2 | UVM simulation (`make regress AW=12`, `make ls-perf AW=12 LS_DESIGN=mac12x6`), 2026-12-09 |
 | Largest design measured | 3,723 LUTs and 224 flip-flops fit, on 12 tiles. 5,575 LUTs do not: they need 17 | `scale.py` in the [compiler](src/components/compiler/README.md#measured-size), 2026-12-06 |
 | Why that is below 16 x 1,024 | Rows fill a tile at 640 to 740 LUTs, and logic two tiles need runs on both: 1.9 times the design's LUTs at that size | Same |
 | Logic of one flip-flop | Must fit one tile | [compiler](src/components/compiler/README.md#limits) |
@@ -108,7 +110,9 @@ there is no speed comparison with a software simulator.
 A larger design needs changes that are not built: wider tile and address fields, deeper tile
 memories, a split that computes less logic twice, a copy of more than one row per clock, and
 RAMs kept as RAMs. The first two are planned in [docs/proposals/sizes.md](docs/proposals/sizes.md)
-(approved 2026-12-08; its step 0 is built: the sizes are unchanged, the build stops on one that does not fit).
+(approved 2026-12-08). Steps 0 to 3 are built: the build stops on a size that does not fit, and
+the rows are a build choice of 10 to 12 address bits (`make AW=<n>`, default 10). The firmware
+is one binary for every `AW`.
 
 ## Try it
 
@@ -131,7 +135,9 @@ make check-full          # default, plus planted bugs and measurements
 
 One table: each step, `pass`, `FAIL` or `skipped`, and seconds. Logs are in `build/checks/`.
 Exit code 0 only if nothing failed. Options: `ARGS="--only cluster --keep-going --seed 3"`.
-The script is `tools/run_checks.py`.
+The script is `tools/run_checks.py`. `ARGS="--aw 12"` runs a level for tiles of 4,096 rows
+(`AW=12` to every `make` step, logs in `build/aw12/checks/`); the steps that do not depend on
+`AW` show as `skipped`.
 
 | Level | Runs |
 |---|---|

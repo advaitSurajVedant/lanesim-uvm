@@ -47,7 +47,9 @@ def test_lut_eval_is_a_table_lookup_in_every_lane():
 def test_format_matches_the_tile_package():
     """The tile's package is the implementation of the format; this file must agree with it."""
     sv = TILE_PKG.read_text()
-    assert int(re.search(r'localparam int AW\s*=\s*(\d+);', sv).group(1)) == isa.AW
+    # AW at the macro's default: the build does not set LANESIM_AW
+    aw = re.search(r'`ifdef LANESIM_AW\b.*?`else\s*localparam int AW\s*=\s*(\d+);', sv, re.S).group(1)
+    assert int(aw) == isa.DEFAULT_AW == isa.AW
     opcodes = {name: int(value, 16) for name, value in re.findall(r"OP_(\w+)\s*=\s*4'h([0-9a-fA-F])", sv)}
     assert opcodes == {'NOP': isa.OP_NOP, 'LUT': isa.OP_LUT, 'EDGE': isa.OP_EDGE}
     struct = re.search(r'typedef struct packed \{([^}]*)\} instr_t;', sv).group(1)

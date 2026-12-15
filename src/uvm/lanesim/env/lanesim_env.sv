@@ -1,6 +1,6 @@
 // The environment: the cpu's stream agent (active) on img_*, the hostlink's command and result
 // agents (passive) on the wires between hostlink_regs and the hostlink, the pin monitor, the
-// cycle monitor (backdoor), the reference agent on the reference copies, the scoreboard, the
+// bus monitor (the cpu's loads and stores), the cycle monitor (backdoor), the reference agent on the reference copies, the scoreboard, the
 // coverage, the perf counter and the virtual sequencer.
 class lanesim_env extends uvm_env;
   `uvm_component_utils(lanesim_env)
@@ -10,6 +10,7 @@ class lanesim_env extends uvm_env;
   hostlink_cmd_agent    cmd;
   hostlink_rsp_agent    rsp;
   lanesim_pin_monitor   pins;
+  lanesim_bus_monitor   bus;
   lanesim_cycle_monitor cyc;
   lanesim_ref_agent     refa;
   lanesim_scoreboard    sb;
@@ -30,6 +31,7 @@ class lanesim_env extends uvm_env;
     cmd.is_active = UVM_PASSIVE;
     rsp.is_active = UVM_PASSIVE;
     pins   = lanesim_pin_monitor::type_id::create("pins", this);
+    bus    = lanesim_bus_monitor::type_id::create("bus", this);
     cyc    = lanesim_cycle_monitor::type_id::create("cyc", this);
     refa   = lanesim_ref_agent::type_id::create("refa", this);
     sb     = lanesim_scoreboard::type_id::create("sb", this);
@@ -45,6 +47,7 @@ class lanesim_env extends uvm_env;
     cyc.ap.connect(sb.cyc_imp);
     refa.mon.ap.connect(sb.ref_imp);
     stream.ap.connect(sb.stream_imp);
+    bus.ap.connect(sb.bus_imp);
     cmd.mon.ap.connect(cov.cmd_imp);
     rsp.mon.ap.connect(cov.rsp_imp);
     stream.ap.connect(cov.stream_imp);

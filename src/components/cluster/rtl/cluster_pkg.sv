@@ -2,7 +2,7 @@
 // modules and its testbench. src/components/cluster/README.md is the specification; src/components/compiler/lanesim/split.py
 // must match it.
 //
-// One exchange entry = 30 bits:
+// One exchange entry = 2 x (TW + RW) bits, 30 at AW = 10 (tile_pkg::AW, set by the build):
 //
 //   [29:26] src_tile   the tile to read
 //   [25:15] src_row    row field {nb, addr} to read there
@@ -10,23 +10,29 @@
 //   [10:0]  dst_row    row field to write there
 //
 // A row field is the tile's (tile_pkg::row_t). The exchange copies one entry per clock.
+//
+// The load word of a copy entry (LOAD_XCHG) has fixed positions, sized for the largest machine;
+// the cluster takes the low RW bits of each row field and the low TW bits of each tile:
+//
+//   load_wdata[15:0]   src_row      load_wdata[47:32]  dst_row
+//   load_wdata[25:16]  src_tile     load_wdata[57:48]  dst_tile
 package cluster_pkg;
   import tile_pkg::*;
 
   localparam int TW        = 4;           // tile number bits, on every port, whatever TILES is
   localparam int MAX_TILES = 1 << TW;
-  localparam int LW        = IW;          // 75: load word, the longest one is an instruction
-  localparam int LAW       = AW;          // 10: load address, a table is at most 2^LAW deep
-  localparam int XLW       = LAW + 1;     // 11: the exchange length, 0 to 2^LAW entries
-  localparam int DEFAULT_XCHG_DEPTH = 1 << LAW;  // 1,024: as deep as the load address reaches
+  localparam int LW        = IW;          // 75 at AW = 10: load word, the longest one is an instruction
+  localparam int LAW       = AW;          // 10 at AW = 10: load address, a table is at most 2^LAW deep
+  localparam int XLW       = LAW + 1;     // 11 at AW = 10: the exchange length, 0 to 2^LAW entries
+  localparam int DEFAULT_XCHG_DEPTH = 1 << LAW;  // 1,024 at AW = 10: as deep as the load address reaches
 
   typedef logic [TW-1:0] tile_t;
 
   typedef enum logic [1:0] {
     LOAD_PROG     = 2'd0,   // one instruction of tile load_tile, at load_addr
-    LOAD_FF_BASE  = 2'd1,   // first flip-flop row of tile load_tile, 10 bits
-    LOAD_XCHG     = 2'd2,   // one exchange entry, at load_addr, 30 bits
-    LOAD_XCHG_LEN = 2'd3    // number of exchange entries, 11 bits
+    LOAD_FF_BASE  = 2'd1,   // first flip-flop row of tile load_tile, AW bits (10)
+    LOAD_XCHG     = 2'd2,   // one exchange entry, at load_addr, in the copy entry's load word
+    LOAD_XCHG_LEN = 2'd3    // number of exchange entries, XLW bits (11)
   } load_sel_e;
 
   typedef struct packed {
@@ -36,7 +42,26 @@ package cluster_pkg;
     row_t  dst_row;
   } xchg_entry_t;
 
-  localparam int XW = $bits(xchg_entry_t);   // 30
+  localparam int XW = $bits(xchg_entry_t);   // 30 at AW = 10
+
+  // The copy entry's load word: the source in the low half, the destination in the high half,
+  // each a row field and a tile at fixed positions.
+  localparam int XL_HALF   = 32;          // bits of one half: the source, then the destination
+  localparam int XL_ROW    = 0;           // a row field's lowest bit in its half
+  localparam int XL_ROW_W  = 16;          // bits of the row field position; RW of them are used
+  localparam int XL_TILE   = 16;          // a tile's lowest bit in its half
+  localparam int XL_TILE_W = 10;          // bits of the tile position; TW of them are used
+  localparam int XL_W      = 2 * XL_HALF; // 64: the load word must hold both halves
+
+  // The exchange entry a LOAD_XCHG word carries: the low RW and TW bits of its four fields.
+  function automatic xchg_entry_t xchg_entry(logic [LW-1:0] w);
+    xchg_entry_t e;
+    e.src_tile = w[XL_TILE +: TW];
+    e.src_row  = w[XL_ROW +: RW];
+    e.dst_tile = w[XL_HALF + XL_TILE +: TW];
+    e.dst_row  = w[XL_HALF + XL_ROW +: RW];
+    return e;
+  endfunction
 
   // Clocks from an exchange read to the write of the same row: the tile's row read latency
   // (tile_pkg::ROW_RD_LAT), then 1 in the exchange's data register.

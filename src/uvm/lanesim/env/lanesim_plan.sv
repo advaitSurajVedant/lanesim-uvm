@@ -59,10 +59,46 @@ class lanesim_plan extends uvm_object;
     return 0;
   endfunction
 
+  // The sizes word of the machine under test (src/rtl/README.md, lanesim: SIZES), from the sizes
+  // the testbench builds lanesim with: its tiles, AW, and the log2 of the program and table
+  // depths. The field positions are system_pkg's.
+  static function logic [31:0] machine_sizes(int unsigned tiles);
+    logic [31:0] w = '0;
+    w[SZ_TILES +: SZ_TILES_W] = SZ_TILES_W'(tiles);
+    w[SZ_AW +: SZ_AW_W]       = SZ_AW_W'(AW);
+    w[SZ_PROG +: SZ_LOG_W]    = SZ_LOG_W'($clog2(PROG_WORDS));
+    w[SZ_XCHG +: SZ_LOG_W]    = SZ_LOG_W'($clog2(XCHG_WORDS));
+    return w;
+  endfunction
+
+  // The firmware's accept rule (src/fw/README.md, What it does) for an image's sizes word s on a
+  // machine whose SIZES is m: -1 if it takes the image, else the first reason it refuses it
+  // (code 1, detail 2): 0 another tile count, 1 another AW, 2 a program depth above the
+  // machine's, 3 a table depth above the machine's, 4 a bit set outside the four fields.
+  static function int sizes_case(logic [31:0] s, logic [31:0] m);
+    logic [31:0] d = s ^ m;
+    if (d[SZ_TILES +: SZ_TILES_W] != 0)                  return 0;
+    if (d[SZ_AW +: SZ_AW_W] != 0)                        return 1;
+    if (s[SZ_PROG +: SZ_LOG_W] > m[SZ_PROG +: SZ_LOG_W]) return 2;
+    if (s[SZ_XCHG +: SZ_LOG_W] > m[SZ_XCHG +: SZ_LOG_W]) return 3;
+    d[SZ_TILES +: SZ_TILES_W] = '0;
+    d[SZ_AW +: SZ_AW_W]       = '0;
+    d[SZ_PROG +: SZ_LOG_W]    = '0;
+    d[SZ_XCHG +: SZ_LOG_W]    = '0;
+    if (d != 0)                                          return 4;
+    return -1;
+  endfunction
+
+  // The detail of code 1 for this sizes word on that machine: 2 if the firmware refuses it, else 0.
+  static function int unsigned bad_sizes(logic [31:0] s, logic [31:0] m);
+    return sizes_case(s, m) >= 0 ? 2 : 0;
+  endfunction
+
   // The input bit an input row feeds: the map's IN_WR_* entry for its tile and field.
   static function int in_bit_of(logic [31:0] row);
     for (int i = 0; i < N_IN_WR; i++)
-      if (IN_WR_TILE[i] == int'(row[RW + TW - 1:RW]) && IN_WR_FIELD[i] == row[RW-1:0]) return IN_WR_BIT[i];
+      if (IN_WR_TILE[i] == int'(lanesim_image::row_tile(row)) && IN_WR_FIELD[i] == lanesim_image::row_field(row))
+        return IN_WR_BIT[i];
     return -1;
   endfunction
 
@@ -127,8 +163,8 @@ class lanesim_plan extends uvm_object;
         q.push_back(load(LD_PROG, t, i, img.prog[t][i], $sformatf("LOAD_PROG tile %0d word %0d", t, i)));
       q.push_back(load(LD_FF_BASE, t, 0, DATA_W'(img.ff_base[t]), $sformatf("LOAD_FF_BASE tile %0d", t)));
     end
-    foreach (img.xchg[i])
-      q.push_back(load(LD_XCHG, 0, i, DATA_W'(img.xchg[i]), $sformatf("LOAD_XCHG entry %0d", i)));
+    foreach (img.xchg_word[i])
+      q.push_back(load(LD_XCHG, 0, i, DATA_W'(img.xchg_word[i]), $sformatf("LOAD_XCHG entry %0d", i)));
     q.push_back(load(LD_XCHG_LEN, 0, 0, DATA_W'(img.xchg.size()), "LOAD_XCHG_LEN"));
     foreach (img.init_rows[k]) begin
       logic [31:0] r = img.init_rows[k];
@@ -152,9 +188,9 @@ class lanesim_plan extends uvm_object;
         c.m      = '0;
         c.c.op   = CMD_READ;
         c.m.op   = OP_ALL;
-        c.c.tile = img.out_rows[k][RW + TW - 1:RW];
+        c.c.tile = lanesim_image::row_tile(img.out_rows[k]);
         c.m.tile = '1;
-        c.c.addr = ADDR_W'(img.out_rows[k][RW-1:0]);
+        c.c.addr = ADDR_W'(lanesim_image::row_field(img.out_rows[k]));
         c.m.addr = ADDR_W'({ROWF_W{1'b1}});
         c.step   = s;
         c.what   = $sformatf("READ of output %s", out_bit_name(k));
@@ -169,15 +205,26 @@ class lanesim_plan extends uvm_object;
     c.m      = '0;
     c.c.op   = CMD_WRITE;
     c.m.op   = OP_ALL;
-    c.c.tile = row[RW + TW - 1:RW];
+    c.c.tile = lanesim_image::row_tile(row);
     c.m.tile = '1;
-    c.c.addr = ADDR_W'(row[RW-1:0]);
+    c.c.addr = ADDR_W'(lanesim_image::row_field(row));
     c.m.addr = ADDR_W'({ROWF_W{1'b1}});
     c.c.data = DATA_W'(v);
     c.m.data = DATA_W'({64{1'b1}});
     c.step   = s;
     c.what   = what;
     return c;
+  endfunction
+
+  // The bits of a copy entry's load word the cluster takes: the low RW bits of each row field and
+  // the low TW bits of each tile, at cluster_pkg's positions XL_*.
+  static function logic [LW-1:0] xchg_mask();
+    logic [LW-1:0] m = '0;
+    m[XL_ROW +: RW]            = '1;
+    m[XL_TILE +: TW]           = '1;
+    m[XL_HALF + XL_ROW +: RW]  = '1;
+    m[XL_HALF + XL_TILE +: TW] = '1;
+    return m;
   endfunction
 
   // A LOAD, and the fields the cluster takes for its kind (src/components/cluster/README.md, Loading).
@@ -194,7 +241,7 @@ class lanesim_plan extends uvm_object;
     case (kind)
       LD_PROG:     begin c.m.tile = '1; c.m.addr = '1; c.m.data = '1; end
       LD_FF_BASE:  begin c.m.tile = '1; c.m.data = DATA_W'({AW{1'b1}}); end
-      LD_XCHG:     begin c.m.addr = '1; c.m.data = DATA_W'({XW{1'b1}}); end
+      LD_XCHG:     begin c.m.addr = '1; c.m.data = DATA_W'(xchg_mask()); end
       default:     c.m.data = DATA_W'({XLW{1'b1}});
     endcase
     c.step = 0;
