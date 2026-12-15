@@ -191,8 +191,8 @@ lint: ## Verilator lint of the RTL: hostlink_regs + hostlink, then each alone
 
 # ---- Synthesis: resource counts for an AMD 7-series FPGA ---------------------------------------
 .PHONY: synth depth fmax
-# $(1) = synth.sh's arguments: its summary row only (no header), with synth.sh's exit status, so a
-# failed Yosys run fails the target.
+# $(1) = synth.sh's arguments: its summary row only (no header). A failed synth.sh prints its
+# output and fails the target.
 define synth_row
 	@out=$$(../../../tools/synth.sh $(1)) || { echo "$$out"; exit 1; }; echo "$$out" | tail -n 1
 endef

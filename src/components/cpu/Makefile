@@ -1,7 +1,8 @@
 # The cpu's build. Run `make help` for the targets.
 
 SEED      ?= 1
-# JOBS, TOOLS, UVM_HOME, VERILATOR, PYTHON, VLT_QUIET, need_uvm and help. No AW: the cpu has no tiles.
+# JOBS, TOOLS, UVM_HOME, VERILATOR, PYTHON, VLT_QUIET, need_uvm, help, CPU_RAM_BYTES, need_rv_gcc
+# and rv_hex. No AW: the cpu has no tiles.
 include ../../../tools/common.mk
 
 # The cpu's RTL, in compile order: the vendored core first, then the component's own files.

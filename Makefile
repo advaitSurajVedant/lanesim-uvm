@@ -27,7 +27,8 @@ TILES     ?= 3
 HELP_WIDTH := 20
 HELP_MORE  = @echo "  AW=<n> on any target but depth: tiles with n row address bits, 10 to 12 (default 10), under build/aw<n>/"
 TAKES_AW   := yes
-# JOBS, TOOLS, UVM_HOME, VERILATOR, PYTHON, the AW settings, VLT_QUIET, need_uvm and help.
+# JOBS, TOOLS, UVM_HOME, VERILATOR, PYTHON, the AW settings, VLT_QUIET, need_uvm, help and the
+# cpu program helpers (CPU_RAM_BYTES, need_rv_gcc, rv_hex).
 include tools/common.mk
 AW_SYN    := $(AW_DEF)
 

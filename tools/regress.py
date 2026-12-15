@@ -69,7 +69,7 @@ def parse(log):
 
 
 def check_log(path):
-    """0 if the log ends with UVM's report summary and no error or fatal, 1 if not."""
+    """0 if the log has UVM's report summary with no error and no fatal, 1 if not."""
     try:
         with open(path) as f:
             r = parse(f.read())
