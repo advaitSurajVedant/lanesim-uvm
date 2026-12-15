@@ -2,11 +2,11 @@
 """docgen: draw a compiled design as Markdown figures for a design review.
 
     python3 src/components/compiler/docgen.py --build src/components/tile/build/acc --out <folder>
-    python3 src/components/compiler/docgen.py --aw 12 --build src/components/tile/build/aw12/acc --out <folder>
+    python3 src/components/compiler/docgen.py --build src/components/tile/build/aw12/acc --out <folder>
     make docs          (in src/components/tile/: the same, for DESIGN and the newest design review)
 
 Reads build/<design>/program.json and map.json (written by `make compile`) and writes
-<out>/<top>.md with:
+<out>/<top>.md with the AW that map.json gives (--aw, if given, must agree):
   - the numbers at a glance
   - the instruction mix and the work in each level
   - a data-flow graph of the whole program
@@ -23,7 +23,8 @@ import json
 import os
 import sys
 
-from lanesim import isa
+from lanesim import image, isa
+from lanesim.netlist import CompileError
 
 
 # ---- small helpers ---------------------------------------------------------------------------
@@ -315,11 +316,17 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('--build', required=True, help='build folder of a compiled design')
     ap.add_argument('--out', required=True, help='folder to write <top>.md into')
-    ap.add_argument('--aw', type=int, default=isa.DEFAULT_AW,
-                    help=f'row address bits the design was compiled for (default {isa.DEFAULT_AW}): '
-                         'the rows and the program memory of a tile are 2^AW')
+    ap.add_argument('--aw', type=int, default=None,
+                    help=f'row address bits the design was compiled for, {image.AW_MIN} to '
+                         f'{image.AW_MAX}: the rows and the program memory of a tile are 2^AW. '
+                         f'Default: aw in map.json, or {isa.DEFAULT_AW} for a map.json without it')
     args = ap.parse_args()
-    isa.set_aw(args.aw)
+    try:
+        if args.aw is not None:
+            image.check_aw_flag(args.aw)
+    except CompileError as e:
+        print(f'docgen: error: {e}', file=sys.stderr)
+        return 1
     try:
         with open(os.path.join(args.build, 'map.json')) as f:
             m = json.load(f)
@@ -328,6 +335,11 @@ def main():
     except FileNotFoundError as e:
         print(f'docgen: {e.filename} not found; run `make compile` first', file=sys.stderr)
         return 1
+    if 'aw' in m and args.aw is not None and args.aw != m['aw']:
+        print(f'docgen: error: --aw {args.aw}, but {args.build} was compiled for AW {m["aw"]} '
+              '(map.json)', file=sys.stderr)
+        return 1
+    isa.set_aw(m.get('aw', isa.DEFAULT_AW if args.aw is None else args.aw))
     m['_rows'] = prog['rows']
     steps = prog['steps']
 

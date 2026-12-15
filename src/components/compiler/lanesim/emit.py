@@ -3,7 +3,7 @@
   prog.hex             one instruction per line in hex digits of whole bytes, $readmemh: 20 digits
                        (80 bits, top 5 unused) at AW = 10, isa.WORD_HEX_DIGITS
   prog.lst             the same program, readable, with signal names
-  map.json             rows of every input and output bit, ff_base, rows to initialise
+  map.json             the AW, rows of every input and output bit, ff_base, rows to initialise
   program.json         the program as data (every instruction, every used row), for tools such as
                        src/components/compiler/docgen.py
   design_map_pkg.sv    the map as SystemVerilog constants, for the UVM testbench
@@ -56,7 +56,7 @@ def write_all(prog, out_dir, srcs, with_image=True, sizes=None):
         f.write('\n'.join(prog.listing) + '\n')
 
     meta = {
-        'top': prog.top, 'clock': prog.clock, 'ff_base': prog.ff_base, 'latency': prog.latency,
+        'top': prog.top, 'clock': prog.clock, 'aw': isa.AW, 'ff_base': prog.ff_base, 'latency': prog.latency,
         'rows_used': prog.rows_used, 'instructions': len(prog.words), 'levels': prog.levels,
         'luts': prog.n_luts, 'copies': prog.n_buffers, 'flops': prog.n_flops,
         'inputs': [{'name': n, 'fields': fs} for n, fs in prog.inputs],

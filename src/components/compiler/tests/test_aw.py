@@ -1,17 +1,20 @@
-"""C38 to C41: the compiler at an AW other than the default, 12 and 14 (tests/README.md).
+"""C38 to C42: the compiler at an AW other than the default, 12 and 14 (tests/README.md).
 
 isa.set_aw() is global, so every test here runs inside the fixture `aw`, which puts the default back.
 """
+import json
 import random
 import subprocess
 import sys
 
 import pytest
 
-from conftest import DESIGNS, LSC, requires_yosys
+from conftest import DESIGNS, LSC, ROOT, requires_yosys
 from lanesim import compile as comp, emit, image, isa, model, netlist, split
 from lanesim.model import TileModel
 from netgen import make, random_netlist
+
+DOCGEN = ROOT / 'compiler' / 'docgen.py'
 
 # AW: (row field bits, instruction bits, prog.hex digits), from the table in ../README.md
 SIZES = {12: (13, 85, 22), 14: (15, 95, 24)}
@@ -145,3 +148,41 @@ def test_command_line_refuses_an_aw_outside_10_to_14(bad, tmp_path):
     assert r.returncode != 0
     assert 'AW' in r.stderr or 'aw' in r.stderr
     assert not any(tmp_path.iterdir())
+
+
+# ---- C42: map.json says the AW, and docgen.py takes it from there ------------------------------
+def small_split_design():
+    """One input, two LUTs, two flip-flops that read each other: splits over 2 tiles."""
+    return make(inputs=[('a', [1])], luts=[(0x6666, [1, 21], 10), (0x8888, [1, 20], 11)],
+                flops=[(10, 20, 0), (11, 21, 1)], outputs=[('q', [20, 21])])
+
+
+def test_both_maps_say_the_aw(aw, tmp_path):
+    nl = small_split_design()
+    emit.write_all(comp.compile_netlist(nl), str(tmp_path / 'one'), ['small.v'])
+    split.write_all(split.split(nl, 2, instr=2), str(tmp_path / 'two'), ['small.v'])
+    for path in ('one/map.json', 'two/map.json', 'two/tile0/map.json', 'two/tile1/map.json'):
+        assert json.loads((tmp_path / path).read_text())['aw'] == aw
+
+
+def docgen(*args):
+    return subprocess.run([sys.executable, str(DOCGEN)] + [str(a) for a in args],
+                          capture_output=True, text=True)
+
+
+def test_docgen_takes_the_aw_from_map_json_and_refuses_another(aw, tmp_path):
+    emit.write_all(comp.compile_netlist(small_split_design()), str(tmp_path / 'b'), ['small.v'])
+    r = docgen('--build', tmp_path / 'b', '--out', tmp_path / 'doc')
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert f'of {isa.ROWS:,} slots' in next((tmp_path / 'doc').glob('*.md')).read_text()
+    assert docgen('--build', tmp_path / 'b', '--out', tmp_path / 'doc', '--aw', aw).returncode == 0
+    r = docgen('--build', tmp_path / 'b', '--out', tmp_path / 'doc2', '--aw', isa.DEFAULT_AW)
+    assert r.returncode == 1 and f'compiled for AW {aw}' in r.stderr
+    assert not (tmp_path / 'doc2').exists()
+
+
+@pytest.mark.parametrize('bad', [image.AW_MIN - 1, image.AW_MAX + 1])
+def test_docgen_refuses_an_aw_outside_10_to_14(bad, tmp_path):
+    r = docgen('--build', tmp_path, '--out', tmp_path / 'doc', '--aw', bad)
+    assert r.returncode == 1
+    assert f'--aw {bad}: the sizes word holds {image.AW_MIN} to {image.AW_MAX}' in r.stderr

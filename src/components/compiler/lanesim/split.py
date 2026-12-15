@@ -466,7 +466,7 @@ def write_all(cp, out_dir, srcs, sizes=None):
         for e in cp.entries:
             f.write(f'{e.word():0{xchg_hex_digits()}x}\n')
     meta = {
-        'top': cp.top, 'clock': cp.clock, 'tiles': cp.tiles, 'latency': cp.latency,
+        'top': cp.top, 'clock': cp.clock, 'aw': isa.AW, 'tiles': cp.tiles, 'latency': cp.latency,
         'tile': [{'dir': f'tile{p.index}', 'ff_base': p.prog.ff_base,
                   'instructions': len(p.prog.words), 'rows_used': p.prog.rows_used,
                   'flops': len(p.flops),

@@ -67,6 +67,7 @@ programs on the tile ([`../../tile/uvm/README.md`](../../tile/uvm/README.md)).
 | C39 | Write `AW` and the depths 2^`AW` into the sizes word, and give the default sizes word back after another `AW` | `test_aw.py`: `test_the_sizes_word_carries_aw_and_its_depths`, `test_the_default_sizes_word_is_back_after_the_fixture` | no |
 | C40 | Compile at `AW` 12 and 14 so that each program matches its netlist, also with rows above half the tile; split with an exchange table of 2^`AW` entries | `test_aw.py`: `test_random_netlists_compile_and_match_at_aw` (10 random netlists, 20 cycles), `test_a_design_with_rows_above_half_the_tile_compiles_and_matches` (2^`AW`/8 + 64 LUTs), `test_split_tiles_take_aw_rows_and_the_exchange_aw_entries` | no |
 | C41 | Compile from the command line with `--aw 12` on 1 and 2 tiles: 22-digit `prog.hex` lines, `AW` 12 in the image's sizes word, 13-bit fields in the packages, both self-checks passed; refuse an `AW` outside 10 to 14 before writing any file | `test_aw.py`: `test_command_line_with_aw_12_writes_wider_files_and_checks_them`, `test_command_line_refuses_an_aw_outside_10_to_14` | one of two |
+| C42 | Write `aw` into `map.json`, the design's, the cluster's and every tile's; in `docgen.py`, take the `AW` from `map.json`, refuse a `--aw` that differs from it, and refuse a `--aw` outside 10 to 14 as `lsc.py` does | `test_aw.py`: `test_both_maps_say_the_aw`, `test_docgen_takes_the_aw_from_map_json_and_refuses_another`, `test_docgen_refuses_an_aw_outside_10_to_14` | no |
 
 ## How the tests are built
 
