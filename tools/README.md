@@ -20,7 +20,8 @@ Each component's `Makefile` calls these, so the usual way to run them is `make r
 `make depth` and `make fmax` inside the component's folder. The header of each script has the full usage.
 
 `common.mk` is the part every `Makefile` shares (the top level's and each component's): `JOBS`, `TOOLS`,
-`UVM_HOME`, `VERILATOR`, `PYTHON`, the OSS CAD Suite `PATH`, `VLT_QUIET`, `need_uvm`, `make help`, and,
+`UVM_HOME`, `VERILATOR`, `PYTHON`, the OSS CAD Suite `PATH`, `VLT_QUIET`, `need_uvm`, `make help`, the
+steps that turn a cpu program into a hex file of the RAM (`CPU_RAM_BYTES`, `need_rv_gcc`, `rv_hex`), and,
 for a `Makefile` that sets `TAKES_AW := yes` (all but the cpu's), the `AW` settings: `B`, `AW_VLT`,
 `AW_LSC` and `AW_DEF`. Each `Makefile` includes it before its first target.
 

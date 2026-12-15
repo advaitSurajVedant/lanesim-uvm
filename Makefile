@@ -74,12 +74,10 @@ FW_HEX    := build/fw/lanesim_fw.hex
 fw: $(FW_HEX) ## build the firmware into build/fw/lanesim_fw.hex and print its sizes (needs riscv64-unknown-elf-gcc)
 
 $(FW_HEX): $(FW_DEPS)
-	@command -v $(RV_PREFIX)gcc >/dev/null || \
-	  (echo "$(RV_PREFIX)gcc not found: see tools/setup_tools.sh for how to install it"; false)
+	$(need_rv_gcc)
 	@mkdir -p build/fw
 	$(RV_PREFIX)gcc $(FW_FLAGS) -o build/fw/lanesim_fw.elf $(CPU_SW)/cpu_start.S $(FW_SRCS)
-	$(RV_PREFIX)objcopy -O binary --pad-to=0x4000 --gap-fill=0 build/fw/lanesim_fw.elf build/fw/lanesim_fw.bin
-	od -An -tx4 -v -w4 build/fw/lanesim_fw.bin > $@
+	$(call rv_hex,build/fw/lanesim_fw.elf,build/fw/lanesim_fw.bin,$@)
 	$(RV_PREFIX)objdump -d build/fw/lanesim_fw.elf > build/fw/lanesim_fw.dis
 	@$(RV_PREFIX)size build/fw/lanesim_fw.elf | tee build/fw/size.txt
 
@@ -320,10 +318,10 @@ $(B)/acc2/image.hex $(B)/acc3/image.hex: $(B)/acc%/image.hex: $(ACC_SRCS) $(COMP
 	@$(MAKE) --no-print-directory split SPLIT=$*
 
 $(LS_FW_TESTS): build/fw/%.hex: src/uvm/lanesim/%.S $(CPU_SW)/cpu_start.S $(CPU_SW)/cpu_link.ld
+	$(need_rv_gcc)
 	@mkdir -p build/fw
 	$(RV_PREFIX)gcc $(FW_FLAGS) -o build/fw/$*.elf $(CPU_SW)/cpu_start.S src/uvm/lanesim/$*.S
-	$(RV_PREFIX)objcopy -O binary --pad-to=0x4000 --gap-fill=0 build/fw/$*.elf build/fw/$*.bin
-	od -An -tx4 -v -w4 build/fw/$*.bin > $@
+	$(call rv_hex,build/fw/$*.elf,build/fw/$*.bin,$@)
 
 $(B)/accbug2/image.hex: $(ACCBUG_DIR)/acc.v $(ACC_DIR)/acc_checked.v $(COMPILER)
 	$(PYTHON) src/components/compiler/lsc.py --top acc_checked --out $(B)/accbug2 --tiles 2 \

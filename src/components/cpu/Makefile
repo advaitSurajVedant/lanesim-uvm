@@ -25,15 +25,13 @@ PROG_HEX  := $(addprefix build/prog/,$(addsuffix .hex,$(PROGS)))
 progs: $(PROG_HEX) ## build the test programs (needs riscv64-unknown-elf-gcc)
 
 build/prog/%.elf: uvm/prog/%.* sw/cpu_start.S sw/cpu_link.ld sw/cpu.h uvm/prog/cpu_prog.h
-	@command -v $(RV_CC) >/dev/null || \
-	  (echo "$(RV_CC) not found: see tools/setup_tools.sh for how to install it"; false)
+	$(need_rv_gcc)
 	@mkdir -p build/prog
 	$(RV_CC) $(RV_FLAGS) -o $@ sw/cpu_start.S $(filter uvm/prog/$*.%,$^) -lgcc
 
 .PRECIOUS: build/prog/%.elf
 build/prog/%.hex: build/prog/%.elf
-	$(RV_PREFIX)objcopy -O binary --pad-to=0x4000 --gap-fill=0 $< build/prog/$*.bin
-	od -An -tx4 -v -w4 build/prog/$*.bin > $@
+	$(call rv_hex,$<,build/prog/$*.bin,$@)
 	$(RV_PREFIX)objdump -d $< > build/prog/$*.dis
 
 # ---- UVM: the cpu with a bus responder and a model of the memory map ---------------------------
