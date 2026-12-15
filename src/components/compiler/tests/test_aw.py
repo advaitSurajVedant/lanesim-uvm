@@ -2,20 +2,16 @@
 
 isa.set_aw() is global, so every test here runs inside the fixture `aw`, which puts the default back.
 """
-import pathlib
 import random
 import subprocess
 import sys
 
 import pytest
 
+from conftest import DESIGNS, LSC, requires_yosys
 from lanesim import compile as comp, emit, image, isa, model, netlist, split
 from lanesim.model import TileModel
 from netgen import make, random_netlist
-
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-DESIGNS = ROOT / 'tile' / 'uvm' / 'designs'
-LSC = ROOT / 'compiler' / 'lsc.py'
 
 # AW: (row field bits, instruction bits, prog.hex digits), from the table in ../README.md
 SIZES = {12: (13, 85, 22), 14: (15, 95, 24)}
@@ -122,15 +118,7 @@ def test_split_tiles_take_aw_rows_and_the_exchange_aw_entries(aw):
 
 
 # ---- C41: the command line with --aw ----------------------------------------------------------
-def have_yosys():
-    try:
-        netlist.find_yosys()
-        return True
-    except netlist.CompileError:
-        return False
-
-
-@pytest.mark.skipif(not have_yosys(), reason='Yosys is not installed')
+@requires_yosys
 @pytest.mark.parametrize('tiles', [1, 2])
 def test_command_line_with_aw_12_writes_wider_files_and_checks_them(tiles, tmp_path):
     files = [DESIGNS / 'acc' / 'acc.v', DESIGNS / 'acc' / 'acc_checked.v']

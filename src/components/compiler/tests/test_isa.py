@@ -1,11 +1,9 @@
 """C1 to C3: the instruction format and the LUT evaluation (tests/README.md)."""
-import pathlib
 import random
 import re
 
+from conftest import TILE_PKG
 from lanesim import isa
-
-TILE_PKG = pathlib.Path(__file__).resolve().parents[2] / 'tile' / 'rtl' / 'tile_pkg.sv'
 
 
 def test_each_field_is_where_the_spec_puts_it():

@@ -6,7 +6,6 @@ lanesim/image.py. Each image is compared section by section with the files the c
 beside it (prog.hex, xchg.hex, map.json): those are what the other testbenches load.
 """
 import json
-import pathlib
 import random
 import re
 import subprocess
@@ -14,13 +13,12 @@ import sys
 
 import pytest
 
-from lanesim import compile as comp, emit, image, isa, netlist, split
+from conftest import DESIGNS, LSC, ROOT, requires_yosys
+from lanesim import compile as comp, emit, image, isa, split
 from lanesim.netlist import CompileError
 from netgen import TT_AND2, TT_XOR2, make, random_netlist
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
 README = ROOT / 'compiler' / 'README.md'
-DESIGNS = ROOT / 'tile' / 'uvm' / 'designs'
 A, B, Y, Y2, Q, Q2, F = 10, 11, 12, 13, 20, 21, 22
 
 
@@ -230,13 +228,10 @@ def test_the_format_table_in_the_readme_matches_the_code():
 
 
 # ---- C28: from the command line, on the accumulator --------------------------------------------
+@requires_yosys
 @pytest.mark.parametrize('tiles,instr', [(1, 1024), (2, 20), (3, 16)])
 def test_command_line_writes_the_image_of_the_accumulator(tiles, instr, tmp_path):
-    try:
-        netlist.find_yosys()
-    except CompileError:
-        pytest.skip('Yosys is not installed')
-    r = subprocess.run([sys.executable, str(ROOT / 'compiler' / 'lsc.py'), '--top', 'acc_checked',
+    r = subprocess.run([sys.executable, str(LSC), '--top', 'acc_checked',
                         '--out', str(tmp_path), '--tiles', str(tiles), '--tile-instr', str(instr),
                         str(DESIGNS / 'acc' / 'acc.v'), str(DESIGNS / 'acc' / 'acc_checked.v')],
                        capture_output=True, text=True)
@@ -330,7 +325,7 @@ def test_tiles_and_aw_outside_their_ranges_are_errors():
 
 @pytest.mark.parametrize('flag', ['--tile-instr', '--xchg-depth'])
 def test_command_line_refuses_a_depth_above_2_to_the_18_before_it_writes_anything(flag, tmp_path):
-    r = subprocess.run([sys.executable, str(ROOT / 'compiler' / 'lsc.py'), '--top', 'acc_checked',
+    r = subprocess.run([sys.executable, str(LSC), '--top', 'acc_checked',
                         '--out', str(tmp_path / 'out'), flag, str((1 << 18) + 1),
                         str(DESIGNS / 'acc' / 'acc.v'), str(DESIGNS / 'acc' / 'acc_checked.v')],
                        capture_output=True, text=True)

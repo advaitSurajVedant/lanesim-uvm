@@ -10,18 +10,11 @@ import sys
 
 import pytest
 
+from conftest import DESIGNS, LSC, requires_yosys
 from lanesim import compile as comp, emit, isa, model, netlist, split
 
-try:
-    netlist.find_yosys()
-    HAVE_YOSYS = True
-except netlist.CompileError:
-    HAVE_YOSYS = False
+pytestmark = requires_yosys
 
-pytestmark = pytest.mark.skipif(not HAVE_YOSYS, reason='Yosys is not installed')
-
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-DESIGNS = ROOT / 'tile' / 'uvm' / 'designs'
 MAC = pathlib.Path(__file__).resolve().parent / 'designs' / 'mac'
 CASES = {
     'acc':         ('acc',         ['acc/acc.v']),
@@ -69,7 +62,7 @@ def test_output_files(tmp_path):
 
 def test_command_line(tmp_path):
     top, files = CASES['acc']
-    r = subprocess.run([sys.executable, str(ROOT / 'compiler' / 'lsc.py'), '--top', top,
+    r = subprocess.run([sys.executable, str(LSC), '--top', top,
                         '--out', str(tmp_path)] + [str(DESIGNS / f) for f in files],
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr
@@ -124,7 +117,7 @@ def test_split_output_files(tmp_path):
 
 def test_command_line_split(tmp_path):
     top, files = CASES['acc_checked']
-    r = subprocess.run([sys.executable, str(ROOT / 'compiler' / 'lsc.py'), '--top', top,
+    r = subprocess.run([sys.executable, str(LSC), '--top', top,
                         '--out', str(tmp_path), '--tiles', '3', '--tile-instr', '16']
                        + [str(DESIGNS / f) for f in files], capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr
@@ -134,7 +127,7 @@ def test_command_line_split(tmp_path):
 
 def test_command_line_refuses_a_design_too_big_for_the_cluster(tmp_path):
     top, files = CASES['acc_checked']
-    r = subprocess.run([sys.executable, str(ROOT / 'compiler' / 'lsc.py'), '--top', top,
+    r = subprocess.run([sys.executable, str(LSC), '--top', top,
                         '--out', str(tmp_path), '--tiles', '2', '--tile-instr', '12']
                        + [str(DESIGNS / f) for f in files], capture_output=True, text=True)
     assert r.returncode == 1 and 'the cluster has 2' in r.stderr
@@ -143,7 +136,7 @@ def test_command_line_refuses_a_design_too_big_for_the_cluster(tmp_path):
 def test_command_line_refuses_a_table_deeper_than_xchg_depth(tmp_path):
     top, files = CASES['acc_checked']
     def run(depth, out):
-        return subprocess.run([sys.executable, str(ROOT / 'compiler' / 'lsc.py'), '--top', top,
+        return subprocess.run([sys.executable, str(LSC), '--top', top,
                                '--out', str(out), '--tiles', '2', '--tile-instr', '20',
                                '--check-cycles', '0', '--xchg-depth', str(depth)]
                               + [str(DESIGNS / f) for f in files], capture_output=True, text=True)

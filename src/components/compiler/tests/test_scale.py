@@ -1,16 +1,8 @@
 """scale.py: the size measurement (README.md, Measured size) runs and its numbers hold together."""
-import pytest
-
 import scale
-from lanesim import netlist
+from conftest import requires_yosys
 
-try:
-    netlist.find_yosys()
-    HAVE_YOSYS = True
-except netlist.CompileError:
-    HAVE_YOSYS = False
-
-pytestmark = pytest.mark.skipif(not HAVE_YOSYS, reason='Yosys is not installed')
+pytestmark = requires_yosys
 
 
 def test_two_copies_split_and_copy_rows(tmp_path):
