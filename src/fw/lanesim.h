@@ -29,7 +29,7 @@
 #define LS_LADDR_MASK 0x3FFFFu        /* address of a LOAD, 18 bits */
 #define LS_ROWF_MASK  0xFFFFu         /* row field of a WRITE or READ, 16 bits */
 
-/* SIZES fields (src/components/hostlink/README.md, Registers): tiles 10:0, AW 15:12, log2 of
+/* SIZES fields (src/rtl/README.md, lanesim, the table under SIZES): tiles 10:0, AW 15:12, log2 of
  * the program depth 20:16, log2 of the copy table depth 28:24. */
 #define LS_SZ_TILES(s)  ((s) & 0x7FFu)
 #define LS_SZ_AW(s)     (((s) >> 12) & 0xFu)
